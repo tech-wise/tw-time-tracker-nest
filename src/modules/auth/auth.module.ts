@@ -1,6 +1,6 @@
 // Purpose: Bind auth services to their adapters and install the auth guards.
 // Boundary: Guard order is authentication, then permissions. JWT settings come from auth config.
-import { Module } from "@nestjs/common";
+import { Logger, Module } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtModule, JwtService } from "@nestjs/jwt";
@@ -15,7 +15,8 @@ import { SessionIssuer } from "./services/session-issuer";
 import { SessionService } from "./services/session.service";
 import { AuthRepository } from "./repositories/auth.repository";
 import { LockoutPolicy } from "./types";
-import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "./adapters/ports";
+import { AuthCrypto, Clock, Mailer, OtpBypass, PasswordHasher, SecurityLog } from "./adapters/ports";
+import { DevelopmentOtpBypass } from "./adapters/development-otp-bypass";
 import { Argon2PasswordHasher } from "./adapters/argon2-password.hasher";
 import { NodeAuthCrypto } from "./adapters/node-auth.crypto";
 import { PrismaAuthRepository } from "./repositories/prisma-auth.repository";
@@ -70,6 +71,16 @@ import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
       useFactory: (config: ConfigType<typeof authConfig>) => new SmtpMailSender(config.smtpFrom, config.smtpHost, config.smtpPort),
     },
     { provide: Mailer, useClass: InProcessMailer },
+    {
+      provide: OtpBypass,
+      inject: [authConfig.KEY],
+      useFactory: (config: ConfigType<typeof authConfig>) => {
+        if (config.otpBypassCode !== null) {
+          new Logger("Auth").warn("Development login code bypass is ON (NODE_ENV=development). Do not run this setting in production.");
+        }
+        return new DevelopmentOtpBypass(config.otpBypassCode);
+      },
+    },
     {
       provide: PublicLinks,
       inject: [authConfig.KEY],

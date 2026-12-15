@@ -1,5 +1,5 @@
 // Purpose: Insert permission slugs and their display names.
-// Boundary: Matches on slug and skips rows that exist. Salary permissions are seeded before salary tables exist.
+// Boundary: Matches on slug and skips rows that exist. Salary permissions are granted to the CEO role only.
 import { PrismaClient } from "@prisma/client";
 
 export const permissions: ReadonlyArray<{ slug: string; description: string }> = [
@@ -10,6 +10,9 @@ export const permissions: ReadonlyArray<{ slug: string; description: string }> =
     slug: "employees.manage",
     description: "Create and edit employees, assign a department, and deactivate their accounts",
   },
+  { slug: "attendance.read", description: "View attendance" },
+  { slug: "attendance.manage", description: "Mark, change, and remove an employee's attendance" },
+  { slug: "attendance.read_former", description: "View the attendance of employees who have resigned or been terminated" },
   {
     slug: "exceptions.read",
     description:

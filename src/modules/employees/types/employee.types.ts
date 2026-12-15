@@ -1,0 +1,94 @@
+// Purpose: Declare the employee view, the employment statuses, the status history, the list page, and the commands that create and change an employee.
+// Boundary: No Prisma models and no HTTP types. Dates travel as ISO strings. An employee may have no user account yet.
+export const EMPLOYMENT_STATUSES = ["PERMANENT", "CONTRACT", "PROBATION", "TERMINATED", "RESIGNED"] as const;
+
+export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
+
+// An employee in one of these has left. Attendance of a leaver is closed, and only a holder of attendance.read_former can read it.
+export const LEFT_STATUSES = ["TERMINATED", "RESIGNED"] as const satisfies readonly EmploymentStatus[];
+
+// A new employee starts in one of these. TERMINATED and RESIGNED arrive later through a status change.
+export const STARTING_STATUSES = ["PERMANENT", "CONTRACT", "PROBATION"] as const satisfies readonly EmploymentStatus[];
+
+export type EmployeeDepartment = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type EmployeeView = {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string | null;
+  designation: string | null;
+  joiningDate: string;
+  employmentStatus: EmploymentStatus;
+  department: EmployeeDepartment;
+  userId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateEmployeeCommand = {
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  departmentId: string;
+  joiningDate: string;
+  employmentStatus: EmploymentStatus;
+  phoneNumber?: string | null;
+  designation?: string | null;
+};
+
+// The business employee id is fixed once the employee exists. The status changes only through a status change, so the history stays complete.
+export type UpdateEmployeeCommand = Partial<Omit<CreateEmployeeCommand, "employeeId" | "employmentStatus">>;
+
+// One row of status history. fromStatus is null on the opening row.
+export type EmployeeStatusChange = {
+  id: string;
+  employeeId: string;
+  fromStatus: EmploymentStatus | null;
+  status: EmploymentStatus;
+  effectiveDate: string;
+  reason: string | null;
+  changedById: string | null;
+  createdAt: string;
+};
+
+// What a caller asks for. The service fills in the date when it is missing.
+export type ChangeStatusCommand = {
+  status: EmploymentStatus;
+  effectiveDate?: string;
+  reason?: string | null;
+};
+
+// What the repository stores. fromStatus guards against two changes racing.
+export type RecordStatusChangeCommand = {
+  employeeId: string;
+  fromStatus: EmploymentStatus;
+  status: EmploymentStatus;
+  effectiveDate: string;
+  reason: string | null;
+  changedById: string | null;
+};
+
+export type EmployeeQuery = {
+  page: number;
+  pageSize: number;
+  departmentId?: string;
+  employmentStatus?: EmploymentStatus;
+  // Leaves out employees with any of these statuses.
+  excludeEmploymentStatuses?: readonly EmploymentStatus[];
+  search?: string;
+};
+
+export type EmployeePage = {
+  items: EmployeeView[];
+  page: number;
+  pageSize: number;
+  total: number;
+};

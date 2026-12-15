@@ -1,0 +1,75 @@
+// Purpose: Declare the attendance statuses, the stored record, and the views and commands the attendance use cases share.
+// Boundary: No Prisma models and no HTTP types. Dates are plain YYYY-MM-DD strings. The employee shape comes from the employees module's public types.
+import { EmployeeView } from "../../employees/types";
+
+export const ATTENDANCE_STATUSES = ["PRESENT", "WORK_FROM_HOME", "LEAVE", "HALF_DAY", "HALF_DAY_WORK_FROM_HOME", "HALF_DAY_ON_SITE"] as const;
+
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+// MANUAL is a person marking it. DEVICE is reserved for the biometric device integration.
+export const ATTENDANCE_SOURCES = ["MANUAL", "DEVICE"] as const;
+
+export type AttendanceSource = (typeof ATTENDANCE_SOURCES)[number];
+
+export type AttendanceStatusOption = {
+  status: AttendanceStatus;
+  label: string;
+};
+
+export type MarkedBy = {
+  id: string;
+  name: string;
+};
+
+export type AttendanceRecordView = {
+  employeeId: string;
+  date: string;
+  status: AttendanceStatus;
+  note: string | null;
+  source: AttendanceSource;
+  markedBy: MarkedBy | null;
+  updatedAt: string;
+};
+
+export type AttendanceEntry = AttendanceRecordView & { label: string };
+
+export type MarkAttendanceCommand = {
+  employeeId: string;
+  date: string;
+  status: AttendanceStatus;
+  note?: string | null;
+  markedById: string;
+};
+
+export type AttendanceSummary = Record<AttendanceStatus, number>;
+
+export type EmployeeAttendance = {
+  employeeId: string;
+  from: string;
+  to: string;
+  items: AttendanceEntry[];
+  summary: AttendanceSummary;
+};
+
+export type DailyAttendanceQuery = {
+  date?: string;
+  page: number;
+  pageSize: number;
+  departmentId?: string;
+  search?: string;
+};
+
+export type DailyAttendanceEmployee = Pick<EmployeeView, "id" | "employeeId" | "firstName" | "lastName" | "designation" | "department">;
+
+export type DailyAttendanceRow = {
+  employee: DailyAttendanceEmployee;
+  attendance: AttendanceEntry | null;
+};
+
+export type DailyAttendancePage = {
+  date: string;
+  items: DailyAttendanceRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+};

@@ -2,7 +2,10 @@
 // Boundary: Reads only. Setting and clearing cookies lives in controllers/http.ts.
 import type { Request } from "express";
 import { currentRequestId } from "../../../common/request-context";
-import { RequestMeta } from "../types";
+import { RequestMeta, SessionView } from "../types";
+
+// A request that the auth guard has accepted, with the loaded session on `auth`.
+export type AuthenticatedRequest = Request & { auth: SessionView };
 
 // Client address, truncated user agent, and the request id.
 export function requestMeta(req: Request): RequestMeta {

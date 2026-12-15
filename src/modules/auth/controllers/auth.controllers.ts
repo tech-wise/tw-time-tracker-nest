@@ -14,10 +14,8 @@ import { CreatePasswordResetDto, CreateSessionDto, ReplacePasswordDto, VerifyOne
 import { deviceLabelFromUserAgent } from "../services/device-label";
 import { CookieSettings, acceptedSignIn, clearSessionCookies, createdSession, setSessionCookies } from "./http";
 import { Public } from "../guards/auth.decorators";
-import { accessTokenFrom, readCookie, requestMeta } from "../guards/request";
+import { AuthenticatedRequest, accessTokenFrom, readCookie, requestMeta } from "../guards/request";
 import { MessageResponse, PendingSignInResponse, SessionResponse, TrustedDeviceResponse } from "../dto/auth.responses";
-
-type AuthenticatedRequest = Request & { auth: SessionView };
 
 @ApiTags("login")
 @Controller("login")

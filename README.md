@@ -4,7 +4,7 @@ NestJS API for the TW Time Tracker System. One process, one PostgreSQL database,
 
 ## Layout
 
-Business code lives in `src/modules`. Auth is the only module so far. Every module uses the same folders:
+Business code lives in `src/modules`: `auth`, `departments`, `employees`, `attendance`, `salary`, and `roles` (roles, permissions, and permission assignment). Every module uses the same folders:
 
 - `controllers` — routes. One service call each
 - `services` — one use case per method
@@ -29,7 +29,8 @@ Shared code stays next to the modules, not inside them:
 There is no public registration. CEO and administrator accounts are seeded.
 
 1. `POST /api/v1/login` checks the email and password. A valid `tw_device` cookie skips the code and returns the session. Otherwise the response is `202` and a code is emailed.
-2. `POST /api/v1/login/otp/{id}` checks the code and sets `tw_access` (15 minutes, path `/`) and `tw_refresh` (7 days, path `/api/v1`). The body is `{"code":"K7M2QP","trustDevice":true}`. `trustDevice` is optional and defaults to `false`, so `{"code":"K7M2QP"}` is also valid. `trustDevice: true` also sets `tw_device` for 30 days and names the device from the `User-Agent` header (for example `Chrome on Windows`, `Postman`, `Safari on iPhone`). The body takes no `label`; any extra field is rejected with `400`.
+2. `POST /api/v1/login/otp/{id}` checks the code and sets `tw_access` (15 minutes, path `/`) and `tw_refresh` (7 days, path `/`). The body is `{"code":"K7M2QP","trustDevice":true}`. `trustDevice` is optional and defaults to `false`, so `{"code":"K7M2QP"}` is also valid. `trustDevice: true` also sets `tw_device` for 30 days and names the device from the `User-Agent` header (for example `Chrome on Windows`, `Postman`, `Safari on iPhone`). The body takes no `label`; any extra field is rejected with `400`.
+   In development (`NODE_ENV=development`, set by `docker-compose.yml`) the code `123456` is accepted in place of the emailed code, for a login that has passed the password step. Any other `NODE_ENV`, including production, has no bypass.
 3. `GET /api/v1/session` reads the logged-in user. `POST /api/v1/session/refresh` rotates the cookies. `POST /api/v1/logout` ends the session and clears `tw_access` and `tw_refresh`. `tw_device` stays, so the next `POST /api/v1/login` from that browser returns `201` with no code. `DELETE /api/v1/trusted-devices/{id}` ends the trust.
 
 Three wrong passwords start a 15-minute cooldown. The counter does not move during the cooldown. Seven wrong passwords block the account. An unknown email looks the same as a wrong password. A user who must change their password can only read the session, refresh it, and replace the password until they do.
@@ -37,6 +38,33 @@ Three wrong passwords start a 15-minute cooldown. The counter does not move duri
 The access token carries the session family id (`sid`). Each request checks that the family still has a live refresh token, so logout makes the access token return `401` at once. Tokens without `sid` are rejected and the user logs in again. Password reset, deactivation, and blocking revoke every refresh token and trusted device.
 
 Seeded development accounts are listed in `prisma/seeders/users.seeder.ts`.
+
+## Roles, departments, and employees
+
+Every route below needs a signed-in user whose role holds the permission in the second column.
+
+| Routes | Permission |
+|---|---|
+| `GET /api/v1/departments`, `GET /api/v1/departments/{id}` | `departments.read` |
+| `POST /api/v1/departments`, `PATCH /api/v1/departments/{id}`, `DELETE /api/v1/departments/{id}` | `departments.manage` |
+| `GET /api/v1/employees` (`page`, `pageSize`, `departmentId`, `employmentStatus`, `search`), `GET /api/v1/employees/{id}`, `GET /api/v1/employees/{id}/status-history` | `employees.read` |
+| `POST /api/v1/employees`, `PATCH /api/v1/employees/{id}`, `POST /api/v1/employees/{id}/status`, `DELETE /api/v1/employees/{id}` | `employees.manage` |
+| `GET /api/v1/roles`, `GET /api/v1/roles/{id}` | `roles.read` |
+| `POST /api/v1/roles`, `PATCH /api/v1/roles/{id}`, `DELETE /api/v1/roles/{id}` | `roles.manage` |
+| `GET /api/v1/permissions` | `permissions.read` |
+| `PUT /api/v1/roles/{id}/permissions` (body `{"permissions":["employees.read"]}`) | `permissions.assign` |
+| `GET /api/v1/attendance/statuses`, `GET /api/v1/attendance` (`date`, `departmentId`, `search`, `page`, `pageSize`), `GET /api/v1/employees/{id}/attendance` (`from`, `to`) | `attendance.read` (plus `attendance.read_former` when the employee has resigned or been terminated) |
+| `GET /api/v1/employees/{id}/salary-rate`, `GET /api/v1/employees/{id}/payslips`, `GET /api/v1/payroll-periods`, `GET /api/v1/payroll-periods/{id}` | `salary.read` (CEO) |
+| `PUT /api/v1/employees/{id}/salary-rate`, `POST /api/v1/payroll-periods`, `POST /api/v1/payroll-periods/{id}/recalculate`, `POST /api/v1/payroll-periods/{id}/finalize` | `salary.manage` (CEO) |
+| `PUT /api/v1/employees/{id}/attendance/{date}` (body `{"status":"WORK_FROM_HOME","note":"..."}`), `DELETE /api/v1/employees/{id}/attendance/{date}` | `attendance.manage` |
+
+Salary is CEO-only. Updating a rate keeps the previous amount as history. A payroll period starts as DRAFT, can be recalculated, and becomes FINALIZED after its month ends. Amounts are decimal strings (for example `"150000.00"`). Details are in the design docs folder under `SALARY-SCHEMA.md`.
+
+Employees with status `RESIGNED` or `TERMINATED` are left out of `GET /api/v1/attendance`. Marking or removing their attendance returns 409, and reading it needs `attendance.read_former` (the CEO holds it).
+
+Attendance statuses are `PRESENT`, `WORK_FROM_HOME`, `LEAVE`, `HALF_DAY`, `HALF_DAY_WORK_FROM_HOME`, and `HALF_DAY_ON_SITE`. Each response carries a `label`. The seed adds two months of dummy attendance for the seeded employees. "Today" follows `APP_TIMEZONE` (default `Asia/Karachi`).
+
+An employee is created without a user account. It has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`), and every change is kept in the status history. A department or role that is still in use returns `409`.
 
 ## Responses
 

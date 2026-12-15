@@ -8,6 +8,8 @@ const administratorPermissions = [
   "departments.manage",
   "employees.read",
   "employees.manage",
+  "attendance.read",
+  "attendance.manage",
   "exceptions.read",
   "exceptions.manage",
   "roles.read",

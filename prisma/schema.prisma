@@ -1,5 +1,5 @@
 // Purpose: PostgreSQL tables for identity and sign-in.
-// Boundary: UUID primary keys and UTC timestamps. Permission.description is the display name. Users are deactivated, not deleted. Salary tables are not in this schema.
+// Boundary: UUID primary keys and UTC timestamps. Permission.description is the display name. Users are deactivated, not deleted. An employee may exist before it has a user. Salary tables are not in this schema.
 
 generator client {
   provider = "prisma-client-js"
@@ -71,36 +71,83 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  role            Role             @relation(fields: [roleId], references: [id])
-  employee        Employee?
-  loginAttempts   LoginAttempt[]
-  refreshTokens   RefreshToken[]
-  passwordResets  PasswordReset[]
-  otps            Otp[]
-  trustedDevices  TrustedDevice[]
-  securityEvents  SecurityEvent[]
+  role                  Role                   @relation(fields: [roleId], references: [id])
+  employee              Employee?
+  loginAttempts         LoginAttempt[]
+  refreshTokens         RefreshToken[]
+  passwordResets        PasswordReset[]
+  otps                  Otp[]
+  trustedDevices        TrustedDevice[]
+  securityEvents        SecurityEvent[]
+  markedAttendance      AttendanceRecord[]
+  employeeStatusChanges EmployeeStatusChange[]
+  salaryRatesSet        SalaryRate[]
+  finalizedPeriods      PayrollPeriod[]
 
   @@index([roleId])
   @@map("users")
 }
 
 model Employee {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @unique @map("user_id") @db.Uuid
-  departmentId String   @map("department_id") @db.Uuid
-  employeeId   String   @unique @map("employee_id") @db.VarChar(20)
-  firstName    String   @map("first_name") @db.VarChar(100)
-  lastName     String   @map("last_name") @db.VarChar(100)
-  email        String   @unique @db.VarChar(254)
-  phoneNumber  String?  @map("phone_number") @db.VarChar(20)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String?  @unique @map("user_id") @db.Uuid
+  departmentId     String   @map("department_id") @db.Uuid
+  employeeId       String   @unique @map("employee_id") @db.VarChar(20)
+  firstName        String   @map("first_name") @db.VarChar(100)
+  lastName         String   @map("last_name") @db.VarChar(100)
+  email            String   @unique @db.VarChar(254)
+  phoneNumber      String?  @map("phone_number") @db.VarChar(20)
+  designation      String?  @db.VarChar(100)
+  joiningDate      DateTime @map("joining_date") @db.Date
+  employmentStatus String   @map("employment_status") @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department Department @relation(fields: [departmentId], references: [id])
+  user          User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department    Department             @relation(fields: [departmentId], references: [id])
+  attendance    AttendanceRecord[]
+  statusHistory EmployeeStatusChange[]
+  salaryRates   SalaryRate[]
+  payslips      Payslip[]
 
   @@index([departmentId])
   @@map("employees")
+}
+
+model EmployeeStatusChange {
+  id            String   @id @default(uuid()) @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  fromStatus    String?  @map("from_status") @db.VarChar(20)
+  status        String   @db.VarChar(20)
+  effectiveDate DateTime @map("effective_date") @db.Date
+  reason        String?  @db.VarChar(255)
+  changedById   String?  @map("changed_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee  Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  changedBy User?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, effectiveDate])
+  @@map("employee_status_history")
+}
+
+model AttendanceRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  date       DateTime @db.Date
+  status     String   @db.VarChar(30)
+  source     String   @default("MANUAL") @db.VarChar(20)
+  note       String?  @db.VarChar(255)
+  markedById String?  @map("marked_by_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  markedBy User?    @relation(fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("attendance_records")
 }
 
 model LoginAttempt {
@@ -227,4 +274,61 @@ model JobRun {
   finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
 
   @@map("job_runs")
+}
+
+// One open row per employee (effective_to null) is enforced by a partial unique index in the migration, which Prisma cannot express.
+model SalaryRate {
+  id            String    @id @default(uuid()) @db.Uuid
+  employeeId    String    @map("employee_id") @db.Uuid
+  amount        Decimal   @db.Decimal(12, 2)
+  currencyCode  String    @map("currency_code") @db.Char(3)
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  setByUserId   String    @map("set_by_user_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  setBy    User      @relation(fields: [setByUserId], references: [id], onDelete: Restrict)
+  payslips Payslip[]
+
+  @@index([employeeId, effectiveFrom])
+  @@map("salary_rates")
+}
+
+model PayrollPeriod {
+  id            String    @id @default(uuid()) @db.Uuid
+  year          Int       @db.SmallInt
+  month         Int       @db.SmallInt
+  status        String    @default("DRAFT") @db.VarChar(20)
+  finalizedAt   DateTime? @map("finalized_at") @db.Timestamptz(6)
+  finalizedById String?   @map("finalized_by_user_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  finalizedBy User?     @relation(fields: [finalizedById], references: [id], onDelete: SetNull)
+  payslips    Payslip[]
+
+  @@unique([year, month])
+  @@map("payroll_periods")
+}
+
+model Payslip {
+  id              String   @id @default(uuid()) @db.Uuid
+  employeeId      String   @map("employee_id") @db.Uuid
+  payrollPeriodId String   @map("payroll_period_id") @db.Uuid
+  salaryRateId    String   @map("salary_rate_id") @db.Uuid
+  baseAmount      Decimal  @map("base_amount") @db.Decimal(12, 2)
+  currencyCode    String   @map("currency_code") @db.Char(3)
+  workingDays     Decimal  @map("working_days") @db.Decimal(4, 1)
+  payableDays     Decimal  @map("payable_days") @db.Decimal(4, 1)
+  unpaidDays      Decimal  @map("unpaid_days") @db.Decimal(4, 1)
+  netAmount       Decimal  @map("net_amount") @db.Decimal(12, 2)
+  calculatedAt    DateTime @map("calculated_at") @db.Timestamptz(6)
+
+  employee Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  period   PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  rate     SalaryRate    @relation(fields: [salaryRateId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, payrollPeriodId])
+  @@index([payrollPeriodId])
+  @@map("payslips")
 }

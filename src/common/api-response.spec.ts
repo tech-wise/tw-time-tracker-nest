@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountBlockedError, InvalidCredentialsError, LoginCooldownError, MustChangePasswordError } from "../modules/auth/errors/auth.errors";
 import { mapException, successBody } from "./api-response";
+import { ConflictError, InvalidInputError, NotFoundError } from "./domain-errors";
 
 const requestId = "req-test-1";
 
@@ -63,5 +64,21 @@ describe("api response", () => {
     assert.equal(leaked.status, 500);
     assert.equal(leaked.body.error.message, "Internal server error");
     assert.equal(JSON.stringify(leaked.body).includes("secret"), false);
+  });
+
+  it("maps business errors to 404, 409, and 400 with details", () => {
+    const missing = mapException(new NotFoundError("Role"), requestId);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error.code, "NOT_FOUND");
+    assert.equal(missing.body.error.message, "Role not found");
+
+    const conflict = mapException(new ConflictError("System roles cannot be deleted"), requestId);
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.body.error.code, "CONFLICT");
+
+    const invalid = mapException(new InvalidInputError([{ field: "departmentId", message: "departmentId does not match a department" }]), requestId);
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error.code, "VALIDATION_ERROR");
+    assert.deepEqual(invalid.body.error.details, [{ field: "departmentId", message: "departmentId does not match a department" }]);
   });
 });

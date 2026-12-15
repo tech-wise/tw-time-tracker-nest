@@ -1,9 +1,12 @@
-// Purpose: Insert the development users and their employee rows.
+// Purpose: Insert the development users, their employee rows, and each employee's status history.
 // Boundary: Matches on email. An existing user is not updated, including the password. mustChangePassword stays at the database default.
 import { PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
+import { toDbDate } from "../../src/common/calendar";
 
-const accounts: ReadonlyArray<{
+type EmploymentStatus = "PERMANENT" | "CONTRACT" | "PROBATION" | "TERMINATED" | "RESIGNED";
+
+export const accounts: ReadonlyArray<{
   email: string;
   password: string;
   roleSlug: string;
@@ -11,6 +14,11 @@ const accounts: ReadonlyArray<{
   firstName: string;
   lastName: string;
   phoneNumber: string;
+  designation: string;
+  joiningDate: string;
+  employmentStatus: EmploymentStatus;
+  // Oldest first, ending with employmentStatus. Without it the history is one opening row.
+  statusHistory?: ReadonlyArray<{ status: EmploymentStatus; effectiveDate: string; reason: string }>;
   departmentCode: string;
 }> = [
   {
@@ -21,6 +29,9 @@ const accounts: ReadonlyArray<{
     firstName: "Faisal",
     lastName: "Nisar",
     phoneNumber: "+923001110001",
+    designation: "Chief Executive Officer",
+    joiningDate: "2025-01-01",
+    employmentStatus: "PERMANENT",
     departmentCode: "TEX",
   },
   {
@@ -31,6 +42,9 @@ const accounts: ReadonlyArray<{
     firstName: "Hamza",
     lastName: "Raza",
     phoneNumber: "+923001110002",
+    designation: "Office Administrator",
+    joiningDate: "2025-01-01",
+    employmentStatus: "PERMANENT",
     departmentCode: "TA",
   },
   {
@@ -41,6 +55,10 @@ const accounts: ReadonlyArray<{
     firstName: "Amina",
     lastName: "Shah",
     phoneNumber: "+923001110003",
+    designation: "Software Engineer",
+    joiningDate: "2025-01-15",
+    employmentStatus: "PERMANENT",
+    statusHistory: [{ status: "PROBATION", effectiveDate: "2025-01-15", reason: "Opening status" }, { status: "PERMANENT", effectiveDate: "2025-04-15", reason: "Probation completed" }],
     departmentCode: "TE",
   },
   {
@@ -51,6 +69,10 @@ const accounts: ReadonlyArray<{
     firstName: "Bilal",
     lastName: "Ahmed",
     phoneNumber: "+923001110004",
+    designation: "QA Engineer",
+    joiningDate: "2025-02-03",
+    employmentStatus: "PERMANENT",
+    statusHistory: [{ status: "PROBATION", effectiveDate: "2025-02-03", reason: "Opening status" }, { status: "PERMANENT", effectiveDate: "2025-05-05", reason: "Probation completed" }],
     departmentCode: "TQ",
   },
   {
@@ -61,6 +83,9 @@ const accounts: ReadonlyArray<{
     firstName: "Hira",
     lastName: "Malik",
     phoneNumber: "+923001110005",
+    designation: "UI Designer",
+    joiningDate: "2025-06-02",
+    employmentStatus: "CONTRACT",
     departmentCode: "TD",
   },
   {
@@ -71,6 +96,9 @@ const accounts: ReadonlyArray<{
     firstName: "Usman",
     lastName: "Tariq",
     phoneNumber: "+923001110006",
+    designation: "Marketing Executive",
+    joiningDate: "2026-10-01",
+    employmentStatus: "PROBATION",
     departmentCode: "MKT",
   },
   {
@@ -81,9 +109,18 @@ const accounts: ReadonlyArray<{
     firstName: "Nadia",
     lastName: "Iqbal",
     phoneNumber: "+923001110007",
+    designation: "Senior Software Engineer",
+    joiningDate: "2025-09-01",
+    employmentStatus: "CONTRACT",
     departmentCode: "TE",
   },
 ];
+
+// The rows written with a new employee: the listed history, or one opening row.
+function statusHistoryRows(account: (typeof accounts)[number]): { fromStatus: string | null; status: string; effectiveDate: Date; reason: string }[] {
+  const steps = account.statusHistory ?? [{ status: account.employmentStatus, effectiveDate: account.joiningDate, reason: "Opening status" }];
+  return steps.map((step, index) => ({ fromStatus: index === 0 ? null : steps[index - 1].status, status: step.status, effectiveDate: toDbDate(step.effectiveDate), reason: step.reason }));
+}
 
 export async function seedUsers(prisma: PrismaClient): Promise<void> {
   for (const account of accounts) {
@@ -109,6 +146,10 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
               lastName: account.lastName,
               email: account.email,
               phoneNumber: account.phoneNumber,
+              designation: account.designation,
+              joiningDate: toDbDate(account.joiningDate),
+              employmentStatus: account.employmentStatus,
+              statusHistory: { create: statusHistoryRows(account) },
             },
           },
         },
@@ -135,6 +176,10 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
         lastName: account.lastName,
         email: account.email,
         phoneNumber: account.phoneNumber,
+        designation: account.designation,
+        joiningDate: toDbDate(account.joiningDate),
+        employmentStatus: account.employmentStatus,
+        statusHistory: { create: statusHistoryRows(account) },
       },
     });
     console.log(`inserted employee ${account.employeeId}`);

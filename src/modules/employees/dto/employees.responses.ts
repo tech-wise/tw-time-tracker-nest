@@ -1,0 +1,101 @@
+// Purpose: Show employee success bodies in OpenAPI.
+// Boundary: Documentation only. The live JSON wraps these objects under data.
+import { ApiProperty } from "@nestjs/swagger";
+import { EMPLOYMENT_STATUSES, EmployeeDepartment, EmployeePage, EmployeeStatusChange, EmployeeView, EmploymentStatus } from "../types";
+
+export class EmployeeDepartmentResponse implements EmployeeDepartment {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "TE" })
+  code!: string;
+
+  @ApiProperty({ example: "Engineering" })
+  name!: string;
+}
+
+export class EmployeeResponse implements EmployeeView {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "TE2501010" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "Sara" })
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  lastName!: string;
+
+  @ApiProperty({ example: "sara.khan@tw.local" })
+  email!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: "+923001110010" })
+  phoneNumber!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "Software Engineer" })
+  designation!: string | null;
+
+  @ApiProperty({ example: "2026-12-01", description: "First working day, YYYY-MM-DD." })
+  joiningDate!: string;
+
+  @ApiProperty({ enum: EMPLOYMENT_STATUSES, example: "PROBATION" })
+  employmentStatus!: EmploymentStatus;
+
+  @ApiProperty({ type: EmployeeDepartmentResponse })
+  department!: EmployeeDepartmentResponse;
+
+  @ApiProperty({ nullable: true, type: String, format: "uuid", description: "null while the employee has no user account." })
+  userId!: string | null;
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ format: "date-time" })
+  updatedAt!: string;
+}
+
+export class EmployeePageResponse implements EmployeePage {
+  @ApiProperty({ type: [EmployeeResponse] })
+  items!: EmployeeResponse[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize!: number;
+
+  @ApiProperty({ example: 7, description: "Employees that match the filters, across all pages." })
+  total!: number;
+}
+
+export class EmployeeStatusChangeResponse implements EmployeeStatusChange {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  employeeId!: string;
+
+  @ApiProperty({ enum: EMPLOYMENT_STATUSES, nullable: true, type: String, example: "PROBATION", description: "Null on the opening row." })
+  fromStatus!: EmploymentStatus | null;
+
+  @ApiProperty({ enum: EMPLOYMENT_STATUSES, example: "PERMANENT" })
+  status!: EmploymentStatus;
+
+  @ApiProperty({ example: "2026-12-15", description: "The day the status took effect, YYYY-MM-DD." })
+  effectiveDate!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: "Probation completed" })
+  reason!: string | null;
+
+  @ApiProperty({ format: "uuid", nullable: true, type: String, description: "The user who recorded the change. Null for the seed or after that user was deleted." })
+  changedById!: string | null;
+
+  @ApiProperty({ example: "2026-12-15T11:20:00.000Z" })
+  createdAt!: string;
+}
+
+export class EmployeeStatusHistoryResponse {
+  @ApiProperty({ type: [EmployeeStatusChangeResponse], description: "Oldest first. The last item is the current status." })
+  items!: EmployeeStatusChangeResponse[];
+}

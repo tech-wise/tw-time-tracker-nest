@@ -1,0 +1,169 @@
+// Purpose: Validate the employee request bodies, the status change body, and the list query.
+// Boundary: Shape checks only. Whether the department exists and whether the id or email is free are decided in the service and repository.
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Transform, Type } from "class-transformer";
+import { IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsIsoDate } from "../../../common/iso-date.validator";
+import { EMPLOYMENT_STATUSES, EmploymentStatus, STARTING_STATUSES } from "../types";
+
+const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
+const trimmedUpper = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toUpperCase() : value);
+const trimmedLower = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toLowerCase() : value);
+
+const PHONE = /^\+?[0-9]{7,15}$/;
+const PHONE_MESSAGE = "phoneNumber must be 7 to 15 digits with an optional leading +";
+
+export class CreateEmployeeDto {
+  @ApiProperty({ example: "TE2501010", description: "Business id. Upper-case letters and digits, 3 to 20. It cannot change later." })
+  @Transform(trimmedUpper)
+  @IsString()
+  @Matches(/^[A-Z0-9]{3,20}$/, { message: "employeeId must be 3 to 20 letters or digits" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "Sara" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  lastName!: string;
+
+  @ApiProperty({ example: "sara.khan@tw.local" })
+  @Transform(trimmedLower)
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({ format: "uuid", description: "An existing department id." })
+  @IsUUID()
+  departmentId!: string;
+
+  @ApiProperty({ example: "2026-12-01", description: "First working day, written as YYYY-MM-DD. Any date is accepted." })
+  @IsIsoDate()
+  joiningDate!: string;
+
+  @ApiProperty({ enum: STARTING_STATUSES, example: "PROBATION", description: "The status on the joining date. TERMINATED and RESIGNED are set later with POST /employees/{id}/status." })
+  @IsIn(STARTING_STATUSES)
+  employmentStatus!: EmploymentStatus;
+
+  @ApiPropertyOptional({ example: "+923001110010", nullable: true })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(PHONE, { message: PHONE_MESSAGE })
+  phoneNumber?: string | null;
+
+  @ApiPropertyOptional({ example: "Software Engineer", nullable: true, description: "Free-text job title, up to 100 characters." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(100)
+  designation?: string | null;
+}
+
+export class UpdateEmployeeDto {
+  @ApiPropertyOptional({ example: "Sara" })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  firstName?: string;
+
+  @ApiPropertyOptional({ example: "Khan" })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  lastName?: string;
+
+  @ApiPropertyOptional({ example: "sara.khan@tw.local", description: "Also changes the login email when the employee has a user account." })
+  @IsOptional()
+  @Transform(trimmedLower)
+  @IsEmail()
+  @MaxLength(254)
+  email?: string;
+
+  @ApiPropertyOptional({ format: "uuid" })
+  @IsOptional()
+  @IsUUID()
+  departmentId?: string;
+
+  @ApiPropertyOptional({ example: "2026-12-01", description: "Also moves the opening status row. It cannot pass the first status change." })
+  @IsOptional()
+  @IsIsoDate()
+  joiningDate?: string;
+
+  @ApiPropertyOptional({ example: "+923001110010", nullable: true, description: "null clears the number." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(PHONE, { message: PHONE_MESSAGE })
+  phoneNumber?: string | null;
+
+  @ApiPropertyOptional({ example: "Senior Software Engineer", nullable: true, description: "null clears the designation." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(100)
+  designation?: string | null;
+}
+
+export class ChangeEmployeeStatusDto {
+  @ApiProperty({ enum: EMPLOYMENT_STATUSES, example: "PERMANENT", description: "Must differ from the current status." })
+  @IsIn(EMPLOYMENT_STATUSES)
+  status!: EmploymentStatus;
+
+  @ApiPropertyOptional({ example: "2026-12-15", description: "The day the change takes effect. Defaults to today. Not in the future, not before the joining date, not before the previous change." })
+  @IsOptional()
+  @IsIsoDate()
+  effectiveDate?: string;
+
+  @ApiPropertyOptional({ example: "Probation completed", nullable: true, description: "Up to 255 characters." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(255)
+  reason?: string | null;
+}
+
+export class ListEmployeesQueryDto {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize: number = 20;
+
+  @ApiPropertyOptional({ format: "uuid", description: "Only employees in this department." })
+  @IsOptional()
+  @IsUUID()
+  departmentId?: string;
+
+  @ApiPropertyOptional({ enum: EMPLOYMENT_STATUSES, description: "Only employees with this employment status." })
+  @IsOptional()
+  @IsIn(EMPLOYMENT_STATUSES)
+  employmentStatus?: EmploymentStatus;
+
+  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, first name, last name, and email, ignoring case. Every word must match." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}

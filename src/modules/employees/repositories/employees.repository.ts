@@ -1,0 +1,17 @@
+// Purpose: List the database operations employee services may call.
+// Boundary: No SQL. PrismaEmployeesRepository is the only implementation. Input shapes live in types/.
+import { CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, RecordStatusChangeCommand, UpdateEmployeeCommand } from "../types";
+
+export abstract class EmployeesRepository {
+  abstract list(query: EmployeeQuery): Promise<EmployeePage>;
+  abstract findById(id: string): Promise<EmployeeView | null>;
+  abstract departmentExists(id: string): Promise<boolean>;
+  // Stores the employee and its opening status row together. actorId is the signed-in user, or null for the seed.
+  abstract create(input: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView>;
+  abstract update(id: string, input: UpdateEmployeeCommand): Promise<EmployeeView>;
+  abstract remove(id: string): Promise<void>;
+  // Oldest first.
+  abstract listStatusHistory(employeeId: string): Promise<EmployeeStatusChange[]>;
+  // Writes the new status on the employee and one history row in one transaction.
+  abstract recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange>;
+}

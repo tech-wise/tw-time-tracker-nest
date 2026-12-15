@@ -18,6 +18,11 @@ export abstract class AuthCrypto {
   abstract readAccessToken(token: string): AccessTokenPayload | null;
 }
 
+export abstract class OtpBypass {
+  // True when the typed login code is the development bypass code. Always false in production.
+  abstract accepts(code: string): boolean;
+}
+
 export abstract class Clock {
   abstract now(): Date;
 }

@@ -1,0 +1,167 @@
+// Purpose: Cover the attendance rules: labels, default dates, range limits, per-status counts, and the unmarked day.
+// Boundary: An in-memory repository, a stub employees service, and a fixed calendar stand in for PostgreSQL and the clock. No HTTP.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
+import { EmployeesService } from "../../employees/services/employees.service";
+import { EmployeePage, EmployeeQuery, EmployeeView } from "../../employees/types";
+import { CompanyCalendar } from "../../../common/company-calendar";
+import { AttendanceRepository } from "../repositories/attendance.repository";
+import { ATTENDANCE_STATUSES, AttendanceRecordView, MarkAttendanceCommand } from "../types";
+import { labelFor, statusOptions } from "./attendance-labels";
+import { AttendanceService } from "./attendance.service";
+
+const known = ["e1", "e2", "e3"];
+
+function employee(id: string): EmployeeView {
+  return {
+    id,
+    employeeId: `TE${id}`,
+    firstName: "Sara",
+    lastName: "Khan",
+    email: `${id}@tw.local`,
+    phoneNumber: null,
+    designation: "Software Engineer",
+    joiningDate: "2026-01-05",
+    employmentStatus: id === "e3" ? "RESIGNED" : "PERMANENT",
+    department: { id: "d1", code: "TE", name: "Engineering" },
+    userId: null,
+    createdAt: "2026-12-15T00:00:00.000Z",
+    updatedAt: "2026-12-15T00:00:00.000Z",
+  };
+}
+
+const employees = {
+  get: async (id: string) => {
+    if (!known.includes(id)) {
+      throw new NotFoundError("Employee");
+    }
+    return employee(id);
+  },
+  list: async (query: EmployeeQuery): Promise<EmployeePage> => {
+    const items = known.map(employee).filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus));
+    return { items, page: query.page, pageSize: query.pageSize, total: items.length };
+  },
+} as unknown as EmployeesService;
+
+class FixedCalendar extends CompanyCalendar {
+  today(): string {
+    return "2026-12-15";
+  }
+}
+
+function record(employeeId: string, date: string, status: AttendanceRecordView["status"]): AttendanceRecordView {
+  return { employeeId, date, status, note: null, source: "MANUAL", markedBy: { id: "u1", name: "Hamza Raza" }, updatedAt: "2026-12-15T00:00:00.000Z" };
+}
+
+class FakeAttendanceRepository extends AttendanceRepository {
+  ranges: { from: string; to: string }[] = [];
+
+  constructor(private readonly rows: AttendanceRecordView[] = []) {
+    super();
+  }
+
+  async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
+    return record(command.employeeId, command.date, command.status);
+  }
+  async remove(employeeId: string, date: string): Promise<boolean> {
+    return this.rows.some((row) => row.employeeId === employeeId && row.date === date);
+  }
+  async listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]> {
+    this.ranges.push({ from, to });
+    return this.rows.filter((row) => row.employeeId === employeeId && row.date >= from && row.date <= to).sort((left, right) => left.date.localeCompare(right.date));
+  }
+  async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
+    return this.rows.filter((row) => employeeIds.includes(row.employeeId) && row.date === date);
+  }
+}
+
+function service(rows: AttendanceRecordView[] = []): { service: AttendanceService; repository: FakeAttendanceRepository } {
+  const repository = new FakeAttendanceRepository(rows);
+  return { service: new AttendanceService(repository, employees, new FixedCalendar()), repository };
+}
+
+describe("attendance labels", () => {
+  it("gives every status a label and lists them in declared order", () => {
+    assert.deepEqual(statusOptions().map((option) => option.status), [...ATTENDANCE_STATUSES]);
+    for (const status of ATTENDANCE_STATUSES) {
+      assert.notEqual(labelFor(status), "");
+    }
+    assert.equal(labelFor("HALF_DAY_WORK_FROM_HOME"), "Half day, work from home");
+    assert.equal(labelFor("HALF_DAY_ON_SITE"), "Half day, on site");
+  });
+});
+
+describe("AttendanceService.mark and unmark", () => {
+  it("marks a day and adds the label", async () => {
+    const marked = await service().service.mark({ employeeId: "e1", date: "2026-12-14", status: "WORK_FROM_HOME", markedById: "u1" });
+    assert.equal(marked.label, "Work from home");
+    assert.equal(marked.markedBy?.name, "Hamza Raza");
+  });
+
+  it("refuses an unknown employee", async () => {
+    await assert.rejects(service().service.mark({ employeeId: "nope", date: "2026-12-14", status: "LEAVE", markedById: "u1" }), NotFoundError);
+    await assert.rejects(service().service.unmark("nope", "2026-12-14"), NotFoundError);
+  });
+
+  it("removes a mark and reports a day that had none", async () => {
+    const { service: attendance } = service([record("e1", "2026-12-14", "PRESENT")]);
+    await attendance.unmark("e1", "2026-12-14");
+    await assert.rejects(attendance.unmark("e1", "2026-12-13"), NotFoundError);
+  });
+});
+
+describe("AttendanceService.forEmployee", () => {
+  it("defaults to the 31 days ending today and counts every status", async () => {
+    const rows = [record("e1", "2026-12-14", "PRESENT"), record("e1", "2026-12-15", "PRESENT"), record("e1", "2026-12-10", "LEAVE"), record("e1", "2026-10-01", "PRESENT")];
+    const { service: attendance, repository } = service(rows);
+    const result = await attendance.forEmployee("e1", false);
+    assert.deepEqual(repository.ranges, [{ from: "2026-11-15", to: "2026-12-15" }]);
+    assert.deepEqual(result.items.map((item) => item.date), ["2026-12-10", "2026-12-14", "2026-12-15"]);
+    assert.equal(result.summary.PRESENT, 2);
+    assert.equal(result.summary.LEAVE, 1);
+    assert.equal(result.summary.HALF_DAY_ON_SITE, 0);
+    assert.equal(result.items[0]?.label, "On leave");
+  });
+
+  it("refuses a reversed range and a range over a year", async () => {
+    const { service: attendance } = service();
+    await assert.rejects(attendance.forEmployee("e1", false, "2026-12-15", "2026-12-01"), InvalidInputError);
+    await assert.rejects(attendance.forEmployee("e1", false, "2025-12-01", "2026-12-15"), InvalidInputError);
+    await attendance.forEmployee("e1", false, "2025-12-15", "2026-12-15");
+  });
+});
+
+describe("employees who have left", () => {
+  it("closes marking and removing for everyone", async () => {
+    const { service: attendance } = service([record("e3", "2026-12-01", "PRESENT")]);
+    await assert.rejects(attendance.mark({ employeeId: "e3", date: "2026-12-14", status: "PRESENT", markedById: "u1" }), ConflictError);
+    await assert.rejects(attendance.unmark("e3", "2026-12-01"), ConflictError);
+  });
+
+  it("shows their days only to a caller who may read former employees", async () => {
+    const { service: attendance } = service([record("e3", "2026-12-01", "PRESENT")]);
+    await assert.rejects(attendance.forEmployee("e3", false), PermissionDeniedError);
+    const result = await attendance.forEmployee("e3", true);
+    assert.equal(result.summary.PRESENT, 1);
+  });
+});
+
+describe("AttendanceService.onDate", () => {
+  it("leaves out employees who have left", async () => {
+    const { service: attendance } = service([record("e3", "2026-12-15", "PRESENT")]);
+    const page = await attendance.onDate({ page: 1, pageSize: 20 });
+    assert.deepEqual(page.items.map((item) => item.employee.id), ["e1", "e2"]);
+    assert.equal(page.total, 2);
+  });
+
+  it("lists every employee on the page with the mark for the date or null", async () => {
+    const { service: attendance } = service([record("e1", "2026-12-15", "HALF_DAY")]);
+    const page = await attendance.onDate({ page: 1, pageSize: 20 });
+    assert.equal(page.date, "2026-12-15");
+    assert.equal(page.total, 2);
+    assert.equal(page.items[0]?.attendance?.label, "Half day");
+    assert.equal(page.items[1]?.attendance, null);
+    assert.equal((await attendance.onDate({ date: "2026-12-14", page: 1, pageSize: 20 })).items[0]?.attendance, null);
+  });
+});

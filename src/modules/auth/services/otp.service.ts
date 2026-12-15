@@ -1,11 +1,11 @@
 // Purpose: Check a sign-in code and open a session.
-// Boundary: Does not send the code. The fifth wrong code cancels that code and does not affect the password lockout.
+// Boundary: Does not send the code. In development the bypass code stands in for the emailed one, and a code must still be open. The fifth wrong code cancels that code and does not affect the password lockout.
 import { Injectable } from "@nestjs/common";
 import { AuthRepository } from "../repositories/auth.repository";
 import { InvalidOtpError } from "../errors/auth.errors";
 import { IssuedSession, LoginOtpRecord, RequestMeta, SessionView, VerifyLoginCode } from "../types";
 import { codeAttemptsExhausted } from "./sign-in";
-import { AuthCrypto, Clock, SecurityLog } from "../adapters/ports";
+import { AuthCrypto, Clock, OtpBypass, SecurityLog } from "../adapters/ports";
 import { securityEvent } from "./security-event";
 import { SessionIssuer } from "./session-issuer";
 
@@ -17,6 +17,7 @@ export class OtpService {
     private readonly clock: Clock,
     private readonly security: SecurityLog,
     private readonly sessions: SessionIssuer,
+    private readonly bypass: OtpBypass,
   ) {}
 
   // A matching code is consumed once, then the session cookies are issued. Trusting the device is optional.
@@ -40,8 +41,11 @@ export class OtpService {
     throw new InvalidOtpError();
   }
 
-  // Compare HMACs so the stored code and the typed code are never compared as plain text.
+  // Compare HMACs so the stored code and the typed code are never compared as plain text. The development bypass code passes for an open code, and only in development.
   private async requireMatchingCode(otp: LoginOtpRecord, command: VerifyLoginCode, now: Date): Promise<void> {
+    if (this.bypass.accepts(command.code)) {
+      return;
+    }
     const presented = this.crypto.hmacOtp(command.code);
     if (this.crypto.sameHash(presented, otp.codeHash)) {
       return;

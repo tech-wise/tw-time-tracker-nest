@@ -1,6 +1,7 @@
 // Purpose: Map a thrown error to the JSON failure envelope.
 // Boundary: Does not log. Unknown errors become INTERNAL_ERROR with no exception text.
 import { HttpException, HttpStatus } from "@nestjs/common";
+import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "./domain-errors";
 import { AccountBlockedError, AccountInactiveError, ForbiddenError, InvalidCredentialsError, InvalidOtpError, LoginCooldownError, MustChangePasswordError, UnauthenticatedError } from "../modules/auth/errors/auth.errors";
 
 export type FieldError = {
@@ -58,6 +59,18 @@ export function mapException(exception: unknown, requestId: string): MappedError
   }
   if (exception instanceof ForbiddenError) {
     return error(HttpStatus.FORBIDDEN, "FORBIDDEN", exception.message, requestId);
+  }
+  if (exception instanceof PermissionDeniedError) {
+    return error(HttpStatus.FORBIDDEN, "FORBIDDEN", exception.message, requestId);
+  }
+  if (exception instanceof NotFoundError) {
+    return error(HttpStatus.NOT_FOUND, "NOT_FOUND", exception.message, requestId);
+  }
+  if (exception instanceof ConflictError) {
+    return error(HttpStatus.CONFLICT, "CONFLICT", exception.message, requestId);
+  }
+  if (exception instanceof InvalidInputError) {
+    return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", exception.message, requestId, { details: exception.details });
   }
   if (exception instanceof HttpException) {
     return mapHttpException(exception, requestId);

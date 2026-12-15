@@ -4,7 +4,13 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AttendanceModule } from "./modules/attendance/attendance.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { DepartmentsModule } from "./modules/departments/departments.module";
+import { EmployeesModule } from "./modules/employees/employees.module";
+import { RolesModule } from "./modules/roles/roles.module";
+import { SalaryModule } from "./modules/salary/salary.module";
+import { attendanceConfig } from "./config/attendance.config";
 import { authConfig } from "./config/auth.config";
 import { ResponseEnvelopeInterceptor } from "./common/response-envelope.interceptor";
 import { RequestIdMiddleware } from "./common/request-context";
@@ -15,11 +21,16 @@ import { ObservabilityModule } from "./observability/observability.module";
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [authConfig] }),
+    ConfigModule.forRoot({ isGlobal: true, load: [authConfig, attendanceConfig] }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 100 }] }),
     DatabaseModule,
     ObservabilityModule,
     AuthModule,
+    DepartmentsModule,
+    EmployeesModule,
+    AttendanceModule,
+    RolesModule,
+    SalaryModule,
   ],
   controllers: [HealthController],
   providers: [

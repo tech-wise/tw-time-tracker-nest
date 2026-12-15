@@ -1,0 +1,71 @@
+// Purpose: Do calendar-date arithmetic on plain YYYY-MM-DD strings, and read today's date in the company time zone.
+// Boundary: Dates carry no time and no zone. Nothing here reads the environment or the database.
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Parses a YYYY-MM-DD string as midnight UTC.
+function parse(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
+// True for a real calendar date such as 2026-02-28, false for 2026-02-30 or free text.
+export function isRealDate(value: string): boolean {
+  if (!DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const parsed = parse(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+// Today's date as the wall clock shows it in the given IANA time zone.
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(parse(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+// Moves by calendar months and clamps to the last day of a shorter month (31 March minus one month is 28 February).
+export function addMonths(date: string, months: number): string {
+  const start = parse(date);
+  const target = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(start.getUTCDate(), lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+// Whole days from `from` to `to`. Negative when `to` is earlier.
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parse(to).getTime() - parse(from).getTime()) / DAY_MS);
+}
+
+// Every date from `from` to `to`, both included.
+export function eachDay(from: string, to: string): string[] {
+  const days: string[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    days.push(day);
+  }
+  return days;
+}
+
+// The first and last day of a month, as YYYY-MM-DD. `month` runs 1 to 12.
+export function monthRange(year: number, month: number): { first: string; last: string } {
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const last = new Date(Date.UTC(year, month, 0));
+  return { first: first.toISOString().slice(0, 10), last: last.toISOString().slice(0, 10) };
+}
+
+export function isWeekend(date: string): boolean {
+  const weekday = parse(date).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+// The value Prisma stores in a DATE column.
+export function toDbDate(date: string): Date {
+  return parse(date);
+}
+
+export function fromDbDate(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
