@@ -1,9 +1,10 @@
-// Purpose: Wrap a successful JSON body as { success, requestId, data }.
+// Purpose: Wrap a successful JSON body as { success, requestId, message, data }.
 // Boundary: 204 responses and bodies already sent, including /metrics, are left unchanged.
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from "@nestjs/common";
 import type { Response } from "express";
 import { Observable, map } from "rxjs";
-import { successBody } from "./api-response";
+import { isControllerResult, successBody } from "./api-response";
+import { Messages } from "./messages";
 import { currentRequestId } from "./request-context";
 
 @Injectable()
@@ -15,7 +16,10 @@ export class ResponseEnvelopeInterceptor implements NestInterceptor {
         if (response.headersSent || response.statusCode === 204 || data === undefined) {
           return data;
         }
-        return successBody(data, currentRequestId());
+        if (isControllerResult(data)) {
+          return successBody(data.data, currentRequestId(), data.message);
+        }
+        return successBody(data, currentRequestId(), Messages.common.completed);
       }),
     );
   }

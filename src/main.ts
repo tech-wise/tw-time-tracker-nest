@@ -25,7 +25,7 @@ async function bootstrap(): Promise<void> {
     const config = new DocumentBuilder()
       .setTitle("TW Time Tracker API")
       .setDescription(
-        "Successful JSON is { success, requestId, data }. Failed JSON is { success, requestId, error }. A 204 response has no body.",
+        "Successful JSON is { success, requestId, message, data }. Failed JSON is { success, requestId, error }. A 204 response has no body.",
       )
       .setVersion("0.0.1")
       .addCookieAuth("tw_access", { type: "apiKey", in: "cookie" }, "tw_access")

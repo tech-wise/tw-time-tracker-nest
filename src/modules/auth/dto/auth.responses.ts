@@ -63,11 +63,6 @@ export class PendingSignInResponse implements PendingSignIn {
   oneTimePassword!: OneTimePasswordResponse;
 }
 
-export class MessageResponse {
-  @ApiProperty({ example: "If an account exists for that email, a reset code has been sent." })
-  message!: string;
-}
-
 export class TrustedDeviceResponse implements TrustedDeviceView {
   @ApiProperty({ format: "uuid" })
   id!: string;

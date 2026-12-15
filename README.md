@@ -71,7 +71,7 @@ An employee is created without a user account. It has a free-text `designation`,
 Success:
 
 ```json
-{ "success": true, "requestId": "...", "data": {} }
+{ "success": true, "requestId": "...", "message": "...", "data": {} }
 ```
 
 Failure:
@@ -80,7 +80,7 @@ Failure:
 { "success": false, "requestId": "...", "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed" } }
 ```
 
-Validation errors add `error.details`. A cooldown adds `error.retryAfterSeconds`. A `204` response has no body. `requestId` is the same value as the `x-request-id` header.
+Validation errors add `error.details`. A cooldown adds `error.retryAfterSeconds`. A `204` response has no body (`POST /logout`, `DELETE /trusted-devices/{id}`). `requestId` is the same value as the `x-request-id` header.
 
 Route details, including status codes, are in the Swagger UI at [http://localhost:3000/docs](http://localhost:3000/docs).
 

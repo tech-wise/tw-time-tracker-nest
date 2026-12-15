@@ -1,6 +1,8 @@
 // Purpose: Set and clear the session cookies and shape the sign-in responses.
 // Boundary: Writes to the response only. Reading cookies and request details lives in guards/request.ts.
 import type { Response } from "express";
+import { accepted, created, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
 import { IssuedSession, OneTimePasswordView, PendingSignIn, SessionTokens, SessionView } from "../types";
 
 export class CookieSettings {
@@ -30,18 +32,18 @@ export function setSessionCookies(res: Response, tokens: SessionTokens & Pick<Is
 }
 
 // 202 with Location pointing at the login code.
-export function acceptedSignIn(res: Response, oneTimePassword: OneTimePasswordView): PendingSignIn {
+export function acceptedSignIn(res: Response, oneTimePassword: OneTimePasswordView): ControllerResult<PendingSignIn> {
   res.status(202);
   res.setHeader("Location", `/api/v1/login/otp/${oneTimePassword.id}`);
-  return { oneTimePassword };
+  return accepted(Messages.auth.loginCodeSent, { oneTimePassword });
 }
 
 // 201 with the session cookies and Location pointing at the session.
-export function createdSession(res: Response, session: SessionView, tokens: IssuedSession, secure: boolean): SessionView {
+export function createdSession(res: Response, session: SessionView, tokens: IssuedSession, secure: boolean): ControllerResult<SessionView> {
   setSessionCookies(res, tokens, secure);
   res.status(201);
   res.setHeader("Location", "/api/v1/session");
-  return session;
+  return created(Messages.auth.sessionCreated, session);
 }
 
 // Same path, httpOnly, sameSite, and secure values as when the cookies were set, so browsers and Postman match and delete them. tw_device stays: it is the browser's proof of trust and ends only by revoking the device.

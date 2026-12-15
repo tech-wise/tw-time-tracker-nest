@@ -1,5 +1,5 @@
 // Purpose: Request a reset, confirm a reset, or change the signed-in password.
-// Boundary: A reset request always returns the same sentence. It does not reactivate or unblock an account.
+// Boundary: A reset request always succeeds the same way for the caller. The controller supplies the catalog message. It does not reactivate or unblock an account.
 import { Injectable } from "@nestjs/common";
 import { AuthRepository } from "../repositories/auth.repository";
 import { InvalidCredentialsError, InvalidOtpError } from "../errors/auth.errors";
@@ -9,8 +9,6 @@ import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapt
 import { passwordResetEmail, PublicLinks } from "../../../mail/transactional-email";
 import { securityEvent } from "./security-event";
 import { SessionIssuer } from "./session-issuer";
-
-const RESET_ACK = "If an account exists for that email, a reset code has been sent.";
 
 @Injectable()
 export class PasswordService {
@@ -26,13 +24,12 @@ export class PasswordService {
     private readonly links: PublicLinks,
   ) {}
 
-  async requestReset(email: string, meta: RequestMeta): Promise<{ message: string }> {
-    // Missing, inactive, and blocked accounts get the same message, so the response does not reveal who has an account.
+  async requestReset(email: string, meta: RequestMeta): Promise<void> {
+    // Missing, inactive, and blocked accounts follow the same path, so the response does not reveal who has an account.
     const account = await this.repository.findUserByEmail(normalizeEmail(email));
     if (this.canReceiveReset(account)) {
       await this.sendResetCode(account, meta);
     }
-    return { message: RESET_ACK };
   }
 
   // Replaces the hash, clears the failure counter, and revokes every refresh token and trusted device.

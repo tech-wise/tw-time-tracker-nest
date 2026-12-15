@@ -2,20 +2,22 @@
 // Boundary: Sets status codes and cookies. Does not apply lockout or hash tokens.
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req, Res } from "@nestjs/common";
 import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ApiDataListResponse, ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { ok, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
+import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { LoginService } from "../services/login.service";
 import { OtpService } from "../services/otp.service";
 import { PasswordService } from "../services/password.service";
 import { SessionService } from "../services/session.service";
-import { PendingSignIn, SessionView } from "../types";
+import { PendingSignIn, SessionView, TrustedDeviceView } from "../types";
 import { CreatePasswordResetDto, CreateSessionDto, ReplacePasswordDto, VerifyOneTimePasswordDto, VerifyPasswordResetDto } from "../dto/auth.dto";
 import { deviceLabelFromUserAgent } from "../services/device-label";
 import { CookieSettings, acceptedSignIn, clearSessionCookies, createdSession, setSessionCookies } from "./http";
 import { Public } from "../guards/auth.decorators";
 import { AuthenticatedRequest, accessTokenFrom, readCookie, requestMeta } from "../guards/request";
-import { MessageResponse, PendingSignInResponse, SessionResponse, TrustedDeviceResponse } from "../dto/auth.responses";
+import { PendingSignInResponse, SessionResponse, TrustedDeviceResponse } from "../dto/auth.responses";
 
 @ApiTags("login")
 @Controller("login")
@@ -42,7 +44,7 @@ export class SessionsController {
     @Body() body: CreateSessionDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<SessionView | PendingSignIn> {
+  ): Promise<ControllerResult<SessionView | PendingSignIn>> {
     const deviceToken = readCookie(req, "tw_device");
     const result = await this.login.login({
       email: body.email,
@@ -69,8 +71,8 @@ export class SessionController {
   @ApiDataResponse(200, SessionResponse, "The logged-in user. Allowed while a password change is still required.")
   @ApiErrorResponses([{ status: 401, description: "The access cookie is missing or expired, the session was logged out, or the account cannot use a session." }])
   // Returns the session the guard already loaded. Does not query again.
-  current(@Req() req: AuthenticatedRequest): SessionView {
-    return req.auth;
+  current(@Req() req: AuthenticatedRequest): ControllerResult<SessionView> {
+    return ok(Messages.auth.sessionLoaded, req.auth);
   }
 }
 
@@ -84,18 +86,19 @@ export class SessionRefreshController {
 
   @Post("refresh")
   @Public()
-  @HttpCode(204)
+  @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: "Rotate the refresh cookie and issue a new access cookie" })
-  @ApiNoContentResponse({ description: "tw_access and tw_refresh replaced. No body." })
+  @ApiEmptyDataResponse(200, "tw_access and tw_refresh replaced. data is an empty object.")
   @ApiErrorResponses([
     { status: 401, description: "The refresh cookie is missing, expired, already used, or the account cannot log in. Reuse revokes the token family." },
     { status: 429, description: "Too many requests." },
   ])
-  // 204. Uses the refresh cookie, not the access token.
-  async rotate(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+  // 200 with a catalog message. Uses the refresh cookie, not the access token. Tokens travel only in Set-Cookie.
+  async rotate(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<ControllerResult<Record<string, never>>> {
     const tokens = await this.sessions.refresh(readCookie(req, "tw_refresh"), requestMeta(req));
     setSessionCookies(res, tokens, this.cookies.secure);
+    return ok(Messages.auth.sessionRefreshed, {});
   }
 }
 
@@ -111,11 +114,14 @@ export class LogoutController {
   @Public()
   @HttpCode(204)
   @ApiOperation({ summary: "Log out and end the whole session" })
-  @ApiNoContentResponse({ description: "Every refresh token in the session is revoked, so the access token stops working at once, and tw_access and tw_refresh are cleared. tw_device stays, so a trusted device keeps skipping the code. Missing or stale cookies still return 204." })
+  @ApiNoContentResponse({
+    description:
+      "Every refresh token in the session is revoked, so the access token stops working at once, and tw_access and tw_refresh are cleared. tw_device stays, so a trusted device keeps skipping the code. Missing or stale cookies still return 204. HTTP 204 has no body; the client treats 204 as success. Messages.auth.loggedOut exists for a local UI fallback only.",
+  })
   @ApiErrorResponses([
     { status: 429, description: "Too many requests." },
   ])
-  // 204. Clears tw_access and tw_refresh, never tw_device, even when the refresh cookie is missing, stale, or already revoked.
+  // 204 with no body. Clears tw_access and tw_refresh, never tw_device, even when the refresh cookie is missing, stale, or already revoked.
   async remove(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.sessions.logout(readCookie(req, "tw_refresh"), accessTokenFrom(req), requestMeta(req));
     clearSessionCookies(res, this.cookies.secure);
@@ -146,7 +152,7 @@ export class OneTimePasswordsController {
     @Body() body: VerifyOneTimePasswordDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<SessionView> {
+  ): Promise<ControllerResult<SessionView>> {
     const result = await this.otps.verify({
       oneTimePasswordId: id,
       code: body.code,
@@ -168,35 +174,37 @@ export class PasswordResetsController {
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: "Email a password reset code" })
-  @ApiDataResponse(202, MessageResponse, "Always the same message, whether or not the email belongs to an active account.")
+  @ApiEmptyDataResponse(202, "Always the same top-level message, whether or not the email belongs to an active account. data is an empty object.")
   @ApiErrorResponses([
     { status: 400, description: "Email failed validation." },
     { status: 429, description: "Too many requests." },
   ])
   // 202. The body does not say whether the email belongs to an account.
-  request(@Body() body: CreatePasswordResetDto, @Req() req: Request): Promise<{ message: string }> {
-    return this.passwords.requestReset(body.email, requestMeta(req));
+  async request(@Body() body: CreatePasswordResetDto, @Req() req: Request): Promise<ControllerResult<Record<string, never>>> {
+    await this.passwords.requestReset(body.email, requestMeta(req));
+    return ok(Messages.auth.passwordResetSent, {});
   }
 
   @Post("verifications")
   @Public()
-  @HttpCode(204)
+  @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: "Check a reset code and store a new password" })
-  @ApiNoContentResponse({ description: "Password replaced. Refresh tokens and trusted devices for that account are revoked." })
+  @ApiEmptyDataResponse(200, "Password replaced. Refresh tokens and trusted devices for that account are revoked. data is an empty object.")
   @ApiErrorResponses([
     { status: 400, description: "The body failed validation. password and confirmPassword must match. A new password needs 12–128 characters with upper, lower, digit, and symbol." },
     { status: 401, description: "The code is wrong, expired, or the account cannot reset. Five wrong attempts cancel it." },
     { status: 429, description: "Too many requests." },
   ])
-  // 204. Does not open a session.
-  confirm(@Body() body: VerifyPasswordResetDto, @Req() req: Request): Promise<void> {
-    return this.passwords.confirmReset({
+  // 200 with a catalog message. Does not open a session.
+  async confirm(@Body() body: VerifyPasswordResetDto, @Req() req: Request): Promise<ControllerResult<Record<string, never>>> {
+    await this.passwords.confirmReset({
       email: body.email,
       code: body.code,
       password: body.password,
       meta: requestMeta(req),
     });
+    return ok(Messages.auth.passwordResetDone, {});
   }
 }
 
@@ -210,20 +218,20 @@ export class CurrentPasswordController {
   ) {}
 
   @Put("current/password")
-  @HttpCode(204)
+  @HttpCode(200)
   @ApiOperation({ summary: "Replace the current user's password" })
-  @ApiNoContentResponse({ description: "Password replaced and mustChangePassword cleared. New tw_access and tw_refresh cookies are set." })
+  @ApiEmptyDataResponse(200, "Password replaced and mustChangePassword cleared. New tw_access and tw_refresh cookies are set. data is an empty object.")
   @ApiErrorResponses([
     { status: 400, description: "The new password is not strong enough, or the body failed validation." },
     { status: 401, description: "The access cookie is missing, or the current password is wrong." },
     { status: 429, description: "Too many requests." },
   ])
-  // 204 and a new cookie pair. Allowed while mustChangePassword is set.
+  // 200 with a catalog message and a new cookie pair. Allowed while mustChangePassword is set.
   async replace(
     @Body() body: ReplacePasswordDto,
     @Req() req: AuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<void> {
+  ): Promise<ControllerResult<Record<string, never>>> {
     const tokens = await this.passwords.change({
       userId: req.auth.user.id,
       currentPassword: body.currentPassword,
@@ -231,6 +239,7 @@ export class CurrentPasswordController {
       meta: requestMeta(req),
     });
     setSessionCookies(res, tokens, this.cookies.secure);
+    return ok(Messages.auth.passwordChanged, {});
   }
 }
 
@@ -248,20 +257,23 @@ export class TrustedDevicesController {
     { status: 403, description: "A password change is required before this route can be used." },
   ])
   // No token hashes in the list.
-  list(@Req() req: AuthenticatedRequest) {
-    return this.sessions.listDevices(req.auth.user.id);
+  async list(@Req() req: AuthenticatedRequest): Promise<ControllerResult<TrustedDeviceView[]>> {
+    return ok(Messages.auth.trustedDevicesListed, await this.sessions.listDevices(req.auth.user.id));
   }
 
   @Delete(":id")
   @HttpCode(204)
   @ApiOperation({ summary: "Revoke one trusted device" })
-  @ApiNoContentResponse({ description: "The device is revoked. An unknown id still returns 204." })
+  @ApiNoContentResponse({
+    description:
+      "The device is revoked. An unknown id still returns 204. HTTP 204 has no body; the client treats 204 as success. Messages.auth.deviceRemoved exists for a local UI fallback only.",
+  })
   @ApiErrorResponses([
     { status: 400, description: "The id is not a UUID." },
     { status: 401, description: "The access cookie is missing or expired." },
     { status: 403, description: "A password change is required before this route can be used." },
   ])
-  // 204 when the device is already gone.
+  // 204 with no body when the device is already gone.
   remove(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<void> {
     return this.sessions.revokeDevice(req.auth.user.id, id, requestMeta(req));
   }

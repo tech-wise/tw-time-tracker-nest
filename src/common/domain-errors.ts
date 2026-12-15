@@ -1,10 +1,11 @@
 // Purpose: Name the business failures that any module's services and repositories throw.
 // Boundary: No HTTP status here. The exception filter maps each class to 400, 403, 404, or 409.
 import type { FieldError } from "./api-response";
+import { Messages } from "./messages";
 
 export class NotFoundError extends Error {
   constructor(resource: string) {
-    super(`${resource} not found`);
+    super(Messages.errors.resourceNotFound(resource));
   }
 }
 
@@ -15,6 +16,6 @@ export class PermissionDeniedError extends Error {}
 
 export class InvalidInputError extends Error {
   constructor(readonly details: FieldError[]) {
-    super("Request validation failed");
+    super(Messages.errors.validationFailed);
   }
 }
