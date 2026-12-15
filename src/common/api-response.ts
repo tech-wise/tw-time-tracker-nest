@@ -1,16 +1,7 @@
 // Purpose: Map a thrown error to the JSON failure envelope.
 // Boundary: Does not log. Unknown errors become INTERNAL_ERROR with no exception text.
 import { HttpException, HttpStatus } from "@nestjs/common";
-import {
-  AccountBlockedError,
-  AccountInactiveError,
-  ForbiddenError,
-  InvalidCredentialsError,
-  InvalidOtpError,
-  LoginCooldownError,
-  MustChangePasswordError,
-  UnauthenticatedError,
-} from "../modules/auth/domain/auth.errors";
+import { AccountBlockedError, AccountInactiveError, ForbiddenError, InvalidCredentialsError, InvalidOtpError, LoginCooldownError, MustChangePasswordError, UnauthenticatedError } from "../modules/auth/errors/auth.errors";
 
 export type FieldError = {
   field: string;

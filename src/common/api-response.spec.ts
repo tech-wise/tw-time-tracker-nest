@@ -3,12 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import {
-  AccountBlockedError,
-  InvalidCredentialsError,
-  LoginCooldownError,
-  MustChangePasswordError,
-} from "../modules/auth/domain/auth.errors";
+import { AccountBlockedError, InvalidCredentialsError, LoginCooldownError, MustChangePasswordError } from "../modules/auth/errors/auth.errors";
 import { mapException, successBody } from "./api-response";
 
 const requestId = "req-test-1";

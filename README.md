@@ -4,12 +4,14 @@ NestJS API for the TW Time Tracker System. One process, one PostgreSQL database,
 
 ## Layout
 
-Business code lives in `src/modules`. Auth is the only module so far. A module has four layers:
+Business code lives in `src/modules`. Auth is the only module so far. Every module uses the same folders:
 
-- `presentation` — controllers, DTOs, guards
-- `application` — one use case per method
-- `domain` — rules and repository interfaces. No HTTP and no Prisma
-- `infrastructure` — Prisma and the adapters those interfaces bind to
+- `controllers` — routes. One service call each
+- `services` — one use case per method
+- `repositories` — the abstract repository class and its Prisma implementation
+- `dto` — request and response DTOs
+- `types` — the module's TypeScript types, declared once and imported from `types/index.ts`
+- `guards`, `errors`, `adapters` — route guards, domain errors, and the hashing, crypto, clock, and log adapters
 
 Shared code stays next to the modules, not inside them:
 

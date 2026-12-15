@@ -3,7 +3,7 @@
 import { Injectable } from "@nestjs/common";
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
-import { EmailMessage } from "../modules/auth/domain/ports";
+import { EmailMessage } from "../modules/auth/types";
 
 @Injectable()
 export class SmtpMailSender {

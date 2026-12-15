@@ -2,7 +2,8 @@
 // Boundary: No Redis and no second worker. A restart drops a send that has not finished.
 import { randomUUID } from "node:crypto";
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
-import { EmailMessage, Mailer } from "../modules/auth/domain/ports";
+import { Mailer } from "../modules/auth/adapters/ports";
+import { EmailMessage } from "../modules/auth/types";
 import { PrismaService } from "../database/prisma.service";
 import { SmtpMailSender } from "./smtp-mail.sender";
 

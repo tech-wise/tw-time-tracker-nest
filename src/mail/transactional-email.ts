@@ -2,7 +2,7 @@
 // Boundary: HTML and plain text carry the same code, expiry, label, and link. The code is never placed in the URL. The mark comes from src/mail/assets/tw-logo.svg.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EmailMessage } from "../modules/auth/domain/ports";
+import { EmailMessage } from "../modules/auth/types";
 
 type EmailContent = Pick<EmailMessage, "subject" | "text" | "html">;
 

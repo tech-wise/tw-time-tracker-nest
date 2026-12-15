@@ -8,19 +8,19 @@ import { authConfig } from "../../config/auth.config";
 import { InProcessMailer } from "../../mail/in-process-mailer";
 import { PublicLinks } from "../../mail/transactional-email";
 import { SmtpMailSender } from "../../mail/smtp-mail.sender";
-import { LoginService } from "./application/login.service";
-import { OtpService } from "./application/otp.service";
-import { PasswordService } from "./application/password.service";
-import { SessionIssuer } from "./application/session-issuer";
-import { SessionService } from "./application/session.service";
-import { AuthRepository } from "./domain/auth.repository";
-import { LockoutPolicy } from "./domain/auth.types";
-import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "./domain/ports";
-import { Argon2PasswordHasher } from "./infrastructure/argon2-password.hasher";
-import { NodeAuthCrypto } from "./infrastructure/node-auth.crypto";
-import { PrismaAuthRepository } from "./infrastructure/prisma-auth.repository";
-import { JsonSecurityLog } from "./infrastructure/security.log";
-import { SystemClock } from "./infrastructure/system-clock";
+import { LoginService } from "./services/login.service";
+import { OtpService } from "./services/otp.service";
+import { PasswordService } from "./services/password.service";
+import { SessionIssuer } from "./services/session-issuer";
+import { SessionService } from "./services/session.service";
+import { AuthRepository } from "./repositories/auth.repository";
+import { LockoutPolicy } from "./types";
+import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "./adapters/ports";
+import { Argon2PasswordHasher } from "./adapters/argon2-password.hasher";
+import { NodeAuthCrypto } from "./adapters/node-auth.crypto";
+import { PrismaAuthRepository } from "./repositories/prisma-auth.repository";
+import { JsonSecurityLog } from "./adapters/security.log";
+import { SystemClock } from "./adapters/system-clock";
 import {
   CurrentPasswordController,
   LogoutController,
@@ -30,8 +30,9 @@ import {
   SessionRefreshController,
   SessionsController,
   TrustedDevicesController,
-} from "./presentation/auth.controllers";
-import { AuthGuard, CookieSettings, PermissionGuard } from "./presentation/http";
+} from "./controllers/auth.controllers";
+import { CookieSettings } from "./controllers/http";
+import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
 
 @Module({
   imports: [

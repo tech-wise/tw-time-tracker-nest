@@ -3,7 +3,7 @@
 import { Controller, Get, Header, Res } from "@nestjs/common";
 import { ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
-import { Public } from "../modules/auth/presentation/http";
+import { Public } from "../modules/auth/guards/auth.decorators";
 import { MetricsService } from "./metrics.service";
 
 @ApiTags("ops")

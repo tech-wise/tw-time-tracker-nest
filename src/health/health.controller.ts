@@ -4,7 +4,7 @@ import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { ApiOperation, ApiProperty, ApiTags } from "@nestjs/swagger";
 import { ApiDataResponse, ApiErrorResponses } from "../common/swagger";
 import { PrismaService } from "../database/prisma.service";
-import { Public } from "../modules/auth/presentation/http";
+import { Public } from "../modules/auth/guards/auth.decorators";
 
 class HealthResponse {
   @ApiProperty({ example: "ok" })
