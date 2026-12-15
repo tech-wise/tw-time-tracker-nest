@@ -1,3 +1,5 @@
+// Purpose: Insert the development users and their employee rows.
+// Boundary: Matches on email. An existing user is not updated, including the password. mustChangePassword stays at the database default.
 import { PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
 
@@ -12,12 +14,12 @@ const accounts: ReadonlyArray<{
   departmentCode: string;
 }> = [
   {
-    email: "ceo@tw.local",
+    email: "faisal.nisar@tw.local",
     password: "Dev-CEO-Pass-1",
     roleSlug: "CEO",
     employeeId: "TE2501001",
-    firstName: "Sara",
-    lastName: "Khan",
+    firstName: "Faisal",
+    lastName: "Nisar",
     phoneNumber: "+923001110001",
     departmentCode: "TEX",
   },

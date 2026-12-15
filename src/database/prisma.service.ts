@@ -1,3 +1,5 @@
+// Purpose: Own the PostgreSQL connection for this process.
+// Boundary: Opens on startup and closes on shutdown. Feature queries do not live here.
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";

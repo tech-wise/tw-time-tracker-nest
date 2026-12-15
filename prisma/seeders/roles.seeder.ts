@@ -1,3 +1,5 @@
+// Purpose: Insert CEO, ADMINISTRATOR, and EMPLOYEE.
+// Boundary: Matches on slug. Existing rows are not updated. These roles are marked system roles.
 import { PrismaClient } from "@prisma/client";
 
 export const roles: ReadonlyArray<{ slug: string; name: string }> = [

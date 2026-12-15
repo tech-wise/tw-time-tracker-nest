@@ -1,3 +1,5 @@
+// Purpose: Insert permission slugs and their display names.
+// Boundary: Matches on slug and skips rows that exist. Salary permissions are seeded before salary tables exist.
 import { PrismaClient } from "@prisma/client";
 
 export const permissions: ReadonlyArray<{ slug: string; description: string }> = [

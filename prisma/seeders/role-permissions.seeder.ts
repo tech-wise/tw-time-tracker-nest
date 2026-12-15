@@ -1,3 +1,5 @@
+// Purpose: Grant permissions to the seeded roles.
+// Boundary: CEO gets every permission. Administrator does not get salary. Employee gets none. Existing links are not removed.
 import { PrismaClient } from "@prisma/client";
 import { permissions } from "./permissions.seeder";
 

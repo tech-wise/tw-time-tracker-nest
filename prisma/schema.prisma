@@ -1,3 +1,6 @@
+// Purpose: PostgreSQL tables for identity and sign-in.
+// Boundary: UUID primary keys and UTC timestamps. Permission.description is the display name. Users are deactivated, not deleted. Salary tables are not in this schema.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -64,6 +67,7 @@ model User {
   failedLoginCount   Int       @default(0) @map("failed_login_count")
   cooldownUntil      DateTime? @map("cooldown_until") @db.Timestamptz(6)
   blockedAt          DateTime? @map("blocked_at") @db.Timestamptz(6)
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -206,4 +210,21 @@ model SecurityEvent {
   @@index([userId])
   @@index([occurredAt])
   @@map("security_events")
+}
+
+model JobRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  queue       String    @db.VarChar(50)
+  jobName     String    @map("job_name") @db.VarChar(80)
+  externalId  String    @unique @map("external_id") @db.VarChar(64)
+  status      String    @db.VarChar(20)
+  attempt     Int
+  maxAttempts Int       @map("max_attempts")
+  nextRetryAt DateTime? @map("next_retry_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error") @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt   DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
+
+  @@map("job_runs")
 }

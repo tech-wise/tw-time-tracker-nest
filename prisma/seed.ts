@@ -1,3 +1,5 @@
+// Purpose: Insert development rows that are not already present.
+// Boundary: A second run does not update or delete existing rows. Order is permissions, roles, links, departments, then users.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { seedDepartments } from "./seeders/departments.seeder";

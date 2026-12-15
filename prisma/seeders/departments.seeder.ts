@@ -1,3 +1,5 @@
+// Purpose: Insert the department codes used by employees.
+// Boundary: Matches on code. Does not move employees when a code already exists.
 import { PrismaClient } from "@prisma/client";
 
 export const departments: ReadonlyArray<{ code: string; name: string }> = [
