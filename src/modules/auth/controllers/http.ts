@@ -14,16 +14,16 @@ function sessionCookieBase(secure: boolean) {
 export function setSessionCookies(res: Response, tokens: SessionTokens & Pick<IssuedSession, "deviceToken">, secure: boolean): void {
   const base = sessionCookieBase(secure);
   res.cookie("tw_access", tokens.accessToken, { ...base, path: "/", maxAge: 15 * 60 * 1000 });
-  // Refresh and device cookies travel with /api/v1 calls. Login needs the device cookie, and refresh and logout need the refresh cookie.
+  // Refresh and device cookies use path / so every client, Postman included, sends them to /api/v1 calls. Login needs the device cookie, and refresh and logout need the refresh cookie.
   res.cookie("tw_refresh", tokens.refreshToken, {
     ...base,
-    path: "/api/v1",
+    path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
   if (tokens.deviceToken) {
     res.cookie("tw_device", tokens.deviceToken, {
       ...base,
-      path: "/api/v1",
+      path: "/",
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
   }
@@ -48,5 +48,5 @@ export function createdSession(res: Response, session: SessionView, tokens: Issu
 export function clearSessionCookies(res: Response, secure: boolean): void {
   const base = sessionCookieBase(secure);
   res.clearCookie("tw_access", { ...base, path: "/" });
-  res.clearCookie("tw_refresh", { ...base, path: "/api/v1" });
+  res.clearCookie("tw_refresh", { ...base, path: "/" });
 }

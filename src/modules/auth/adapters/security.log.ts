@@ -22,6 +22,7 @@ export class JsonSecurityLog extends SecurityLog {
       outcome: notice.outcome,
       userId: notice.userId,
       alert: notice.alert === true,
+      ...(notice.reason ? { reason: notice.reason } : {}),
     };
     process.stdout.write(`${JSON.stringify(line)}\n`);
   }

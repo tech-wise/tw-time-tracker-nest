@@ -8,6 +8,7 @@ export function securityEvent(
   userId: string | null,
   meta: RequestMeta,
   alert = false,
+  reason?: string,
 ): SecurityNotice {
   return {
     eventType,
@@ -16,5 +17,6 @@ export function securityEvent(
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
     alert,
+    ...(reason ? { reason } : {}),
   };
 }

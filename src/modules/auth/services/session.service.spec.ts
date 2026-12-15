@@ -15,7 +15,7 @@ function record(overrides: Partial<RefreshRecord> = {}): RefreshRecord {
   return { id: "row-1", userId: "user-1", familyId: "family-1", expiresAt: new Date(now.getTime() + 60_000), revokedAt: null, ...overrides };
 }
 
-function build(known: Record<string, RefreshRecord>) {
+function build(known: Record<string, RefreshRecord>, reasons: (string | undefined)[] = []) {
   const revokedFamilies: string[] = [];
   const events: string[] = [];
   const rotated: { familyId: string }[] = [];
@@ -50,7 +50,14 @@ function build(known: Record<string, RefreshRecord>) {
     },
   } as unknown as AuthCrypto;
   const clock = { now: () => now } as Clock;
-  const security = { write: (notice: { eventType: string }) => events.push(notice.eventType) } as unknown as SecurityLog;
+  const security = {
+    write: (notice: { eventType: string; reason?: string }) => {
+      events.push(notice.eventType);
+      if (notice.eventType === "refresh_failed") {
+        reasons.push(notice.reason);
+      }
+    },
+  } as unknown as SecurityLog;
   const policy = new LockoutPolicy(3, 7, 900, 600_000, 5, 604_800_000, 2_592_000_000);
   return { service: new SessionService(repository, crypto, clock, security, policy), revokedFamilies, events, rotated, deviceRevocations };
 }
@@ -102,6 +109,15 @@ describe("SessionService.refresh", () => {
     const tokens = await service.refresh("refresh-1", meta);
     assert.equal(tokens.accessToken, "access:user-1:family-1");
     assert.deepEqual(rotated.map((entry) => entry.familyId), ["family-1"]);
+  });
+
+  it("logs refresh_failed with a reason when the cookie is missing, unknown, or expired", async () => {
+    const reasons: (string | undefined)[] = [];
+    const { service } = build({ "sha:old": record({ expiresAt: new Date(now.getTime() - 1) }) }, reasons);
+    await assert.rejects(() => service.refresh(undefined, meta), UnauthenticatedError);
+    await assert.rejects(() => service.refresh("nope", meta), UnauthenticatedError);
+    await assert.rejects(() => service.refresh("old", meta), UnauthenticatedError);
+    assert.deepEqual(reasons, ["missing_cookie", "unknown_token", "expired"]);
   });
 
   it("returns 401 for a refresh token that logout revoked and ends its family", async () => {

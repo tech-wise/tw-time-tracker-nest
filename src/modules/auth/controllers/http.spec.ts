@@ -12,7 +12,7 @@ describe("clearSessionCookies", () => {
     clearSessionCookies(res, true);
     const byName = new Map(cleared.map((entry) => [entry.name, entry.options]));
     assert.deepEqual(byName.get("tw_access"), { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
-    assert.deepEqual(byName.get("tw_refresh"), { httpOnly: true, secure: true, sameSite: "lax", path: "/api/v1" });
+    assert.deepEqual(byName.get("tw_refresh"), { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
     assert.equal(byName.has("tw_device"), false);
     assert.equal(cleared.length, 2);
   });
@@ -26,11 +26,11 @@ describe("setSessionCookies", () => {
     return set;
   }
 
-  it("sets tw_device for 30 days on /api/v1 only when a device token is present", () => {
+  it("sets tw_device for 30 days on / only when a device token is present", () => {
     const withDevice = setCookies({ deviceToken: "d" });
     assert.deepEqual(withDevice.get("tw_device"), {
       value: "d",
-      options: { httpOnly: true, secure: false, sameSite: "lax", path: "/api/v1", maxAge: 30 * 24 * 60 * 60 * 1000 },
+      options: { httpOnly: true, secure: false, sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 * 1000 },
     });
     assert.equal(setCookies({}).has("tw_device"), false);
   });

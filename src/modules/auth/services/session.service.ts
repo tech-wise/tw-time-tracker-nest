@@ -24,10 +24,10 @@ export class SessionService {
 
   // Issues a new pair only for a live token. A reused token revokes the whole family instead.
   async refresh(refreshToken: string | undefined, meta: RequestMeta): Promise<SessionTokens> {
-    const current = await this.liveRefreshToken(refreshToken);
+    const current = await this.liveRefreshToken(refreshToken, meta);
     const now = this.clock.now();
     await this.rejectReusedToken(current, now, meta);
-    await this.rejectExpiredSession(current, now);
+    await this.rejectExpiredSession(current, now, meta);
     return this.rotate(current, now, meta);
   }
 
@@ -60,15 +60,21 @@ export class SessionService {
   }
 
   // The cookie value is hashed before lookup. The raw token is never stored.
-  private async liveRefreshToken(refreshToken: string | undefined): Promise<RefreshRecord> {
+  private async liveRefreshToken(refreshToken: string | undefined, meta: RequestMeta): Promise<RefreshRecord> {
     if (!refreshToken) {
-      throw new UnauthenticatedError();
+      this.refuseRefresh(null, meta, "missing_cookie");
     }
     const current = await this.repository.findRefreshByHash(this.crypto.sha256(refreshToken));
     if (!current) {
-      throw new UnauthenticatedError();
+      this.refuseRefresh(null, meta, "unknown_token");
     }
     return current;
+  }
+
+  // Logs why a refresh was refused, then ends the request with 401. The reason never contains the token.
+  private refuseRefresh(userId: string | null, meta: RequestMeta, reason: string): never {
+    this.security.write(securityEvent("refresh_failed", "failure", userId, meta, false, reason));
+    throw new UnauthenticatedError();
   }
 
   private async rejectReusedToken(current: RefreshRecord, now: Date, meta: RequestMeta): Promise<void> {
@@ -82,10 +88,12 @@ export class SessionService {
   }
 
   // An expired token, or an inactive or blocked account, cannot be rotated.
-  private async rejectExpiredSession(current: RefreshRecord, now: Date): Promise<void> {
-    const usable = current.expiresAt > now && (await this.repository.userCanUseSession(current.userId));
-    if (!usable) {
-      throw new UnauthenticatedError();
+  private async rejectExpiredSession(current: RefreshRecord, now: Date, meta: RequestMeta): Promise<void> {
+    if (current.expiresAt <= now) {
+      this.refuseRefresh(current.userId, meta, "expired");
+    }
+    if (!(await this.repository.userCanUseSession(current.userId))) {
+      this.refuseRefresh(current.userId, meta, "account_unavailable");
     }
   }
 

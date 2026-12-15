@@ -14,4 +14,6 @@ export type SecurityNotice = {
   ipAddress: string | null;
   userAgent: string | null;
   alert?: boolean;
+  // Short machine reason for a failure, such as "missing_cookie". Never a token or a code.
+  reason?: string;
 };
