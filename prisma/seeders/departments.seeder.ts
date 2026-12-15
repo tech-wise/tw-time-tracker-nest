@@ -1,0 +1,21 @@
+import { PrismaClient } from "@prisma/client";
+
+export const departments: ReadonlyArray<{ code: string; name: string }> = [
+  { code: "TEX", name: "Executive" },
+  { code: "TA", name: "Administration" },
+  { code: "MKT", name: "Marketing & Communication" },
+  { code: "TE", name: "Engineering" },
+  { code: "TQ", name: "Quality Assurance" },
+  { code: "TD", name: "Design and Creative" },
+];
+
+export async function seedDepartments(prisma: PrismaClient): Promise<void> {
+  for (const department of departments) {
+    const existing = await prisma.department.findUnique({ where: { code: department.code } });
+    if (existing) {
+      continue;
+    }
+    await prisma.department.create({ data: department });
+    console.log(`inserted department ${department.code}`);
+  }
+}
