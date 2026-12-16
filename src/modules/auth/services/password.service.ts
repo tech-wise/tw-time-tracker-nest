@@ -28,12 +28,13 @@ export class PasswordService {
     // Missing, inactive, and blocked accounts follow the same HTTP path, so the response does not reveal who has an account.
     // Those attempts are still logged so probing shows up in the security feed.
     const account = await this.repository.findUserByEmail(normalizeEmail(email));
+    const accountId = account?.id ?? null;
     if (this.canReceiveReset(account)) {
       await this.sendResetCode(account, meta);
       return;
     }
     this.security.write(
-      securityEvent("password_reset_requested", "failure", account?.id ?? null, meta, false, this.resetDeniedReason(account)),
+      securityEvent("password_reset_requested", "failure", accountId, meta, false, this.resetDeniedReason(account)),
     );
   }
 

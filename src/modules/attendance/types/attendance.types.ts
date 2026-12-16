@@ -40,6 +40,11 @@ export type MarkAttendanceCommand = {
   date: string;
   status: AttendanceStatus;
   note?: string | null;
+  // Optional HH:MM wall-clock times in the company time zone. The service turns these into instants before the repository writes them.
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  checkInAt?: Date | null;
+  checkOutAt?: Date | null;
   markedById: string;
 };
 

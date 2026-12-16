@@ -140,7 +140,15 @@ export class EmployeeAttendanceController {
   ): Promise<ControllerResult<AttendanceEntry>> {
     return ok(
       Messages.attendance.marked,
-      await this.attendance.mark({ employeeId: id, date, status: body.status, note: body.note, markedById: req.auth.user.id }),
+      await this.attendance.mark({
+        employeeId: id,
+        date,
+        status: body.status,
+        note: body.note,
+        checkInTime: body.checkInTime,
+        checkOutTime: body.checkOutTime,
+        markedById: req.auth.user.id,
+      }),
     );
   }
 

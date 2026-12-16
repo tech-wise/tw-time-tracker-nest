@@ -3,7 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween, minutesInZone, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
@@ -29,9 +29,29 @@ import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { deriveDeviceStatus } from "./device-status";
 
+const OFFICE_START = "09:00";
+const OFFICE_END = "18:00";
+
 // True when the employee has resigned or been terminated.
 function hasLeft(employee: EmployeeView): boolean {
   return (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus);
+}
+
+// Non-leave marks default to office hours. Leave stores no times unless both were sent. The chosen status is not derived from the clock.
+function manualTimes(command: MarkAttendanceCommand, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {
+  const start = command.checkInTime?.trim() ?? "";
+  const end = command.checkOutTime?.trim() ?? "";
+  if (!start && !end) {
+    if (command.status === "LEAVE") return { checkInAt: null, checkOutAt: null };
+    return { checkInAt: instantInZone(command.date, OFFICE_START, timeZone), checkOutAt: instantInZone(command.date, OFFICE_END, timeZone) };
+  }
+  if (!start || !end) {
+    throw new InvalidInputError([{ field: start ? "checkOutTime" : "checkInTime", message: "Enter both check-in and check-out times, or leave both empty." }]);
+  }
+  if (end <= start) {
+    throw new InvalidInputError([{ field: "checkOutTime", message: "Check-out must be later than check-in." }]);
+  }
+  return { checkInAt: instantInZone(command.date, start, timeZone), checkOutAt: instantInZone(command.date, end, timeZone) };
 }
 
 function entry(record: AttendanceRecordView): AttendanceEntry {
@@ -62,10 +82,11 @@ export class AttendanceService {
   }
 
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
-  // Marking the same day again replaces the earlier mark. Attendance of a leaver is closed.
+  // Omitted times become 09:00–18:00, except leave, which stores no times unless both are sent. Marking the same day again replaces the earlier mark.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
     await this.requireActive(command.employeeId);
-    return entry(await this.attendance.upsert(command));
+    const times = manualTimes(command, this.config.timeZone);
+    return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
   }
 
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
