@@ -65,6 +65,26 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
     }),
   );
 
-  const result = await prisma.attendanceRecord.createMany({ data: rows, skipDuplicates: true });
-  console.log(`inserted ${result.count} attendance records`);
+  let inserted = 0;
+  let updated = 0;
+  for (const row of rows) {
+    const existing = await prisma.attendanceRecord.findUnique({
+      where: { employeeId_date: { employeeId: row.employeeId, date: row.date } },
+      select: { checkInAt: true },
+    });
+    if (!existing) {
+      await prisma.attendanceRecord.create({ data: row });
+      inserted += 1;
+      continue;
+    }
+    // Older seeds created status-only rows; fill office times when still missing (leave stays null).
+    if (!existing.checkInAt && row.checkInAt) {
+      await prisma.attendanceRecord.update({
+        where: { employeeId_date: { employeeId: row.employeeId, date: row.date } },
+        data: { checkInAt: row.checkInAt, checkOutAt: row.checkOutAt },
+      });
+      updated += 1;
+    }
+  }
+  console.log(`attendance seed: inserted ${inserted}, backfilled times on ${updated}`);
 }
