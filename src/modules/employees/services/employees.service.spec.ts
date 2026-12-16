@@ -6,6 +6,7 @@ import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
 import { PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
+import { DiskAvatarStorage } from "../adapters/avatar-storage";
 import { EmployeesRepository } from "../repositories/employees.repository";
 import {
   CreateEmployeeCommand,
@@ -38,6 +39,7 @@ function employee(id: string, userId: string | null): EmployeeView {
     employmentStatus: "PROBATION",
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId,
+    avatarUrl: null,
     createdAt: "2026-12-15T00:00:00.000Z",
     updatedAt: "2026-12-15T00:00:00.000Z",
   };
@@ -130,6 +132,30 @@ class FakeMail extends Mailer {
   }
 }
 
+class FakeAvatars {
+  saved: { id: string; mimeType: string }[] = [];
+  removed: string[] = [];
+  files = new Map<string, { buffer: Buffer; mimeType: string }>();
+
+  publicPath(employeeId: string): string {
+    return `/api/v1/employees/${employeeId}/avatar`;
+  }
+  exists(employeeId: string): boolean {
+    return this.files.has(employeeId);
+  }
+  async save(employeeId: string, file: { buffer: Buffer; mimeType: string }): Promise<void> {
+    this.saved.push({ id: employeeId, mimeType: file.mimeType });
+    this.files.set(employeeId, file);
+  }
+  async remove(employeeId: string): Promise<void> {
+    this.removed.push(employeeId);
+    this.files.delete(employeeId);
+  }
+  async read(employeeId: string): Promise<{ buffer: Buffer; mimeType: string } | null> {
+    return this.files.get(employeeId) ?? null;
+  }
+}
+
 const command: CreateEmployeeCommand = {
   employeeId: "TE2501010",
   firstName: "Sara",
@@ -141,12 +167,26 @@ const command: CreateEmployeeCommand = {
   isAdmin: false,
 };
 
-function setup(rows: EmployeeView[] = []): { service: EmployeesService; repository: FakeEmployeesRepository; hasher: FakeHasher; mail: FakeMail } {
+function setup(rows: EmployeeView[] = []): {
+  service: EmployeesService;
+  repository: FakeEmployeesRepository;
+  hasher: FakeHasher;
+  mail: FakeMail;
+  avatars: FakeAvatars;
+} {
   const repository = new FakeEmployeesRepository(rows);
   const hasher = new FakeHasher();
   const mail = new FakeMail();
-  const service = new EmployeesService(repository, new FixedCalendar(), hasher, mail, new PublicLinks("http://localhost:5173"));
-  return { service, repository, hasher, mail };
+  const avatars = new FakeAvatars();
+  const service = new EmployeesService(
+    repository,
+    new FixedCalendar(),
+    hasher,
+    mail,
+    new PublicLinks("http://localhost:5173"),
+    avatars as unknown as DiskAvatarStorage,
+  );
+  return { service, repository, hasher, mail, avatars };
 }
 
 describe("EmployeesService.create and update", () => {
@@ -167,6 +207,20 @@ describe("EmployeesService.create and update", () => {
     const { service, repository } = setup();
     await service.create({ ...command, isAdmin: true }, null);
     assert.equal(repository.created[0]?.roleId, "role-admin");
+  });
+
+  it("stores an optional avatar on create and exposes avatarUrl", async () => {
+    const { service, avatars } = setup();
+    const created = await service.create(command, null, { buffer: Buffer.from("img"), mimeType: "image/png" });
+    assert.deepEqual(avatars.saved, [{ id: "new", mimeType: "image/png" }]);
+    assert.equal(created.avatarUrl, "/api/v1/employees/new/avatar");
+  });
+
+  it("replaces the avatar on update without other field changes", async () => {
+    const { service, avatars } = setup([employee("e1", null)]);
+    const updated = await service.update("e1", {}, { buffer: Buffer.from("img"), mimeType: "image/jpeg" });
+    assert.deepEqual(avatars.saved, [{ id: "e1", mimeType: "image/jpeg" }]);
+    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar");
   });
 
   it("stores the joining date and the starting status with an opening history row", async () => {
@@ -203,10 +257,12 @@ describe("EmployeesService.remove", () => {
     await assert.rejects(service.remove("e1"), ConflictError);
   });
 
-  it("deletes an employee that has no user account", async () => {
-    const { service, repository } = setup([employee("e1", null)]);
+  it("deletes an employee that has no user account and removes its avatar", async () => {
+    const { service, repository, avatars } = setup([employee("e1", null)]);
+    await avatars.save("e1", { buffer: Buffer.from("x"), mimeType: "image/png" });
     await service.remove("e1");
     assert.deepEqual(repository.removed, ["e1"]);
+    assert.deepEqual(avatars.removed, ["e1"]);
   });
 });
 

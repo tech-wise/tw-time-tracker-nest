@@ -31,6 +31,7 @@ function employee(id: string, joiningDate: string, status: EmployeeView["employm
     employmentStatus: status,
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId: null,
+    avatarUrl: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };

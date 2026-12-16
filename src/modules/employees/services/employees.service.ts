@@ -1,5 +1,6 @@
-// Purpose: Run the employee use cases: list, read, create (with login), change, delete, and the status history.
-// Boundary: Creating an employee also creates a linked user (same email), emails a temporary password, and sets mustChangePassword. Does not know HTTP or SQL.
+// Purpose: Run the employee use cases: list, read, create (with login), change, delete, status history, and optional avatars.
+// Boundary: Creating an employee also creates a linked user (same email), emails a temporary password, and sets mustChangePassword.
+// Avatars live on disk keyed by employee id — the employees table is not changed. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { CompanyCalendar } from "../../../common/company-calendar";
@@ -7,8 +8,18 @@ import { ConflictError, InvalidInputError, NotFoundError } from "../../../common
 import { EMPLOYEES_RULES } from "../../../config/employees.rules";
 import { accountWelcomeEmail, PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
+import { DiskAvatarStorage } from "../adapters/avatar-storage";
 import { EmployeesRepository } from "../repositories/employees.repository";
-import { ChangeStatusCommand, CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, UpdateEmployeeCommand } from "../types";
+import {
+  AvatarFile,
+  ChangeStatusCommand,
+  CreateEmployeeCommand,
+  EmployeePage,
+  EmployeeQuery,
+  EmployeeStatusChange,
+  EmployeeView,
+  UpdateEmployeeCommand,
+} from "../types";
 
 @Injectable()
 export class EmployeesService {
@@ -18,11 +29,13 @@ export class EmployeesService {
     private readonly passwords: PasswordHasher,
     private readonly mail: Mailer,
     private readonly links: PublicLinks,
+    private readonly avatars: DiskAvatarStorage,
   ) {}
 
   // One page of employees with the filters applied.
-  list(query: EmployeeQuery): Promise<EmployeePage> {
-    return this.employees.list(query);
+  async list(query: EmployeeQuery): Promise<EmployeePage> {
+    const page = await this.employees.list(query);
+    return { ...page, items: page.items.map((item) => this.withAvatar(item)) };
   }
 
   // Throws NotFoundError for an unknown id.
@@ -31,7 +44,7 @@ export class EmployeesService {
     if (!employee) {
       throw new NotFoundError("Employee");
     }
-    return employee;
+    return this.withAvatar(employee);
   }
 
   // Looks up by business employee id (code). Throws NotFoundError when unknown.
@@ -40,7 +53,7 @@ export class EmployeesService {
     if (!employee) {
       throw new NotFoundError("Employee");
     }
-    return employee;
+    return this.withAvatar(employee);
   }
 
   // Looks up by email. Throws NotFoundError when unknown.
@@ -49,11 +62,12 @@ export class EmployeesService {
     if (!employee) {
       throw new NotFoundError("Employee");
     }
-    return employee;
+    return this.withAvatar(employee);
   }
 
-  // Creates the employee and a linked login for the same email. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE (CEO is never assigned here). Emails a temporary password; first login must change it.
-  async create(command: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView> {
+  // Creates the employee and a linked login for the same email. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE (CEO is never assigned here).
+  // Optional avatar is stored on disk after the row exists. Emails a temporary password; first login must change it.
+  async create(command: CreateEmployeeCommand, actorId: string | null, avatar?: AvatarFile | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);
     const roleId = await this.requireLoginRole(command.isAdmin);
     const { isAdmin: _isAdmin, ...profile } = command;
@@ -62,17 +76,21 @@ export class EmployeesService {
       { ...profile, roleId, passwordHash: await this.passwords.hash(plainPassword) },
       actorId,
     );
+    if (avatar) {
+      await this.avatars.save(employee.id, avatar);
+    }
     await this.mail.send({
       to: employee.email,
       ...accountWelcomeEmail({ firstName: employee.firstName, temporaryPassword: plainPassword, loginUrl: this.links.loginPage() }),
     });
-    return employee;
+    return this.withAvatar(employee);
   }
 
-  // An empty change returns the employee as it is.
-  async update(id: string, command: UpdateEmployeeCommand): Promise<EmployeeView> {
+  // An empty change returns the employee as it is. Optional avatar replaces any previous file.
+  async update(id: string, command: UpdateEmployeeCommand, avatar?: AvatarFile | null): Promise<EmployeeView> {
     const current = await this.get(id);
-    if (Object.values(command).every((value) => value === undefined)) {
+    const hasFields = Object.values(command).some((value) => value !== undefined);
+    if (!hasFields && !avatar) {
       return current;
     }
     if (command.departmentId !== undefined) {
@@ -81,7 +99,11 @@ export class EmployeesService {
     if (command.joiningDate !== undefined) {
       await this.requireJoiningDateBeforeLaterChanges(id, command.joiningDate);
     }
-    return this.employees.update(id, command);
+    const employee = hasFields ? await this.employees.update(id, command) : current;
+    if (avatar) {
+      await this.avatars.save(id, avatar);
+    }
+    return this.withAvatar(employee);
   }
 
   // The status history of one employee, oldest first. Throws NotFoundError for an unknown id.
@@ -119,13 +141,31 @@ export class EmployeesService {
     });
   }
 
-  // An employee with a user account stays. Deactivate the account instead.
+  // An employee with a user account stays. Deactivate the account instead. Removes any avatar file.
   async remove(id: string): Promise<void> {
     const employee = await this.get(id);
     if (employee.userId) {
       throw new ConflictError("Employee has a user account and cannot be deleted");
     }
     await this.employees.remove(id);
+    await this.avatars.remove(id);
+  }
+
+  // Bytes and content type for GET /employees/{id}/avatar. Throws NotFoundError when the employee or file is missing.
+  async readAvatar(id: string): Promise<{ buffer: Buffer; mimeType: string }> {
+    await this.get(id);
+    const file = await this.avatars.read(id);
+    if (!file) {
+      throw new NotFoundError("Employee avatar");
+    }
+    return file;
+  }
+
+  private withAvatar(employee: EmployeeView): EmployeeView {
+    return {
+      ...employee,
+      avatarUrl: this.avatars.exists(employee.id) ? this.avatars.publicPath(employee.id) : null,
+    };
   }
 
   // The joining date is the opening row's date, so it cannot move past the second row.

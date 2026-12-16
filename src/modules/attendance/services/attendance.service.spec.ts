@@ -26,6 +26,7 @@ function employee(id: string): EmployeeView {
     employmentStatus: id === "e3" ? "RESIGNED" : "PERMANENT",
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId: null,
+    avatarUrl: null,
     createdAt: "2026-12-15T00:00:00.000Z",
     updatedAt: "2026-12-15T00:00:00.000Z",
   };

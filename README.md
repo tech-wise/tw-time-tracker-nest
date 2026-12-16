@@ -2,6 +2,8 @@
 
 NestJS API for the TW Time Tracker System. One process, one PostgreSQL database, REST under `/api/v1`.
 
+**New developers:** follow [RUNBOOK.md](./RUNBOOK.md) to run the API and the frontend together (Docker, Mailpit, seeded logins, common fixes).
+
 ## Layout
 
 Business code lives in `src/modules`: `auth`, `departments`, `employees`, `attendance`, `salary`, and `roles` (roles, permissions, and permission assignment). Every module uses the same folders:
@@ -69,7 +71,7 @@ The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. I
 
 Business rules live in `src/config/*.rules.ts` (not `.env`): attendance cutoffs and range limits in `attendance.rules.ts`, pay bonus and default currency in `salary.rules.ts`, login lockout and session lifetimes in `auth.rules.ts`. Secrets and host URLs stay in `.env`.
 
-Creating an employee (`POST /api/v1/employees`) also creates a linked login for the same email. Optional `isAdmin` (default false): true → ADMINISTRATOR, false → EMPLOYEE. CEO accounts are seed-only and cannot be created here. A temporary password is emailed; `mustChangePassword` stays set until `PUT /api/v1/users/current/password`. An employee has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`). A department or role that is still in use returns `409`. An employee with a login cannot be deleted.
+Creating an employee (`POST /api/v1/employees`) also creates a linked login for the same email. Optional `isAdmin` (default false): true → ADMINISTRATOR, false → EMPLOYEE. CEO accounts are seed-only and cannot be created here. A temporary password is emailed; `mustChangePassword` stays set until `PUT /api/v1/users/current/password`. Optional avatar: send `multipart/form-data` with file field `avatar` (JPEG/PNG/WebP, max 2MB) on create or `PATCH /employees/{id}`; JSON without a file still works. Files are stored on disk (not on the `employees` table). Responses include `avatarUrl` when a file exists; download with `GET /api/v1/employees/{id}/avatar`. An employee has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`). A department or role that is still in use returns `409`. An employee with a login cannot be deleted.
 
 ## Responses
 

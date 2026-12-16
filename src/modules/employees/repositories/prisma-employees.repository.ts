@@ -35,6 +35,8 @@ function employeeView(row: EmployeeRow): EmployeeView {
     employmentStatus: row.employmentStatus as EmploymentStatus,
     department: row.department,
     userId: row.userId,
+    // Filled by EmployeesService from disk storage.
+    avatarUrl: null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

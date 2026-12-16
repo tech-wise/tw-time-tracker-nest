@@ -1,22 +1,52 @@
 // Purpose: Map employee routes to one service call each.
-// Boundary: Declares the permission each route needs. Creates no user account.
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from "@nestjs/common";
-import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+// Boundary: Declares the permission each route needs. Optional avatar uploads use multipart; JSON create/update without a file still works.
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
+import type { Response } from "express";
+import { memoryStorage } from "multer";
 import { crudDeleted, crudUpdated, recordAdded, type ControllerResult } from "../../../common/api-response";
 import { Messages } from "../../../common/messages";
 import { ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { EMPLOYEES_RULES } from "../../../config/employees.rules";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
 import { ChangeEmployeeStatusDto, CreateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from "../dto/employees.dto";
 import { EmployeePageResponse, EmployeeResponse, EmployeeStatusChangeResponse, EmployeeStatusHistoryResponse } from "../dto/employees.responses";
 import { EmployeesService } from "../services/employees.service";
-import { EmployeePage, EmployeeStatusChange, EmployeeView } from "../types";
+import { AvatarFile, EmployeePage, EmployeeStatusChange, EmployeeView } from "../types";
 
 const signedIn = { status: 401, description: "The access cookie is missing or expired." };
 const needsPermission = (slug: string) => ({ status: 403, description: `The role lacks ${slug}, or a password change is required first.` });
 const badId = { status: 400, description: "The id is not a UUID." };
 const noEmployee = { status: 404, description: "No employee has this id." };
 const duplicate = { status: 409, description: "The employee id or the email is already used." };
+
+const avatarUpload = FileInterceptor("avatar", {
+  storage: memoryStorage(),
+  limits: { fileSize: EMPLOYEES_RULES.avatarMaxBytes },
+});
+
+function toAvatarFile(file: Express.Multer.File | undefined): AvatarFile | null {
+  if (!file) {
+    return null;
+  }
+  return { buffer: file.buffer, mimeType: file.mimetype };
+}
 
 @ApiTags("employees")
 @ApiCookieAuth("tw_access")
@@ -33,6 +63,18 @@ export class EmployeesController {
     return this.employees.list(query);
   }
 
+  @Get(":id/avatar")
+  @RequirePermissions("employees.read")
+  @ApiOperation({ summary: "Download an employee's avatar image" })
+  @ApiProduces("image/jpeg", "image/png", "image/webp")
+  @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee, { status: 404, description: "The employee has no avatar." }])
+  async avatar(@Param("id", ParseUUIDPipe) id: string, @Res({ passthrough: false }) res: Response): Promise<void> {
+    const file = await this.employees.readAvatar(id);
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(file.buffer);
+  }
+
   @Get(":id")
   @RequirePermissions("employees.read")
   @ApiOperation({ summary: "Read one employee" })
@@ -44,31 +86,51 @@ export class EmployeesController {
 
   @Post()
   @RequirePermissions("employees.manage")
-  @ApiOperation({ summary: "Create an employee and a linked login (same email)" })
-  @ApiDataResponse(201, EmployeeResponse, "The new employee with userId set. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE. A temporary password is emailed; first login must change it. CEO is not creatable here.")
+  @UseInterceptors(avatarUpload)
+  @ApiConsumes("application/json", "multipart/form-data")
+  @ApiBody({
+    description: "JSON body, or multipart/form-data with the same fields plus optional file field `avatar` (JPEG/PNG/WebP, max 2MB).",
+    type: CreateEmployeeDto,
+  })
+  @ApiOperation({ summary: "Create an employee and a linked login (same email); optional avatar via multipart" })
+  @ApiDataResponse(201, EmployeeResponse, "The new employee with userId set. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE. Optional avatarUrl when a file was uploaded. A temporary password is emailed; first login must change it. CEO is not creatable here.")
   @ApiErrorResponses([
-    { status: 400, description: "A field failed validation, or departmentId matches no department." },
+    { status: 400, description: "A field failed validation, departmentId matches no department, or the avatar is invalid." },
     signedIn,
     needsPermission("employees.manage"),
     duplicate,
   ])
-  async create(@Body() body: CreateEmployeeDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<EmployeeView>> {
-    return recordAdded(await this.employees.create({ ...body, isAdmin: body.isAdmin ?? false }, req.auth.user.id));
+  async create(
+    @Body() body: CreateEmployeeDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<EmployeeView>> {
+    return recordAdded(await this.employees.create({ ...body, isAdmin: body.isAdmin ?? false }, req.auth.user.id, toAvatarFile(file)));
   }
 
   @Patch(":id")
   @RequirePermissions("employees.manage")
-  @ApiOperation({ summary: "Change an employee, including the department and designation" })
-  @ApiDataResponse(200, EmployeeResponse, "The employee after the change. The employee id cannot change. An empty body changes nothing.")
+  @UseInterceptors(avatarUpload)
+  @ApiConsumes("application/json", "multipart/form-data")
+  @ApiBody({
+    description: "JSON body, or multipart/form-data with the same fields plus optional file field `avatar`.",
+    type: UpdateEmployeeDto,
+  })
+  @ApiOperation({ summary: "Change an employee; optional avatar replace via multipart" })
+  @ApiDataResponse(200, EmployeeResponse, "The employee after the change. The employee id cannot change. An empty body changes nothing. Sending avatar replaces the previous file.")
   @ApiErrorResponses([
-    { status: 400, description: "The id is not a UUID, a field failed validation, or departmentId matches no department." },
+    { status: 400, description: "The id is not a UUID, a field failed validation, departmentId matches no department, or the avatar is invalid." },
     signedIn,
     needsPermission("employees.manage"),
     noEmployee,
     duplicate,
   ])
-  async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateEmployeeDto): Promise<ControllerResult<EmployeeView>> {
-    return crudUpdated(await this.employees.update(id, body));
+  async update(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: UpdateEmployeeDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<ControllerResult<EmployeeView>> {
+    return crudUpdated(await this.employees.update(id, body, toAvatarFile(file)));
   }
 
   @Get(":id/status-history")
@@ -97,7 +159,7 @@ export class EmployeesController {
 
   @Delete(":id")
   @RequirePermissions("employees.manage")
-  @ApiOperation({ summary: "Delete an employee that has no user account. Its status history goes with it" })
+  @ApiOperation({ summary: "Delete an employee that has no user account. Its status history and avatar go with it" })
   @ApiEmptyDataResponse(200, "The employee is deleted.", Messages.common.deleted)
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.manage"), noEmployee, { status: 409, description: "The employee has a user account." }])
   async remove(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<Record<string, never>>> {

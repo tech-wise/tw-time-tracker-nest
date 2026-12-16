@@ -12,6 +12,7 @@ import { RolesModule } from "./modules/roles/roles.module";
 import { SalaryModule } from "./modules/salary/salary.module";
 import { attendanceConfig } from "./config/attendance.config";
 import { authConfig } from "./config/auth.config";
+import { employeesConfig } from "./config/employees.config";
 import { ResponseEnvelopeInterceptor } from "./common/response-envelope.interceptor";
 import { RequestIdMiddleware } from "./common/request-context";
 import { DatabaseModule } from "./database/database.module";
@@ -21,7 +22,7 @@ import { ObservabilityModule } from "./observability/observability.module";
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [authConfig, attendanceConfig] }),
+    ConfigModule.forRoot({ isGlobal: true, load: [authConfig, attendanceConfig, employeesConfig] }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 100 }] }),
     DatabaseModule,
     ObservabilityModule,

@@ -28,8 +28,15 @@ export type EmployeeView = {
   employmentStatus: EmploymentStatus;
   department: EmployeeDepartment;
   userId: string | null;
+  // Derived from disk storage; null when no avatar file exists. Not a column on employees.
+  avatarUrl: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type AvatarFile = {
+  buffer: Buffer;
+  mimeType: string;
 };
 
 export type CreateEmployeeCommand = {
