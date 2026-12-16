@@ -58,7 +58,8 @@ export class AttendanceService {
     return statusOptions();
   }
 
-  // Sets the day's status for the employee. Marking the same day again replaces the earlier mark. Attendance of a leaver is closed.
+  // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
+  // Marking the same day again replaces the earlier mark. Attendance of a leaver is closed.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
     await this.requireActive(command.employeeId);
     return entry(await this.attendance.upsert(command));
@@ -72,7 +73,8 @@ export class AttendanceService {
     }
   }
 
-  // First punch of the company day is check-in; second is check-out. Status follows the configured late / early / duration rules. Source is DEVICE.
+  // Biometric DEVICE punch: first of the company day is check-in; second is check-out.
+  // Status is derived from ATTENDANCE_RULES (late / early / min duration). Admin MANUAL marking does not use these rules.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
     const employee = await this.resolveDeviceEmployee(command);
     if (hasLeft(employee)) {

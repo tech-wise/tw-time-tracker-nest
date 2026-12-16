@@ -68,8 +68,8 @@ export class EmployeeAttendanceController {
 
   @Put(":date")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "Mark an employee's attendance for a date" })
-  @ApiDataResponse(200, AttendanceEntryResponse, "The mark after the change. Marking the same date again replaces the earlier mark. Any date is accepted, past or future.")
+  @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric late/early/duration rules do not apply)" })
+  @ApiDataResponse(200, AttendanceEntryResponse, "The mark after the change with the status you sent. Late/early/min-duration cutoffs apply only to device punches, not here. Marking the same date again replaces the earlier mark.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, leaver])
   async mark(
     @Param("id", ParseUUIDPipe) id: string,

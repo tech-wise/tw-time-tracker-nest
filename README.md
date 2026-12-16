@@ -65,7 +65,7 @@ Employees with status `RESIGNED` or `TERMINATED` are left out of `GET /api/v1/at
 
 Attendance statuses are `PRESENT`, `WORK_FROM_HOME`, `LEAVE`, `HALF_DAY`, `HALF_DAY_WORK_FROM_HOME`, and `HALF_DAY_ON_SITE`. Each response carries a `label`. The seed adds two months of dummy attendance for the seeded employees. "Today" follows `APP_TIMEZONE` (default `Asia/Karachi`).
 
-The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. Identify the person with `employeeCode` and/or `email`. The first punch of the company day is check-in; the second is check-out.
+The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. Identify the person with `employeeCode` and/or `email`. The first punch of the company day is check-in; the second is check-out. Late / early / min-duration cutoffs in `attendance.rules.ts` apply **only** to those DEVICE punches. Admin MANUAL marking (`PUT /api/v1/employees/{id}/attendance/{date}`) stores the status as sent and does not apply those rules.
 
 Business rules live in `src/config/*.rules.ts` (not `.env`): attendance cutoffs and range limits in `attendance.rules.ts`, pay bonus and default currency in `salary.rules.ts`, login lockout and session lifetimes in `auth.rules.ts`. Secrets and host URLs stay in `.env`.
 

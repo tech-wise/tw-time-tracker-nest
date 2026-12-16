@@ -1,5 +1,5 @@
-// Purpose: Turn check-in and check-out wall-clock minutes into an attendance status using the configured cutoffs.
-// Boundary: Pure. No database and no clock. Callers supply minutes-from-midnight in the company time zone.
+// Purpose: Turn biometric check-in and check-out wall-clock minutes into an attendance status using ATTENDANCE_RULES cutoffs.
+// Boundary: Pure. DEVICE punches only — never used for admin MANUAL marks. No database and no clock. Callers supply minutes-from-midnight in the company time zone.
 import { AttendanceStatus } from "../types";
 
 export type DeviceAttendanceRules = {
