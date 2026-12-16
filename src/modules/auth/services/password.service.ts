@@ -1,5 +1,5 @@
 // Purpose: Request a reset, confirm a reset, or change the signed-in password.
-// Boundary: A reset request always succeeds the same way for the caller. The controller supplies the catalog message. It does not reactivate or unblock an account.
+// Boundary: A reset request always succeeds the same way for the caller. Unknown, inactive, and blocked emails are still written to the security log. It does not reactivate or unblock an account.
 import { Injectable } from "@nestjs/common";
 import { AuthRepository } from "../repositories/auth.repository";
 import { InvalidCredentialsError, InvalidOtpError } from "../errors/auth.errors";
@@ -25,11 +25,16 @@ export class PasswordService {
   ) {}
 
   async requestReset(email: string, meta: RequestMeta): Promise<void> {
-    // Missing, inactive, and blocked accounts follow the same path, so the response does not reveal who has an account.
+    // Missing, inactive, and blocked accounts follow the same HTTP path, so the response does not reveal who has an account.
+    // Those attempts are still logged so probing shows up in the security feed.
     const account = await this.repository.findUserByEmail(normalizeEmail(email));
     if (this.canReceiveReset(account)) {
       await this.sendResetCode(account, meta);
+      return;
     }
+    this.security.write(
+      securityEvent("password_reset_requested", "failure", account?.id ?? null, meta, false, this.resetDeniedReason(account)),
+    );
   }
 
   // Replaces the hash, clears the failure counter, and revokes every refresh token and trusted device.
@@ -58,6 +63,20 @@ export class PasswordService {
   // Inactive and blocked accounts are not emailed a code.
   private canReceiveReset(user: AuthUser | null): user is AuthUser {
     return user !== null && user.isActive && user.blockedAt === null;
+  }
+
+  // Machine reason for the security log only. Never returned to the client.
+  private resetDeniedReason(user: AuthUser | null): string {
+    if (user === null) {
+      return "unknown_email";
+    }
+    if (!user.isActive) {
+      return "inactive";
+    }
+    if (user.blockedAt !== null) {
+      return "blocked";
+    }
+    return "denied";
   }
 
   // Opening a reset cancels any reset code this user still has open.
