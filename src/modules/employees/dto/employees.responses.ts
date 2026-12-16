@@ -1,7 +1,29 @@
 // Purpose: Show employee success bodies in OpenAPI.
 // Boundary: Documentation only. The live JSON wraps these objects under data.
 import { ApiProperty } from "@nestjs/swagger";
-import { EMPLOYMENT_STATUSES, EmployeeDepartment, EmployeePage, EmployeeStatusChange, EmployeeView, EmploymentStatus } from "../types";
+import {
+  EMPLOYMENT_STATUSES,
+  EmergencyContactView,
+  EmployeeDepartment,
+  EmployeePage,
+  EmployeeStatusChange,
+  EmployeeView,
+  EmploymentStatus,
+} from "../types";
+
+export class EmergencyContactResponse implements EmergencyContactView {
+  @ApiProperty({ example: "Ali" })
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  lastName!: string;
+
+  @ApiProperty({ example: "+923001110099" })
+  phoneNumber!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: "TE2501099" })
+  contactEmployeeCode!: string | null;
+}
 
 export class EmployeeDepartmentResponse implements EmployeeDepartment {
   @ApiProperty({ format: "uuid" })
@@ -45,8 +67,11 @@ export class EmployeeResponse implements EmployeeView {
   @ApiProperty({ type: EmployeeDepartmentResponse })
   department!: EmployeeDepartmentResponse;
 
-  @ApiProperty({ nullable: true, type: String, format: "uuid", description: "null while the employee has no user account." })
+  @ApiProperty({ nullable: true, type: String, format: "uuid", description: "Login user id when a User shares this email; null when the employee has no login." })
   userId!: string | null;
+
+  @ApiProperty({ nullable: true, type: () => EmergencyContactResponse, description: "Emergency contact when set." })
+  emergencyContact!: EmergencyContactResponse | null;
 
   @ApiProperty({
     nullable: true,

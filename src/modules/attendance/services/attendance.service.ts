@@ -3,7 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, eachDay, instantInZone, isWeekend, minutesInZone, monthRange, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
@@ -23,6 +23,8 @@ import {
   DevicePunchResult,
   EmployeeAttendance,
   MarkAttendanceCommand,
+  UnmarkedAttendancePage,
+  UnmarkedAttendanceQuery,
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
@@ -195,63 +197,95 @@ export class AttendanceService {
   }
 
   // One page of employees with their mark for the date, or null where nothing is marked. Defaults to today.
+  // Filters: departmentIds / departmentId, employeeIds, statuses (AND). When statuses is set, only employees with a matching mark are returned.
   async onDate(query: DailyAttendanceQuery): Promise<DailyAttendancePage> {
     const date = query.date ?? this.calendar.today();
-    const page = await this.employees.list({ page: query.page, pageSize: query.pageSize, departmentId: query.departmentId, search: query.search, excludeEmploymentStatuses: LEFT_STATUSES });
-    const records = await this.attendance.listOnDate(page.items.map((employee) => employee.id), date);
+    const page = await this.employees.list({
+      page: query.page,
+      pageSize: query.pageSize,
+      departmentId: query.departmentId,
+      departmentIds: query.departmentIds,
+      employeeIds: query.employeeIds,
+      search: query.search,
+      excludeEmploymentStatuses: LEFT_STATUSES,
+    });
+    const records = await this.attendance.listOnDate(
+      page.items.map((employee) => employee.id),
+      date,
+    );
     const byEmployee = new Map(records.map((record) => [record.employeeId, entry(record)]));
-    const items = page.items.map((employee) => ({
-      employee: { id: employee.id, employeeId: employee.employeeId, firstName: employee.firstName, lastName: employee.lastName, designation: employee.designation, department: employee.department },
-      attendance: byEmployee.get(employee.id) ?? null,
-    }));
-    return { date, items, page: page.page, pageSize: page.pageSize, total: page.total };
+    const statusFilter = query.statuses && query.statuses.length > 0 ? new Set(query.statuses) : null;
+    const items = page.items
+      .map((employee) => ({
+        employee: {
+          id: employee.id,
+          employeeId: employee.employeeId,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          designation: employee.designation,
+          department: employee.department,
+        },
+        attendance: byEmployee.get(employee.id) ?? null,
+      }))
+      .filter((row) => {
+        if (!statusFilter) {
+          return true;
+        }
+        return row.attendance !== null && statusFilter.has(row.attendance.status);
+      });
+    return {
+      date,
+      items,
+      page: page.page,
+      pageSize: page.pageSize,
+      total: statusFilter ? items.length : page.total,
+    };
+  }
+
+  // Weekdays in range with no attendance row, for employed (non-leaver) staff. Defaults: month start..today.
+  async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
+    const end = query.to ?? this.calendar.today();
+    const start = query.from ?? this.monthStart(end);
+    this.checkRange(start, end);
+    const weekdays = eachDay(start, end).filter((day) => !isWeekend(day));
+    const page = await this.employees.list({
+      page: query.page,
+      pageSize: query.pageSize,
+      departmentIds: query.departmentIds,
+      employeeIds: query.employeeIds,
+      excludeEmploymentStatuses: LEFT_STATUSES,
+    });
+    const items = [];
+    for (const employee of page.items) {
+      const marked = new Set((await this.attendance.listForEmployee(employee.id, start, end)).map((row) => row.date));
+      const unmarkedDates = weekdays.filter((day) => day >= employee.joiningDate && !marked.has(day));
+      if (unmarkedDates.length === 0) {
+        continue;
+      }
+      items.push({
+        employee: {
+          id: employee.id,
+          employeeId: employee.employeeId,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          designation: employee.designation,
+          department: employee.department,
+        },
+        unmarkedDates,
+      });
+    }
+    return { from: start, to: end, items, page: page.page, pageSize: page.pageSize, total: items.length };
+  }
+
+  private monthStart(day: string): string {
+    const [year, month] = day.split("-").map(Number);
+    return monthRange(year!, month!).first;
   }
 
   // Refuses a change to the attendance of an employee who has resigned or been terminated.
   private async requireActive(employeeId: string): Promise<void> {
     if (hasLeft(await this.employees.get(employeeId))) {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
-    }
-  }
-
-  // Builds check-in/out instants for a MANUAL mark from optional HH:MM times in the company zone.
-  private resolveManualTimes(command: MarkAttendanceCommand): { checkInAt: Date | null; checkOutAt: Date | null } {
-    const inRaw = command.checkInTime;
-    const outRaw = command.checkOutTime;
-    const inProvided = inRaw !== undefined && inRaw !== null && String(inRaw).trim() !== "";
-    const outProvided = outRaw !== undefined && outRaw !== null && String(outRaw).trim() !== "";
-
-    if (inProvided !== outProvided) {
-      throw new InvalidInputError([
-        { field: inProvided ? "checkOutTime" : "checkInTime", message: "checkInTime and checkOutTime must both be set or both omitted" },
-      ]);
-    }
-
-    let checkInTime: string | null;
-    let checkOutTime: string | null;
-    if (inProvided && outProvided) {
-      checkInTime = String(inRaw).trim();
-      checkOutTime = String(outRaw).trim();
-    } else if (command.status === "LEAVE") {
-      return { checkInAt: null, checkOutAt: null };
-    } else {
-      checkInTime = ATTENDANCE_RULES.officeStart;
-      checkOutTime = ATTENDANCE_RULES.officeEnd;
-    }
-
-    this.requireClockTime("checkInTime", checkInTime);
-    this.requireClockTime("checkOutTime", checkOutTime);
-    const checkInAt = instantAtLocalTime(command.date, checkInTime, this.config.timeZone);
-    const checkOutAt = instantAtLocalTime(command.date, checkOutTime, this.config.timeZone);
-    if (checkOutAt.getTime() <= checkInAt.getTime()) {
-      throw new InvalidInputError([{ field: "checkOutTime", message: "checkOutTime must be after checkInTime" }]);
-    }
-    return { checkInAt, checkOutAt };
-  }
-
-  private requireClockTime(field: string, value: string): void {
-    if (!CLOCK_TIME.test(value)) {
-      throw new InvalidInputError([{ field, message: `${field} must be HH:MM on a 24-hour clock` }]);
     }
   }
 

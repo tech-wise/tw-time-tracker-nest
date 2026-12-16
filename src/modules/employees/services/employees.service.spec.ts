@@ -39,6 +39,7 @@ function employee(id: string, userId: string | null): EmployeeView {
     employmentStatus: "PROBATION",
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId,
+    emergencyContact: null,
     avatarUrl: null,
     createdAt: "2026-12-15T00:00:00.000Z",
     updatedAt: "2026-12-15T00:00:00.000Z",

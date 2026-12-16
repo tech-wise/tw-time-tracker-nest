@@ -11,17 +11,17 @@ export type DeviceAttendanceRules = {
   minDurationMinutes: number;
 };
 
-// With only an in punch: late → HALF_DAY, otherwise PRESENT. With both: short span → LEAVE, else late or early → HALF_DAY, else PRESENT.
+// Timely full day → FULL_ONSITE; late/early half → HALF_ONSITE; short span → LEAVE.
 export function deriveDeviceStatus(checkInMinutes: number, checkOutMinutes: number | null, rules: DeviceAttendanceRules): AttendanceStatus {
   if (checkOutMinutes === null) {
-    return checkInMinutes > rules.lateAfterMinutes ? "HALF_DAY" : "PRESENT";
+    return checkInMinutes > rules.lateAfterMinutes ? "HALF_ONSITE" : "FULL_ONSITE";
   }
   const duration = checkOutMinutes - checkInMinutes;
   if (duration <= rules.minDurationMinutes) {
     return "LEAVE";
   }
   if (checkInMinutes > rules.lateAfterMinutes || checkOutMinutes < rules.earlyLeaveBeforeMinutes) {
-    return "HALF_DAY";
+    return "HALF_ONSITE";
   }
-  return "PRESENT";
+  return "FULL_ONSITE";
 }

@@ -2,7 +2,8 @@
 // Boundary: Shape checks only. Whether the department exists and whether the id or email is free are decided in the service and repository.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from "class-validator";
+import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 import { EMPLOYMENT_STATUSES, EmploymentStatus, STARTING_STATUSES } from "../types";
 
@@ -71,6 +72,41 @@ export class CreateEmployeeDto {
   @IsString()
   @MaxLength(100)
   designation?: string | null;
+
+  @ApiPropertyOptional({ type: () => EmergencyContactDto, description: "Optional emergency contact stored with the employee." })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => EmergencyContactDto)
+  emergencyContact?: EmergencyContactDto;
+}
+
+export class EmergencyContactDto {
+  @ApiProperty({ example: "Ali" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  lastName!: string;
+
+  @ApiProperty({ example: "+923001110099" })
+  @Transform(trimmed)
+  @IsString()
+  @Matches(PHONE, { message: PHONE_MESSAGE })
+  phoneNumber!: string;
+
+  @ApiPropertyOptional({ example: "TE2501099", nullable: true, description: "Optional business employee id of the contact." })
+  @IsOptional()
+  @Transform(trimmedUpper)
+  @IsString()
+  @Matches(/^[A-Z0-9]{3,20}$/, { message: "contactEmployeeCode must be 3 to 20 letters or digits" })
+  contactEmployeeCode?: string | null;
 }
 
 export class UpdateEmployeeDto {
@@ -120,6 +156,17 @@ export class UpdateEmployeeDto {
   @IsString()
   @MaxLength(100)
   designation?: string | null;
+
+  @ApiPropertyOptional({
+    type: () => EmergencyContactDto,
+    nullable: true,
+    description: "Replace the emergency contact. null removes it.",
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @ValidateNested()
+  @Type(() => EmergencyContactDto)
+  emergencyContact?: EmergencyContactDto | null;
 }
 
 export class ChangeEmployeeStatusDto {
@@ -156,10 +203,21 @@ export class ListEmployeesQueryDto {
   @Max(100)
   pageSize: number = 20;
 
-  @ApiPropertyOptional({ format: "uuid", description: "Only employees in this department." })
+  @ApiPropertyOptional({ format: "uuid", description: "Only employees in this department (legacy). Prefer departmentIds." })
   @IsOptional()
   @IsUUID()
   departmentId?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: "uuid",
+    description: "One or more department ids. Repeat the query param or pass a comma-separated list.",
+  })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  departmentIds?: string[];
 
   @ApiPropertyOptional({ enum: EMPLOYMENT_STATUSES, description: "Only employees with this employment status." })
   @IsOptional()

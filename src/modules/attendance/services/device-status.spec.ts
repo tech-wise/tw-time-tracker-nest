@@ -11,30 +11,30 @@ const rules: DeviceAttendanceRules = {
 };
 
 describe("deriveDeviceStatus", () => {
-  it("marks a timely check-in as present until checkout", () => {
-    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "PRESENT");
+  it("marks a timely check-in as full on-site until checkout", () => {
+    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "FULL_ONSITE");
   });
 
-  it("marks a check-in after 09:00 as half day until checkout", () => {
-    assert.equal(deriveDeviceStatus(9 * 60 + 1, null, rules), "HALF_DAY");
-    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "PRESENT");
+  it("marks a check-in after 09:00 as half on-site until checkout", () => {
+    assert.equal(deriveDeviceStatus(9 * 60 + 1, null, rules), "HALF_ONSITE");
+    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "FULL_ONSITE");
   });
 
   it("marks a span of at most two hours as leave", () => {
     assert.equal(deriveDeviceStatus(9 * 60, 11 * 60, rules), "LEAVE");
-    assert.equal(deriveDeviceStatus(9 * 60, 18 * 60, rules), "PRESENT");
+    assert.equal(deriveDeviceStatus(9 * 60, 18 * 60, rules), "FULL_ONSITE");
   });
 
-  it("marks an out before 18:00 as half day when the span is long enough", () => {
-    assert.equal(deriveDeviceStatus(9 * 60, 17 * 60 + 59, rules), "HALF_DAY");
-    assert.equal(deriveDeviceStatus(9 * 60, 18 * 60, rules), "PRESENT");
+  it("marks an out before 18:00 as half on-site when the span is long enough", () => {
+    assert.equal(deriveDeviceStatus(9 * 60, 17 * 60 + 59, rules), "HALF_ONSITE");
+    assert.equal(deriveDeviceStatus(9 * 60, 18 * 60, rules), "FULL_ONSITE");
   });
 
-  it("marks a late in with a long day as half day", () => {
-    assert.equal(deriveDeviceStatus(9 * 60 + 30, 18 * 60, rules), "HALF_DAY");
+  it("marks a late in with a long day as half on-site", () => {
+    assert.equal(deriveDeviceStatus(9 * 60 + 30, 18 * 60, rules), "HALF_ONSITE");
   });
 
-  it("prefers leave over half day when the span is short and late", () => {
+  it("prefers leave over half when the span is short and late", () => {
     assert.equal(deriveDeviceStatus(12 * 60, 13 * 60, rules), "LEAVE");
   });
 });

@@ -158,7 +158,9 @@ Business rules (late/early cutoffs, pay bonus, lockout counts, avatar size/mime)
 
 Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`).
 
-Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches`. Admin MANUAL attendance marks do not use them.
+Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches` (timely → `FULL_ONSITE`, late/early → `HALF_ONSITE`, short span → `LEAVE`). Admin MANUAL attendance marks do not use them.
+
+Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}`.
 
 Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark.
 

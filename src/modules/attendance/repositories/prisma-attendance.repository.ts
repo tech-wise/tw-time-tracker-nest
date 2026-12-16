@@ -64,7 +64,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
   }
 
   // Creates the row or replaces status, note, marker, and clock times. The note and times clear when omitted. Device late/early rules are not applied here.
-  async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
+  async upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView> {
     const date = toDbDate(command.date);
     const values = {
       status: command.status,

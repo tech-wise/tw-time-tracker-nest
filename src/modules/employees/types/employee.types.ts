@@ -16,6 +16,13 @@ export type EmployeeDepartment = {
   name: string;
 };
 
+export type EmergencyContactView = {
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  contactEmployeeCode: string | null;
+};
+
 export type EmployeeView = {
   id: string;
   employeeId: string;
@@ -27,11 +34,20 @@ export type EmployeeView = {
   joiningDate: string;
   employmentStatus: EmploymentStatus;
   department: EmployeeDepartment;
+  // Login user id when a User row shares this email; null when the employee has no login.
   userId: string | null;
+  emergencyContact: EmergencyContactView | null;
   // Derived from disk storage; null when no avatar file exists. Not a column on employees.
   avatarUrl: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type EmergencyContactInput = {
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  contactEmployeeCode?: string | null;
 };
 
 export type AvatarFile = {
@@ -51,6 +67,7 @@ export type CreateEmployeeCommand = {
   isAdmin: boolean;
   phoneNumber?: string | null;
   designation?: string | null;
+  emergencyContact?: EmergencyContactInput | null;
 };
 
 // What the repository stores when opening an employee with a login in one transaction.
@@ -60,7 +77,10 @@ export type CreateEmployeeWithAccountCommand = Omit<CreateEmployeeCommand, "isAd
 };
 
 // The business employee id is fixed once the employee exists. The status changes only through a status change, so the history stays complete.
-export type UpdateEmployeeCommand = Partial<Omit<CreateEmployeeCommand, "employeeId" | "employmentStatus" | "isAdmin">>;
+export type UpdateEmployeeCommand = Partial<Omit<CreateEmployeeCommand, "employeeId" | "employmentStatus" | "isAdmin">> & {
+  // null clears the emergency contact; undefined leaves it unchanged.
+  emergencyContact?: EmergencyContactInput | null;
+};
 
 // One row of status history. fromStatus is null on the opening row.
 export type EmployeeStatusChange = {
@@ -95,6 +115,8 @@ export type EmployeeQuery = {
   page: number;
   pageSize: number;
   departmentId?: string;
+  departmentIds?: string[];
+  employeeIds?: string[];
   employmentStatus?: EmploymentStatus;
   // Leaves out employees with any of these statuses.
   excludeEmploymentStatuses?: readonly EmploymentStatus[];

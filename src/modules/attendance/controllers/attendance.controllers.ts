@@ -7,7 +7,14 @@ import { Messages } from "../../../common/messages";
 import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
-import { AddAttendanceCommentDto, DailyAttendanceQueryDto, EmployeeAttendanceQueryDto, MarkAttendanceDto, UpdateAttendanceCommentDto } from "../dto/attendance.dto";
+import {
+  AddAttendanceCommentDto,
+  DailyAttendanceQueryDto,
+  EmployeeAttendanceQueryDto,
+  MarkAttendanceDto,
+  UnmarkedAttendanceQueryDto,
+  UpdateAttendanceCommentDto,
+} from "../dto/attendance.dto";
 import {
   AttendanceCommentListResponse,
   AttendanceCommentResponse,
@@ -15,9 +22,17 @@ import {
   AttendanceStatusOptionResponse,
   DailyAttendancePageResponse,
   EmployeeAttendanceResponse,
+  UnmarkedAttendancePageResponse,
 } from "../dto/attendance.responses";
 import { AttendanceService } from "../services/attendance.service";
-import { AttendanceCommentView, AttendanceEntry, AttendanceStatusOption, DailyAttendancePage, EmployeeAttendance } from "../types";
+import {
+  AttendanceCommentView,
+  AttendanceEntry,
+  AttendanceStatusOption,
+  DailyAttendancePage,
+  EmployeeAttendance,
+  UnmarkedAttendancePage,
+} from "../types";
 import { ParseIsoDatePipe } from "./iso-date.pipe";
 
 const signedIn = { status: 401, description: "The access cookie is missing or expired." };
@@ -41,10 +56,27 @@ export class AttendanceController {
     return this.attendance.statuses();
   }
 
+  @Get("unmarked")
+  @RequirePermissions("attendance.manage")
+  @ApiOperation({ summary: "List employees with unmarked weekdays in a date range (Admin/CEO)" })
+  @ApiDataResponse(
+    200,
+    UnmarkedAttendancePageResponse,
+    "Employees who have at least one weekday in range with no attendance row. Defaults from month start to today. Mark via PUT /employees/{id}/attendance/{date}.",
+  )
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage")])
+  listUnmarked(@Query() query: UnmarkedAttendanceQueryDto): Promise<UnmarkedAttendancePage> {
+    return this.attendance.listUnmarked(query);
+  }
+
   @Get()
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "Read one day of attendance for all employees" })
-  @ApiDataResponse(200, DailyAttendancePageResponse, "One page of employees ordered by employee id, each with the mark for the date or null. Employees who have resigned or been terminated are not listed.")
+  @ApiDataResponse(
+    200,
+    DailyAttendancePageResponse,
+    "One page of employees ordered by employee id, each with the mark for the date or null. Filter with departmentIds, employeeIds, statuses (repeat or comma-separated). Leavers are excluded.",
+  )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   onDate(@Query() query: DailyAttendanceQueryDto): Promise<DailyAttendancePage> {
     return this.attendance.onDate(query);

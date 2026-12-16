@@ -2,9 +2,10 @@
 // Boundary: Shape checks only. Whether the employee exists and whether a range is allowed are decided in the service.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
-import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
+import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
+import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
 const clock = ({ value }: { value: unknown }): unknown => {
@@ -14,7 +15,7 @@ const clock = ({ value }: { value: unknown }): unknown => {
 };
 
 export class MarkAttendanceDto {
-  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "WORK_FROM_HOME", description: "GET /attendance/statuses lists each code with its label." })
+  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "FULL_WFH", description: "GET /attendance/statuses lists each code with its label." })
   @IsIn(ATTENDANCE_STATUSES)
   status!: AttendanceStatus;
 
@@ -80,10 +81,43 @@ export class DailyAttendanceQueryDto {
   @IsIsoDate()
   date?: string;
 
-  @ApiPropertyOptional({ format: "uuid", description: "Only employees in this department." })
+  @ApiPropertyOptional({ format: "uuid", description: "Single department (legacy). Prefer departmentIds." })
   @IsOptional()
   @IsUUID()
   departmentId?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: "uuid",
+    description: "One or more department ids. Repeat the query param or pass a comma-separated list.",
+  })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  departmentIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: "uuid",
+    description: "One or more employee ids. Repeat the query param or pass a comma-separated list.",
+  })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  employeeIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: ATTENDANCE_STATUSES,
+    isArray: true,
+    description: "Only rows marked with these statuses (unmarked employees are omitted when set). Repeat or comma-separated.",
+  })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsIn(ATTENDANCE_STATUSES, { each: true })
+  statuses?: AttendanceStatus[];
 
   @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, name, and email. Every word must match." })
   @IsOptional()
@@ -91,6 +125,47 @@ export class DailyAttendanceQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize: number = 20;
+}
+
+export class UnmarkedAttendanceQueryDto {
+  @ApiPropertyOptional({ example: "2026-12-01", description: "Defaults to the first day of the current month in the company time zone." })
+  @IsOptional()
+  @IsIsoDate()
+  from?: string;
+
+  @ApiPropertyOptional({ example: "2026-12-15", description: "Defaults to today in the company time zone." })
+  @IsOptional()
+  @IsIsoDate()
+  to?: string;
+
+  @ApiPropertyOptional({ type: [String], format: "uuid" })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  departmentIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], format: "uuid" })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  employeeIds?: string[];
 
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()

@@ -20,10 +20,10 @@ import {
 } from "../types";
 
 export class AttendanceStatusOptionResponse implements AttendanceStatusOption {
-  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "HALF_DAY_WORK_FROM_HOME" })
+  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "HALF_WFH" })
   status!: AttendanceStatus;
 
-  @ApiProperty({ example: "Half day, work from home" })
+  @ApiProperty({ example: "Half WFH" })
   label!: string;
 }
 
@@ -42,10 +42,10 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   @ApiProperty({ example: "2026-12-15" })
   date!: string;
 
-  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "PRESENT" })
+  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "FULL_ONSITE" })
   status!: AttendanceStatus;
 
-  @ApiProperty({ example: "Present, on site", description: "The label people read for the status." })
+  @ApiProperty({ example: "Full on-site", description: "The label people read for the status." })
   label!: string;
 
   @ApiProperty({ nullable: true, type: String, example: "Sick leave" })
@@ -76,12 +76,12 @@ export class DevicePunchResponse {
 }
 
 export class AttendanceSummaryResponse implements AttendanceSummary {
-  @ApiProperty({ example: 14 }) PRESENT!: number;
-  @ApiProperty({ example: 3 }) WORK_FROM_HOME!: number;
+  @ApiProperty({ example: 14 }) FULL_ONSITE!: number;
+  @ApiProperty({ example: 2 }) HALF_ONSITE!: number;
+  @ApiProperty({ example: 1 }) HALF_WFH!: number;
+  @ApiProperty({ example: 3 }) FULL_WFH!: number;
   @ApiProperty({ example: 1 }) LEAVE!: number;
-  @ApiProperty({ example: 0 }) HALF_DAY!: number;
-  @ApiProperty({ example: 1 }) HALF_DAY_WORK_FROM_HOME!: number;
-  @ApiProperty({ example: 0 }) HALF_DAY_ON_SITE!: number;
+  @ApiProperty({ example: 0 }) HALF_ONSITE_HALF_WFH!: number;
 }
 
 export class EmployeeAttendanceResponse implements EmployeeAttendance {
@@ -143,6 +143,34 @@ export class DailyAttendancePageResponse implements DailyAttendancePage {
   pageSize!: number;
 
   @ApiProperty({ example: 7, description: "Employees that match the filters, across all pages." })
+  total!: number;
+}
+
+export class UnmarkedAttendanceRowResponse {
+  @ApiProperty({ type: DailyAttendanceEmployeeResponse })
+  employee!: DailyAttendanceEmployeeResponse;
+
+  @ApiProperty({ type: [String], example: ["2026-12-01", "2026-12-02"], description: "Weekdays in range with no attendance row." })
+  unmarkedDates!: string[];
+}
+
+export class UnmarkedAttendancePageResponse {
+  @ApiProperty({ example: "2026-12-01" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-15" })
+  to!: string;
+
+  @ApiProperty({ type: [UnmarkedAttendanceRowResponse] })
+  items!: UnmarkedAttendanceRowResponse[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize!: number;
+
+  @ApiProperty({ example: 3, description: "Employees on this page who have at least one unmarked weekday." })
   total!: number;
 }
 

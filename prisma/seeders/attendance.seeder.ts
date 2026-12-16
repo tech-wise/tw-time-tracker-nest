@@ -1,5 +1,5 @@
-// Purpose: Insert dummy attendance for each seeded employee from two months ago through today, so the attendance routes have data to test.
-// Boundary: Weekdays only, plus today even on a weekend. Matches on employee and date and skips days that exist, so a second run adds only missing days. A mark removed in development comes back on the next seed. Marks are attributed to the seeded administrator. Non-LEAVE rows get office check-in/out (09:00–18:00, or 09:00–13:00 for half day).
+// Purpose: Insert dummy attendance for each seeded employee from two months ago through today.
+// Boundary: Weekdays only, plus today even on a weekend. skipDuplicates. Non-LEAVE rows get office check-in/out.
 import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { addMonths, eachDay, instantAtLocalTime, isWeekend, toDbDate, todayIn } from "../../src/common/calendar";
@@ -7,25 +7,23 @@ import { ATTENDANCE_RULES } from "../../src/config/attendance.rules";
 import { readTimeZone } from "../../src/config/attendance.config";
 import { accounts } from "./users.seeder";
 
-type DummyStatus = "PRESENT" | "WORK_FROM_HOME" | "LEAVE" | "HALF_DAY" | "HALF_DAY_WORK_FROM_HOME" | "HALF_DAY_ON_SITE";
+type DummyStatus = "FULL_ONSITE" | "FULL_WFH" | "LEAVE" | "HALF_ONSITE" | "HALF_WFH" | "HALF_ONSITE_HALF_WFH";
 
 const MARKER_EMAIL = "admin@tw.local";
 const LEAVE_NOTES = ["Planned leave", "Sick leave", "Family event"];
-const HALF_DAY_STATUSES: ReadonlySet<DummyStatus> = new Set(["HALF_DAY", "HALF_DAY_WORK_FROM_HOME", "HALF_DAY_ON_SITE"]);
+const HALF_DAY_STATUSES: ReadonlySet<DummyStatus> = new Set(["HALF_ONSITE", "HALF_WFH"]);
 
-// A stable number from 0 to 99 for an employee and date, so every run picks the same status.
 function bucket(employeeId: string, date: string): number {
   return createHash("sha256").update(`${employeeId}:${date}`).digest().readUInt16BE(0) % 100;
 }
 
-// About 68% present, 12% work from home, 5% leave, 4% half day, 5% half day work from home, 6% half day on site.
 function statusFor(roll: number): DummyStatus {
-  if (roll < 68) return "PRESENT";
-  if (roll < 80) return "WORK_FROM_HOME";
-  if (roll < 85) return "LEAVE";
-  if (roll < 89) return "HALF_DAY";
-  if (roll < 94) return "HALF_DAY_WORK_FROM_HOME";
-  return "HALF_DAY_ON_SITE";
+  if (roll < 60) return "FULL_ONSITE";
+  if (roll < 72) return "FULL_WFH";
+  if (roll < 80) return "LEAVE";
+  if (roll < 88) return "HALF_ONSITE";
+  if (roll < 94) return "HALF_WFH";
+  return "HALF_ONSITE_HALF_WFH";
 }
 
 function punchTimes(status: DummyStatus, day: string, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {

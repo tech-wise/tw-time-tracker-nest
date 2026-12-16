@@ -2,7 +2,14 @@
 // Boundary: No Prisma models and no HTTP types. Dates are plain YYYY-MM-DD strings. The employee shape comes from the employees module's public types.
 import { EmployeeView } from "../../employees/types";
 
-export const ATTENDANCE_STATUSES = ["PRESENT", "WORK_FROM_HOME", "LEAVE", "HALF_DAY", "HALF_DAY_WORK_FROM_HOME", "HALF_DAY_ON_SITE"] as const;
+export const ATTENDANCE_STATUSES = [
+  "FULL_ONSITE",
+  "HALF_ONSITE",
+  "HALF_WFH",
+  "FULL_WFH",
+  "LEAVE",
+  "HALF_ONSITE_HALF_WFH",
+] as const;
 
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
@@ -83,8 +90,35 @@ export type DailyAttendanceQuery = {
   date?: string;
   page: number;
   pageSize: number;
+  // Prefer departmentIds; departmentId kept for backward compatibility.
   departmentId?: string;
+  departmentIds?: string[];
+  employeeIds?: string[];
+  statuses?: AttendanceStatus[];
   search?: string;
+};
+
+export type UnmarkedAttendanceQuery = {
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize: number;
+  departmentIds?: string[];
+  employeeIds?: string[];
+};
+
+export type UnmarkedAttendanceRow = {
+  employee: DailyAttendanceEmployee;
+  unmarkedDates: string[];
+};
+
+export type UnmarkedAttendancePage = {
+  from: string;
+  to: string;
+  items: UnmarkedAttendanceRow[];
+  page: number;
+  pageSize: number;
+  total: number;
 };
 
 export type DailyAttendanceEmployee = Pick<EmployeeView, "id" | "employeeId" | "firstName" | "lastName" | "designation" | "department">;

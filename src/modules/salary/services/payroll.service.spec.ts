@@ -31,6 +31,7 @@ function employee(id: string, joiningDate: string, status: EmployeeView["employm
     employmentStatus: status,
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId: null,
+    emergencyContact: null,
     avatarUrl: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -63,7 +64,7 @@ const attendance = {
       employeeId: id,
       from,
       to,
-      items: days.map((date) => ({ date, status: id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "PRESENT" })),
+      items: days.map((date) => ({ date, status: id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE" })),
       summary: {},
     };
   },
@@ -159,8 +160,9 @@ describe("PayrollService.createPeriod", () => {
     const byEmployee = new Map(repository.payslips.map((payslip) => [payslip.employeeId, payslip]));
     assert.equal(byEmployee.get("a")?.netAmount, "22000.00");
     assert.equal(byEmployee.get("a")?.payableDays, 22);
-    assert.equal(byEmployee.get("b")?.payableDays, 20);
-    assert.equal(byEmployee.get("b")?.netAmount, "20000.00");
+    // First LEAVE in the month is free; bonus is still skipped.
+    assert.equal(byEmployee.get("b")?.payableDays, 21);
+    assert.equal(byEmployee.get("b")?.netAmount, "21000.00");
     assert.equal(byEmployee.get("d")?.payableDays, 6);
     assert.equal(run.period.status, "DRAFT");
     assert.deepEqual(repository.asked, ["2026-11-30"]);

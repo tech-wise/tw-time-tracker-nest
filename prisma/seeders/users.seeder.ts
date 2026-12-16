@@ -1,5 +1,5 @@
 // Purpose: Insert development CEO/admin logins (each with an employee row) and plain employees without logins.
-// Boundary: Matches on email / employeeId. Existing rows are not updated. Every user has an employee; not every employee has a user.
+// Boundary: Matches on email / employeeId. Existing rows are not updated. Every user has an employee (same email); not every employee has a user.
 import { PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
 import { toDbDate } from "../../src/common/calendar";
@@ -24,7 +24,6 @@ type UserSeed = EmployeeSeed & {
   roleSlug: "CEO" | "ADMINISTRATOR";
 };
 
-// Logins for now: CEO and Administrator only.
 export const loginAccounts: ReadonlyArray<UserSeed> = [
   {
     email: "faisal.nisar@tw.local",
@@ -54,7 +53,6 @@ export const loginAccounts: ReadonlyArray<UserSeed> = [
   },
 ];
 
-// Employees without a user account (no EMPLOYEE role for now).
 export const employeesWithoutLogin: ReadonlyArray<EmployeeSeed> = [
   {
     email: "amina.shah@tw.local",
@@ -121,7 +119,6 @@ export const employeesWithoutLogin: ReadonlyArray<EmployeeSeed> = [
   },
 ];
 
-// All seeded employee profiles (with and without login) for attendance/salary seeders.
 export const accounts: ReadonlyArray<EmployeeSeed> = [...loginAccounts, ...employeesWithoutLogin];
 
 function statusHistoryRows(account: EmployeeSeed): { fromStatus: string | null; status: string; effectiveDate: Date; reason: string }[] {
@@ -134,9 +131,8 @@ function statusHistoryRows(account: EmployeeSeed): { fromStatus: string | null; 
   }));
 }
 
-function employeeCreateData(account: EmployeeSeed, departmentId: string, userId?: string) {
+function employeeCreateData(account: EmployeeSeed, departmentId: string) {
   return {
-    ...(userId ? { userId } : {}),
     departmentId,
     employeeId: account.employeeId,
     firstName: account.firstName,
@@ -158,34 +154,43 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
       throw new Error(`Missing role or department for ${account.email}`);
     }
 
+    const existingEmployee = await prisma.employee.findFirst({
+      where: { OR: [{ email: account.email }, { employeeId: account.employeeId }] },
+    });
     const existingUser = await prisma.user.findUnique({ where: { email: account.email } });
-    if (!existingUser) {
+    if (existingEmployee && existingUser) {
+      continue;
+    }
+
+    if (!existingEmployee) {
       const passwordHash = await argon2.hash(account.password, { type: argon2.argon2id });
-      await prisma.user.create({
+      await prisma.employee.create({
         data: {
-          email: account.email,
-          passwordHash,
-          roleId: role.id,
-          employee: { create: employeeCreateData(account, department.id) },
+          ...employeeCreateData(account, department.id),
+          user: {
+            create: {
+              email: account.email,
+              passwordHash,
+              roleId: role.id,
+            },
+          },
         },
       });
       console.log(`inserted user ${account.email}`);
       continue;
     }
 
-    const existingEmployee = await prisma.employee.findFirst({
-      where: {
-        OR: [{ userId: existingUser.id }, { email: account.email }, { employeeId: account.employeeId }],
-      },
-    });
-    if (existingEmployee) {
-      continue;
+    if (!existingUser) {
+      const passwordHash = await argon2.hash(account.password, { type: argon2.argon2id });
+      await prisma.user.create({
+        data: {
+          email: existingEmployee.email,
+          passwordHash,
+          roleId: role.id,
+        },
+      });
+      console.log(`inserted login for ${account.email}`);
     }
-
-    await prisma.employee.create({
-      data: employeeCreateData(account, department.id, existingUser.id),
-    });
-    console.log(`inserted employee ${account.employeeId}`);
   }
 
   for (const account of employeesWithoutLogin) {

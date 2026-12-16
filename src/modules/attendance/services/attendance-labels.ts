@@ -3,12 +3,12 @@
 import { ATTENDANCE_STATUSES, AttendanceStatus, AttendanceStatusOption } from "../types";
 
 const LABELS: Record<AttendanceStatus, string> = {
-  PRESENT: "Present, on site",
-  WORK_FROM_HOME: "Work from home",
-  LEAVE: "On leave",
-  HALF_DAY: "Half day",
-  HALF_DAY_WORK_FROM_HOME: "Half day, work from home",
-  HALF_DAY_ON_SITE: "Half day, on site",
+  FULL_ONSITE: "Full on-site",
+  HALF_ONSITE: "Half on-site",
+  HALF_WFH: "Half WFH",
+  FULL_WFH: "Full WFH",
+  LEAVE: "Leave",
+  HALF_ONSITE_HALF_WFH: "Half on-site / half WFH",
 };
 
 export function labelFor(status: AttendanceStatus): string {
