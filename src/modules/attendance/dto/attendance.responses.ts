@@ -240,3 +240,139 @@ export class AttendanceCommentListResponse {
   @ApiProperty({ type: [AttendanceCommentResponse], description: "Oldest first." })
   items!: AttendanceCommentResponse[];
 }
+
+export class DashboardSummaryCardResponse {
+  @ApiProperty({ enum: ["total", "present", "on_leave", "late", "wfh", "unknown"], example: "present" })
+  key!: string;
+
+  @ApiProperty({ example: "Present" })
+  label!: string;
+
+  @ApiProperty({ example: 42 })
+  count!: number;
+}
+
+export class DashboardSummaryResponse {
+  @ApiProperty({ enum: ["today", "this_week", "this_month"], example: "today" })
+  period!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  to!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  asOf!: string;
+
+  @ApiProperty({ type: [DashboardSummaryCardResponse] })
+  cards!: DashboardSummaryCardResponse[];
+}
+
+export class DashboardEmployeeRowResponse {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "TE001" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "Sara" })
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  lastName!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: "Software Engineer" })
+  designation!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "Engineering" })
+  departmentName!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "Full on-site" })
+  detail?: string | null;
+}
+
+export class DashboardCardEmployeesResponse {
+  @ApiProperty({ enum: ["today", "this_week", "this_month"] })
+  period!: string;
+
+  @ApiProperty({ enum: ["total", "present", "on_leave", "late", "wfh", "unknown"] })
+  card!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  to!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  asOf!: string;
+
+  @ApiProperty({ type: [DashboardEmployeeRowResponse] })
+  items!: DashboardEmployeeRowResponse[];
+}
+
+export class DashboardInsightPointResponse {
+  @ApiProperty({ example: "2026-12-15" })
+  date!: string;
+
+  @ApiProperty({ nullable: true, type: Number, example: 555, description: "Minutes from midnight in company TZ." })
+  averageArrivalMinutes!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number, example: 1080 })
+  averageDepartureMinutes!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number, example: 525 })
+  averageDurationMinutes!: number | null;
+
+  @ApiProperty({ example: 12 })
+  sampleSize!: number;
+}
+
+export class DashboardInsightsResponse {
+  @ApiProperty({ enum: ["this_week", "this_month"] })
+  period!: string;
+
+  @ApiProperty({ example: "2026-12-14" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  to!: string;
+
+  @ApiProperty({ nullable: true, type: Number })
+  averageArrivalMinutes!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  averageDepartureMinutes!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  averageDurationMinutes!: number | null;
+
+  @ApiProperty({ type: [DashboardInsightPointResponse] })
+  series!: DashboardInsightPointResponse[];
+}
+
+export class DashboardInsightEmployeeRowResponse extends DashboardEmployeeRowResponse {
+  @ApiProperty({ nullable: true, type: Number, example: 555 })
+  valueMinutes!: number | null;
+
+  @ApiProperty({ example: "09:15" })
+  valueLabel!: string;
+}
+
+export class DashboardInsightEmployeesResponse {
+  @ApiProperty({ enum: ["this_week", "this_month"] })
+  period!: string;
+
+  @ApiProperty({ enum: ["arrival", "departure", "duration"] })
+  metric!: string;
+
+  @ApiProperty({ example: "2026-12-14" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  to!: string;
+
+  @ApiProperty({ type: [DashboardInsightEmployeeRowResponse] })
+  items!: DashboardInsightEmployeeRowResponse[];
+}

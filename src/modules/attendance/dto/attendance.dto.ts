@@ -5,7 +5,19 @@ import { Transform, Type } from "class-transformer";
 import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
-import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
+import {
+  ATTENDANCE_STATUSES,
+  AttendanceStatus,
+  DASHBOARD_CARD_KEYS,
+  DASHBOARD_INSIGHT_PERIODS,
+  DASHBOARD_PERIODS,
+  DashboardCardKey,
+  DashboardInsightMetric,
+  DashboardInsightPeriod,
+  DashboardPeriod,
+} from "../types";
+
+const DASHBOARD_INSIGHT_METRICS = ["arrival", "departure", "duration"] as const;
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
 const clock = ({ value }: { value: unknown }): unknown => {
@@ -181,6 +193,40 @@ export class UnmarkedAttendanceQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 20;
+}
+
+export class DashboardSummaryQueryDto {
+  @ApiPropertyOptional({ enum: DASHBOARD_PERIODS, default: "today", description: "today | this_week | this_month" })
+  @IsOptional()
+  @IsIn(DASHBOARD_PERIODS)
+  period: DashboardPeriod = "today";
+}
+
+export class DashboardCardEmployeesQueryDto {
+  @ApiProperty({ enum: DASHBOARD_PERIODS, example: "today" })
+  @IsIn(DASHBOARD_PERIODS)
+  period!: DashboardPeriod;
+
+  @ApiProperty({ enum: DASHBOARD_CARD_KEYS, example: "present" })
+  @IsIn(DASHBOARD_CARD_KEYS)
+  card!: DashboardCardKey;
+}
+
+export class DashboardInsightsQueryDto {
+  @ApiPropertyOptional({ enum: DASHBOARD_INSIGHT_PERIODS, default: "this_week", description: "this_week | this_month" })
+  @IsOptional()
+  @IsIn(DASHBOARD_INSIGHT_PERIODS)
+  period: DashboardInsightPeriod = "this_week";
+}
+
+export class DashboardInsightEmployeesQueryDto {
+  @ApiProperty({ enum: DASHBOARD_INSIGHT_PERIODS, example: "this_week" })
+  @IsIn(DASHBOARD_INSIGHT_PERIODS)
+  period!: DashboardInsightPeriod;
+
+  @ApiProperty({ enum: DASHBOARD_INSIGHT_METRICS, example: "arrival" })
+  @IsIn(DASHBOARD_INSIGHT_METRICS)
+  metric!: DashboardInsightMetric;
 }
 
 export class AttendanceLogQueryDto {

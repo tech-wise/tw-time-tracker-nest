@@ -11,6 +11,10 @@ import {
   AddAttendanceCommentDto,
   AttendanceLogQueryDto,
   DailyAttendanceQueryDto,
+  DashboardCardEmployeesQueryDto,
+  DashboardInsightEmployeesQueryDto,
+  DashboardInsightsQueryDto,
+  DashboardSummaryQueryDto,
   EmployeeAttendanceQueryDto,
   MarkAttendanceDto,
   UnmarkedAttendanceQueryDto,
@@ -23,16 +27,25 @@ import {
   AttendanceLogPageResponse,
   AttendanceStatusOptionResponse,
   DailyAttendancePageResponse,
+  DashboardCardEmployeesResponse,
+  DashboardInsightEmployeesResponse,
+  DashboardInsightsResponse,
+  DashboardSummaryResponse,
   EmployeeAttendanceResponse,
   UnmarkedAttendancePageResponse,
 } from "../dto/attendance.responses";
 import { AttendanceService } from "../services/attendance.service";
+import { DashboardService } from "../services/dashboard.service";
 import {
   AttendanceCommentView,
   AttendanceEntry,
   AttendanceLogPage,
   AttendanceStatusOption,
   DailyAttendancePage,
+  DashboardCardEmployees,
+  DashboardInsightEmployees,
+  DashboardInsights,
+  DashboardSummary,
   EmployeeAttendance,
   UnmarkedAttendancePage,
 } from "../types";
@@ -48,7 +61,10 @@ const noEmployee = { status: 404, description: "No employee has this id." };
 @ApiCookieAuth("tw_access")
 @Controller("attendance")
 export class AttendanceController {
-  constructor(private readonly attendance: AttendanceService) {}
+  constructor(
+    private readonly attendance: AttendanceService,
+    private readonly dashboard: DashboardService,
+  ) {}
 
   @Get("statuses")
   @RequirePermissions("attendance.read")
@@ -57,6 +73,42 @@ export class AttendanceController {
   @ApiErrorResponses([signedIn, needsPermission("attendance.read")])
   statuses(): AttendanceStatusOption[] {
     return this.attendance.statuses();
+  }
+
+  @Get("dashboard/summary")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "Dashboard attendance card counts for today, this week, or this month" })
+  @ApiDataResponse(200, DashboardSummaryResponse, "Card counts. Week/month use distinct employees who matched on any weekday; unknown is unmarked as of the period end.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
+  dashboardSummary(@Query() query: DashboardSummaryQueryDto): Promise<DashboardSummary> {
+    return this.dashboard.summary(query.period);
+  }
+
+  @Get("dashboard/employees")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "Employees behind a dashboard attendance card" })
+  @ApiDataResponse(200, DashboardCardEmployeesResponse, "Employees matching the card for the period.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
+  dashboardEmployees(@Query() query: DashboardCardEmployeesQueryDto): Promise<DashboardCardEmployees> {
+    return this.dashboard.cardEmployees(query.period, query.card);
+  }
+
+  @Get("dashboard/insights")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "Average arrival, departure, and office duration for this week or month" })
+  @ApiDataResponse(200, DashboardInsightsResponse, "Period averages plus a weekday series for graphs.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
+  dashboardInsights(@Query() query: DashboardInsightsQueryDto): Promise<DashboardInsights> {
+    return this.dashboard.insights(query.period);
+  }
+
+  @Get("dashboard/insights/employees")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "Per-employee averages for an insight metric" })
+  @ApiDataResponse(200, DashboardInsightEmployeesResponse, "Employees with a value for arrival, departure, or duration.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
+  dashboardInsightEmployees(@Query() query: DashboardInsightEmployeesQueryDto): Promise<DashboardInsightEmployees> {
+    return this.dashboard.insightEmployees(query.period, query.metric);
   }
 
   @Get("unmarked")

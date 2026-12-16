@@ -61,6 +61,17 @@ export function isWeekend(date: string): boolean {
   return weekday === 0 || weekday === 6;
 }
 
+/** Monday = 0 … Sunday = 6 for a YYYY-MM-DD calendar date (UTC date parts). */
+export function mondayOffset(date: string): number {
+  return (parse(date).getUTCDay() + 6) % 7;
+}
+
+/** Inclusive Mon–Sun week containing `date`. */
+export function weekRangeContaining(date: string): { from: string; to: string } {
+  const from = addDays(date, -mondayOffset(date));
+  return { from, to: addDays(from, 6) };
+}
+
 // The value Prisma stores in a DATE column.
 export function toDbDate(date: string): Date {
   return parse(date);

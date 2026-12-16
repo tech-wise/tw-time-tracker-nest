@@ -9,12 +9,14 @@ import { DeviceWebhookGuard } from "./guards/device-webhook.guard";
 import { AttendanceRepository } from "./repositories/attendance.repository";
 import { PrismaAttendanceRepository } from "./repositories/prisma-attendance.repository";
 import { AttendanceService } from "./services/attendance.service";
+import { DashboardService } from "./services/dashboard.service";
 
 @Module({
   imports: [EmployeesModule, CompanyCalendarModule],
   controllers: [AttendanceController, EmployeeAttendanceController, DeviceWebhookController],
   providers: [
     AttendanceService,
+    DashboardService,
     DeviceWebhookGuard,
     { provide: AttendanceRepository, useClass: PrismaAttendanceRepository },
   ],

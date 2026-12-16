@@ -177,6 +177,28 @@ class FakeAttendanceRepository extends AttendanceRepository {
       })),
     };
   }
+  async listInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ) {
+    const excluded = new Set(options?.excludeEmployeeIds ?? []);
+    return this.rows
+      .filter((row) => row.date >= from && row.date <= to)
+      .filter((row) => !excluded.has(row.employeeId))
+      .sort((left, right) => left.date.localeCompare(right.date) || left.employeeId.localeCompare(right.employeeId))
+      .map((row) => ({
+        record: row,
+        employee: {
+          id: row.employeeId,
+          employeeId: `TE${row.employeeId}`,
+          firstName: "Sara",
+          lastName: "Khan",
+          designation: "Software Engineer",
+          department: { id: "d1", code: "TE", name: "Engineering" },
+        },
+      }));
+  }
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
     return this.rows.find((row) => row.employeeId === employeeId && row.date === date) ?? null;
   }

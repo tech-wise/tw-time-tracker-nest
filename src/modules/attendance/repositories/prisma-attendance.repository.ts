@@ -182,6 +182,39 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     };
   }
 
+  async listInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceLogListResult["items"]> {
+    const excludeIds = options?.excludeEmployeeIds && options.excludeEmployeeIds.length > 0 ? options.excludeEmployeeIds : null;
+    const where: Prisma.AttendanceRecordWhereInput = {
+      date: { gte: toDbDate(from), lte: toDbDate(to) },
+      employee: {
+        ...(options?.excludeEmploymentStatuses
+          ? { employmentStatus: { notIn: [...options.excludeEmploymentStatuses] } }
+          : {}),
+        ...(excludeIds ? { id: { notIn: [...excludeIds] } } : {}),
+      },
+    };
+    const rows = await this.prisma.attendanceRecord.findMany({
+      where,
+      include: withLogEmployee,
+      orderBy: [{ date: "asc" }, { employee: { employeeId: "asc" } }],
+    });
+    return rows.map((row) => ({
+      record: recordView(row),
+      employee: {
+        id: row.employee.id,
+        employeeId: row.employee.employeeId,
+        firstName: row.employee.firstName,
+        lastName: row.employee.lastName,
+        designation: row.employee.designation,
+        department: row.employee.department,
+      },
+    }));
+  }
+
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
     const row = await this.prisma.attendanceRecord.findUnique({
       where: { employeeId_date: { employeeId, date: toDbDate(date) } },

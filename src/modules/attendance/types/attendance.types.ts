@@ -131,6 +131,76 @@ export type AttendanceLogPage = {
   total: number;
 };
 
+export const DASHBOARD_CARD_KEYS = ["total", "present", "on_leave", "late", "wfh", "unknown"] as const;
+export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
+
+export const DASHBOARD_PERIODS = ["today", "this_week", "this_month"] as const;
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
+
+export const DASHBOARD_INSIGHT_PERIODS = ["this_week", "this_month"] as const;
+export type DashboardInsightPeriod = (typeof DASHBOARD_INSIGHT_PERIODS)[number];
+
+export type DashboardEmployeeRow = {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  designation: string | null;
+  departmentName: string | null;
+  detail?: string | null;
+};
+
+export type DashboardSummaryCard = {
+  key: DashboardCardKey;
+  label: string;
+  count: number;
+};
+
+export type DashboardSummary = {
+  period: DashboardPeriod;
+  from: string;
+  to: string;
+  asOf: string;
+  cards: DashboardSummaryCard[];
+};
+
+export type DashboardCardEmployees = {
+  period: DashboardPeriod;
+  card: DashboardCardKey;
+  from: string;
+  to: string;
+  asOf: string;
+  items: DashboardEmployeeRow[];
+};
+
+export type DashboardInsightPoint = {
+  date: string;
+  averageArrivalMinutes: number | null;
+  averageDepartureMinutes: number | null;
+  averageDurationMinutes: number | null;
+  sampleSize: number;
+};
+
+export type DashboardInsights = {
+  period: DashboardInsightPeriod;
+  from: string;
+  to: string;
+  averageArrivalMinutes: number | null;
+  averageDepartureMinutes: number | null;
+  averageDurationMinutes: number | null;
+  series: DashboardInsightPoint[];
+};
+
+export type DashboardInsightMetric = "arrival" | "departure" | "duration";
+
+export type DashboardInsightEmployees = {
+  period: DashboardInsightPeriod;
+  metric: DashboardInsightMetric;
+  from: string;
+  to: string;
+  items: Array<DashboardEmployeeRow & { valueMinutes: number | null; valueLabel: string }>;
+};
+
 export type UnmarkedAttendanceRow = {
   employee: DailyAttendanceEmployee;
   unmarkedDates: string[];

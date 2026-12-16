@@ -36,6 +36,12 @@ export abstract class AttendanceRepository {
       excludeEmployeeIds?: readonly string[];
     },
   ): Promise<AttendanceLogListResult>;
+  // All marked rows in a date range (no pagination), for dashboard aggregates.
+  abstract listInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
   // Creates or replaces the device mark for the day (in only, or in and out).
