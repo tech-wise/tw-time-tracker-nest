@@ -1,4 +1,4 @@
-// Purpose: Build the login-code, password-reset, and new-account welcome messages. The login email carries the code only (no /verify link); the reset email links to /reset-password; the welcome email carries a temporary password.
+// Purpose: Build the login-code, password-reset, and new-account welcome messages. The login email links to /verify; the reset email links to /reset-password; the welcome email carries a temporary password.
 // Boundary: HTML and plain text carry the same secrets and expiry. Codes and passwords are never placed in a URL. The mark comes from src/mail/assets/tw-logo.svg.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,12 +26,16 @@ export class PublicLinks {
     return `${this.origin}/login`;
   }
 
+  verifyPage(): string {
+    return `${this.origin}/verify`;
+  }
+
   resetPasswordPage(): string {
     return `${this.origin}/reset-password`;
   }
 }
 
-export function loginCodeEmail(input: { code: string; minutes: number }): EmailContent {
+export function loginCodeEmail(input: { code: string; minutes: number; verifyUrl: string }): EmailContent {
   const minutes = input.minutes;
   return renderEmail({
     subject: "Your TW Time Tracker login code",
@@ -41,6 +45,8 @@ export function loginCodeEmail(input: { code: string; minutes: number }): EmailC
     codeLabel: "Login code",
     code: input.code,
     expiresIn: `This code expires in ${minutes} minutes.`,
+    actionLabel: "Enter your code",
+    actionUrl: input.verifyUrl,
     ignore: "If you did not try to log in, you can ignore this email.",
   });
 }
