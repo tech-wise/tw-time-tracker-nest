@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { fromDbDate, toDbDate } from "../../../common/calendar";
 import { PrismaService } from "../../../database/prisma.service";
 import { AttendanceRecordView, AttendanceSource, AttendanceStatus, MarkAttendanceCommand } from "../types";
-import { AttendanceRepository } from "./attendance.repository";
+import { AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
 
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
 
@@ -21,6 +21,8 @@ function recordView(row: AttendanceRow): AttendanceRecordView {
     status: row.status as AttendanceStatus,
     note: row.note,
     source: row.source as AttendanceSource,
+    checkInAt: row.checkInAt ? row.checkInAt.toISOString() : null,
+    checkOutAt: row.checkOutAt ? row.checkOutAt.toISOString() : null,
     markedBy: marker && name ? { id: marker.id, name } : null,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -32,10 +34,17 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     super();
   }
 
-  // Creates the row or replaces status, note, and marker on the existing one. The note clears when omitted.
+  // Creates the row or replaces status, note, and marker on the existing one. Manual marks clear device punch times. The note clears when omitted.
   async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
     const date = toDbDate(command.date);
-    const values = { status: command.status, note: command.note ?? null, source: "MANUAL", markedById: command.markedById };
+    const values = {
+      status: command.status,
+      note: command.note ?? null,
+      source: "MANUAL",
+      markedById: command.markedById,
+      checkInAt: null,
+      checkOutAt: null,
+    };
     const row = await this.prisma.attendanceRecord.upsert({
       where: { employeeId_date: { employeeId: command.employeeId, date } },
       create: { employeeId: command.employeeId, date, ...values },
@@ -67,5 +76,32 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       include: withMarker,
     });
     return rows.map(recordView);
+  }
+
+  async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
+    const row = await this.prisma.attendanceRecord.findUnique({
+      where: { employeeId_date: { employeeId, date: toDbDate(date) } },
+      include: withMarker,
+    });
+    return row ? recordView(row) : null;
+  }
+
+  async writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView> {
+    const date = toDbDate(command.date);
+    const values = {
+      status: command.status,
+      source: "DEVICE",
+      note: null,
+      markedById: null,
+      checkInAt: command.checkInAt,
+      checkOutAt: command.checkOutAt,
+    };
+    const row = await this.prisma.attendanceRecord.upsert({
+      where: { employeeId_date: { employeeId: command.employeeId, date } },
+      create: { employeeId: command.employeeId, date, ...values },
+      update: values,
+      include: withMarker,
+    });
+    return recordView(row);
   }
 }

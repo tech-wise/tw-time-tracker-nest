@@ -49,14 +49,28 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   @ApiProperty({ nullable: true, type: String, example: "Sick leave" })
   note!: string | null;
 
-  @ApiProperty({ enum: ATTENDANCE_SOURCES, example: "MANUAL", description: "DEVICE is reserved for the biometric device integration." })
+  @ApiProperty({ enum: ATTENDANCE_SOURCES, example: "MANUAL", description: "MANUAL is a person; DEVICE is a biometric punch." })
   source!: AttendanceSource;
 
-  @ApiProperty({ type: MarkedByResponse, nullable: true, description: "Who set this mark. null for a mark without a person." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Device check-in instant. null for a manual mark." })
+  checkInAt!: string | null;
+
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Device check-out instant. null until the second punch or for a manual mark." })
+  checkOutAt!: string | null;
+
+  @ApiProperty({ type: MarkedByResponse, nullable: true, description: "Who set this mark. null for a device punch or a mark without a person." })
   markedBy!: MarkedByResponse | null;
 
   @ApiProperty({ format: "date-time" })
   updatedAt!: string;
+}
+
+export class DevicePunchResponse {
+  @ApiProperty({ enum: ["IN", "OUT"], example: "IN" })
+  punch!: "IN" | "OUT";
+
+  @ApiProperty({ type: AttendanceEntryResponse })
+  attendance!: AttendanceEntryResponse;
 }
 
 export class AttendanceSummaryResponse implements AttendanceSummary {

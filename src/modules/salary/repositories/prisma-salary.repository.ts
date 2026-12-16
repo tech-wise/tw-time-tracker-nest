@@ -160,6 +160,21 @@ export class PrismaSalaryRepository extends SalaryRepository {
     });
   }
 
+  async upsertPayslip(periodId: string, payslip: NewPayslip, calculatedAt: Date): Promise<PayslipView> {
+    return this.prisma.$transaction(async (tx) => {
+      const period = await tx.payrollPeriod.findUnique({ where: { id: periodId } });
+      if (!period) {
+        throw new NotFoundError("Payroll period");
+      }
+      if (period.status !== "DRAFT") {
+        throw new ConflictError("The payroll period is finalized and cannot be recalculated");
+      }
+      await tx.payslip.deleteMany({ where: { payrollPeriodId: periodId, employeeId: payslip.employeeId } });
+      const created = await tx.payslip.create({ data: payslipData(periodId, calculatedAt, payslip), include: withPayslipOwners });
+      return payslipView(created);
+    });
+  }
+
   // The update matches only a DRAFT, so two finalize calls cannot both succeed.
   async finalizePeriod(periodId: string, userId: string, finalizedAt: Date): Promise<PayrollPeriodView> {
     const updated = await this.prisma.payrollPeriod.updateMany({
@@ -180,6 +195,14 @@ export class PrismaSalaryRepository extends SalaryRepository {
   async listPayslipsForEmployee(employeeId: string): Promise<PayslipView[]> {
     const rows = await this.prisma.payslip.findMany({ where: { employeeId }, include: withPayslipOwners, orderBy: [{ period: { year: "desc" } }, { period: { month: "desc" } }] });
     return rows.map(payslipView);
+  }
+
+  async findPayslip(periodId: string, employeeId: string): Promise<PayslipView | null> {
+    const row = await this.prisma.payslip.findUnique({
+      where: { employeeId_payrollPeriodId: { employeeId, payrollPeriodId: periodId } },
+      include: withPayslipOwners,
+    });
+    return row ? payslipView(row) : null;
   }
 
   // Maps Prisma failures to domain errors and passes everything else through.

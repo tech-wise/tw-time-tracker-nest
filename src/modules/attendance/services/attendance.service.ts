@@ -1,8 +1,10 @@
-// Purpose: Run the attendance use cases: mark, remove, read one employee's days, and read one day for everyone. Employees who have left are left out of the day view, closed to changes, and readable only with attendance.read_former.
-// Boundary: Looks employees up through EmployeesService, never their tables. Decides the default dates and the range limit. Does not know HTTP or SQL.
-import { Injectable } from "@nestjs/common";
+// Purpose: Run the attendance use cases: mark, remove, read one employee's days, read one day for everyone, and apply a device punch. Employees who have left are left out of the day view, closed to changes, and readable only with attendance.read_former.
+// Boundary: Looks employees up through EmployeesService, never their tables. Decides the default dates and the range limit. Device cutoffs come from attendanceConfig. Does not know HTTP or SQL.
+import { Inject, Injectable } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween } from "../../../common/calendar";
+import { addDays, daysBetween, minutesInZone, todayIn } from "../../../common/calendar";
+import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
@@ -15,13 +17,14 @@ import {
   AttendanceSummary,
   DailyAttendancePage,
   DailyAttendanceQuery,
+  DevicePunchCommand,
+  DevicePunchResult,
   EmployeeAttendance,
   MarkAttendanceCommand,
 } from "../types";
+import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
-
-const DEFAULT_RANGE_DAYS = 30;
-const MAX_RANGE_DAYS = 366;
+import { deriveDeviceStatus } from "./device-status";
 
 // True when the employee has resigned or been terminated.
 function hasLeft(employee: EmployeeView): boolean {
@@ -47,6 +50,7 @@ export class AttendanceService {
     private readonly attendance: AttendanceRepository,
     private readonly employees: EmployeesService,
     private readonly calendar: CompanyCalendar,
+    @Inject(attendanceConfig.KEY) private readonly config: ConfigType<typeof attendanceConfig>,
   ) {}
 
   // Every status with its label, for a picker.
@@ -68,6 +72,50 @@ export class AttendanceService {
     }
   }
 
+  // First punch of the company day is check-in; second is check-out. Status follows the configured late / early / duration rules. Source is DEVICE.
+  async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
+    const employee = await this.resolveDeviceEmployee(command);
+    if (hasLeft(employee)) {
+      throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
+    }
+    const date = todayIn(this.config.timeZone, command.punchedAt);
+    const existing = await this.attendance.findOnDate(employee.id, date);
+    const punchMinutes = minutesInZone(command.punchedAt, this.config.timeZone);
+    const rules = {
+      lateAfterMinutes: this.config.lateAfterMinutes,
+      earlyLeaveBeforeMinutes: this.config.earlyLeaveBeforeMinutes,
+      minDurationMinutes: this.config.minDurationMinutes,
+    };
+
+    if (!existing?.checkInAt) {
+      const status = deriveDeviceStatus(punchMinutes, null, rules);
+      const record = await this.attendance.writeDevicePunch({
+        employeeId: employee.id,
+        date,
+        status,
+        checkInAt: command.punchedAt,
+        checkOutAt: null,
+      });
+      return { punch: "IN", attendance: entry(record) };
+    }
+
+    if (existing.checkOutAt) {
+      throw new ConflictError("This employee already has check-in and check-out for today");
+    }
+
+    const checkInAt = new Date(existing.checkInAt);
+    const checkInMinutes = minutesInZone(checkInAt, this.config.timeZone);
+    const status = deriveDeviceStatus(checkInMinutes, punchMinutes, rules);
+    const record = await this.attendance.writeDevicePunch({
+      employeeId: employee.id,
+      date,
+      status,
+      checkInAt,
+      checkOutAt: command.punchedAt,
+    });
+    return { punch: "OUT", attendance: entry(record) };
+  }
+
   // The employee's marked days from `from` to `to`, both included. Defaults to the 31 days ending today.
   // A leaver's days are readable only when canReadFormer is true.
   async forEmployee(employeeId: string, canReadFormer: boolean, from?: string, to?: string): Promise<EmployeeAttendance> {
@@ -76,7 +124,7 @@ export class AttendanceService {
       throw new PermissionDeniedError("The attendance of an employee who has left can be read only with attendance.read_former");
     }
     const end = to ?? this.calendar.today();
-    const start = from ?? addDays(end, -DEFAULT_RANGE_DAYS);
+    const start = from ?? addDays(end, -ATTENDANCE_RULES.defaultRangeDays);
     this.checkRange(start, end);
     const records = await this.attendance.listForEmployee(employeeId, start, end);
     return { employeeId, from: start, to: end, items: records.map(entry), summary: summarize(records) };
@@ -102,14 +150,35 @@ export class AttendanceService {
     }
   }
 
+  // Resolves the employee from employee code and/or email. At least one is required; both must name the same person when both are sent.
+  private async resolveDeviceEmployee(command: DevicePunchCommand): Promise<EmployeeView> {
+    const code = command.employeeCode?.trim();
+    const email = command.email?.trim();
+    if (!code && !email) {
+      throw new InvalidInputError([
+        { field: "employeeCode", message: "Provide employeeCode or email" },
+        { field: "email", message: "Provide employeeCode or email" },
+      ]);
+    }
+    if (code && email) {
+      const byCode = await this.employees.getByEmployeeCode(code);
+      const byEmail = await this.employees.getByEmail(email);
+      if (byCode.id !== byEmail.id) {
+        throw new InvalidInputError([{ field: "email", message: "employeeCode and email do not refer to the same employee" }]);
+      }
+      return byCode;
+    }
+    return code ? this.employees.getByEmployeeCode(code) : this.employees.getByEmail(email!);
+  }
+
   // `from` must not follow `to`, and the range stays within a year.
   private checkRange(from: string, to: string): void {
     const days = daysBetween(from, to);
     if (days < 0) {
       throw new InvalidInputError([{ field: "from", message: "from must not be after to" }]);
     }
-    if (days + 1 > MAX_RANGE_DAYS) {
-      throw new InvalidInputError([{ field: "from", message: `from and to must span at most ${MAX_RANGE_DAYS} days` }]);
+    if (days + 1 > ATTENDANCE_RULES.maxRangeDays) {
+      throw new InvalidInputError([{ field: "from", message: `from and to must span at most ${ATTENDANCE_RULES.maxRangeDays} days` }]);
     }
   }
 }

@@ -27,6 +27,24 @@ export class EmployeesService {
     return employee;
   }
 
+  // Looks up by business employee id (code). Throws NotFoundError when unknown.
+  async getByEmployeeCode(employeeId: string): Promise<EmployeeView> {
+    const employee = await this.employees.findByEmployeeCode(employeeId);
+    if (!employee) {
+      throw new NotFoundError("Employee");
+    }
+    return employee;
+  }
+
+  // Looks up by email. Throws NotFoundError when unknown.
+  async getByEmail(email: string): Promise<EmployeeView> {
+    const employee = await this.employees.findByEmail(email);
+    if (!employee) {
+      throw new NotFoundError("Employee");
+    }
+    return employee;
+  }
+
   // The employee starts with no user account and one history row. The department must exist.
   async create(command: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);

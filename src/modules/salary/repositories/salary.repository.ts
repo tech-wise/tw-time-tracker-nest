@@ -20,10 +20,14 @@ export abstract class SalaryRepository {
   abstract createPeriod(year: number, month: number, payslips: NewPayslip[], calculatedAt: Date): Promise<PayrollPeriodView>;
   // Replaces every payslip of a DRAFT period. A period that is no longer a DRAFT raises ConflictError.
   abstract replacePayslips(periodId: string, payslips: NewPayslip[], calculatedAt: Date): Promise<void>;
+  // Inserts or replaces one employee's payslip on a DRAFT period. A finalized period raises ConflictError.
+  abstract upsertPayslip(periodId: string, payslip: NewPayslip, calculatedAt: Date): Promise<PayslipView>;
   // Marks a DRAFT period FINALIZED. A period that is not a DRAFT raises ConflictError.
   abstract finalizePeriod(periodId: string, userId: string, finalizedAt: Date): Promise<PayrollPeriodView>;
   // Ordered by the business employee id.
   abstract listPayslips(periodId: string): Promise<PayslipView[]>;
   // Newest month first.
   abstract listPayslipsForEmployee(employeeId: string): Promise<PayslipView[]>;
+  // Null when that employee has no payslip in the period.
+  abstract findPayslip(periodId: string, employeeId: string): Promise<PayslipView | null>;
 }

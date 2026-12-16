@@ -1,12 +1,13 @@
 // Purpose: Declare the salary shapes: rates with history, payroll periods, payslips, the pay policy, and the commands that change them.
 // Boundary: No Prisma models and no HTTP types. Money travels as a decimal string with two places ("50000.00"), never as a float. Dates are YYYY-MM-DD strings.
+import { SALARY_RULES } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";
 
 export const PAYROLL_STATUSES = ["DRAFT", "FINALIZED"] as const;
 
 export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
 
-export const DEFAULT_CURRENCY = "PKR";
+export const DEFAULT_CURRENCY = SALARY_RULES.defaultCurrency;
 
 export type SalaryRateView = {
   id: string;
@@ -103,9 +104,9 @@ export type PayrollRun = PayrollPeriodDetail & {
   skipped: SkippedEmployee[];
 };
 
-// The pay rules that are still open for the user's decision live here, in one place.
+// Perfect-attendance bonus days added when the month has ended, the employee worked the whole month, and there were no leaves or half days.
 export type PayPolicy = {
-  leaveIsPaid: boolean;
+  perfectAttendanceBonusDays: number;
 };
 
 export type PayInput = {

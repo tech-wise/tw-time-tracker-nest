@@ -5,6 +5,10 @@ import { CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChang
 export abstract class EmployeesRepository {
   abstract list(query: EmployeeQuery): Promise<EmployeePage>;
   abstract findById(id: string): Promise<EmployeeView | null>;
+  // Null when the business employee id is unknown. Match is case-insensitive.
+  abstract findByEmployeeCode(employeeId: string): Promise<EmployeeView | null>;
+  // Null when the email is unknown. Match is case-insensitive.
+  abstract findByEmail(email: string): Promise<EmployeeView | null>;
   abstract departmentExists(id: string): Promise<boolean>;
   // Stores the employee and its opening status row together. actorId is the signed-in user, or null for the seed.
   abstract create(input: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView>;

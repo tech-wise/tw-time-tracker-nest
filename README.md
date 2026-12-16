@@ -55,14 +55,19 @@ Every route below needs a signed-in user whose role holds the permission in the 
 | `PUT /api/v1/roles/{id}/permissions` (body `{"permissions":["employees.read"]}`) | `permissions.assign` |
 | `GET /api/v1/attendance/statuses`, `GET /api/v1/attendance` (`date`, `departmentId`, `search`, `page`, `pageSize`), `GET /api/v1/employees/{id}/attendance` (`from`, `to`) | `attendance.read` (plus `attendance.read_former` when the employee has resigned or been terminated) |
 | `GET /api/v1/employees/{id}/salary-rate`, `GET /api/v1/employees/{id}/payslips`, `GET /api/v1/payroll-periods`, `GET /api/v1/payroll-periods/{id}` | `salary.read` (CEO) |
-| `PUT /api/v1/employees/{id}/salary-rate`, `POST /api/v1/payroll-periods`, `POST /api/v1/payroll-periods/{id}/recalculate`, `POST /api/v1/payroll-periods/{id}/finalize` | `salary.manage` (CEO) |
+| `PUT /api/v1/employees/{id}/salary-rate`, `POST /api/v1/payroll-periods`, `POST /api/v1/payroll-periods/{id}/recalculate`, `POST /api/v1/payroll-periods/{id}/finalize`, `POST /api/v1/employees/{id}/payslips` (body `{"year":2026,"month":11}`) | `salary.manage` (CEO) |
 | `PUT /api/v1/employees/{id}/attendance/{date}` (body `{"status":"WORK_FROM_HOME","note":"..."}`), `DELETE /api/v1/employees/{id}/attendance/{date}` | `attendance.manage` |
+| `POST /api/v1/device/punches` (header `x-device-secret`, body `employeeCode` and/or `email`, optional `punchedAt`) | device webhook secret (no session) |
 
-Salary is CEO-only. Updating a rate keeps the previous amount as history. A payroll period starts as DRAFT, can be recalculated, and becomes FINALIZED after its month ends. Amounts are decimal strings (for example `"150000.00"`). Details are in the design docs folder under `SALARY-SCHEMA.md`.
+Salary is CEO-only. Updating a rate keeps the previous amount as history. A payroll period starts as DRAFT (including the current mid-month), can be recalculated, and becomes FINALIZED after its month ends. `POST /employees/{id}/payslips` generates or refreshes one employee. Pay starts from employed weekdays, deducts a full day for `LEAVE` and half a day for half-day statuses, and does not deduct unmarked days. After the month ends, an employee who worked the whole month with no leave or half day gets +1 day. Amounts are decimal strings (for example `"150000.00"`).
 
 Employees with status `RESIGNED` or `TERMINATED` are left out of `GET /api/v1/attendance`. Marking or removing their attendance returns 409, and reading it needs `attendance.read_former` (the CEO holds it).
 
 Attendance statuses are `PRESENT`, `WORK_FROM_HOME`, `LEAVE`, `HALF_DAY`, `HALF_DAY_WORK_FROM_HOME`, and `HALF_DAY_ON_SITE`. Each response carries a `label`. The seed adds two months of dummy attendance for the seeded employees. "Today" follows `APP_TIMEZONE` (default `Asia/Karachi`).
+
+The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. Identify the person with `employeeCode` and/or `email`. The first punch of the company day is check-in; the second is check-out.
+
+Business rules live in `src/config/*.rules.ts` (not `.env`): attendance cutoffs and range limits in `attendance.rules.ts`, pay bonus and default currency in `salary.rules.ts`, login lockout and session lifetimes in `auth.rules.ts`. Secrets and host URLs stay in `.env`.
 
 An employee is created without a user account. It has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`), and every change is kept in the status history. A department or role that is still in use returns `409`.
 

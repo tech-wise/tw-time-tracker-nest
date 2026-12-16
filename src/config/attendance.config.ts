@@ -1,6 +1,7 @@
-// Purpose: Read the company time zone from the environment once at startup.
-// Boundary: An unknown zone stops the process. "Today" for attendance is the date in this zone.
+// Purpose: Load attendance runtime settings: company time zone and webhook secret from the environment, cutoffs and ranges from attendance.rules.
+// Boundary: An unknown zone or a missing webhook secret stops the process. Business cutoffs are not read from .env.
 import { registerAs } from "@nestjs/config";
+import { ATTENDANCE_RULES } from "./attendance.rules";
 
 export const DEFAULT_TIME_ZONE = "Asia/Karachi";
 
@@ -15,6 +16,29 @@ export function readTimeZone(): string {
   return timeZone;
 }
 
+// Parses "HH:MM" into minutes from midnight (0..1439).
+export function parseClockTime(label: string, value: string): number {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  if (!match) {
+    throw new Error(`${label} must be HH:MM on a 24-hour clock`);
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function requiredSecret(name: string): string {
+  const value = process.env[name];
+  if (!value || value.length < 32) {
+    throw new Error(`${name} must be at least 32 characters`);
+  }
+  return value;
+}
+
 export const attendanceConfig = registerAs("attendance", () => ({
   timeZone: readTimeZone(),
+  lateAfterMinutes: parseClockTime("ATTENDANCE_RULES.lateAfter", ATTENDANCE_RULES.lateAfter),
+  earlyLeaveBeforeMinutes: parseClockTime("ATTENDANCE_RULES.earlyLeaveBefore", ATTENDANCE_RULES.earlyLeaveBefore),
+  minDurationMinutes: ATTENDANCE_RULES.minDurationMinutes,
+  defaultRangeDays: ATTENDANCE_RULES.defaultRangeDays,
+  maxRangeDays: ATTENDANCE_RULES.maxRangeDays,
+  deviceWebhookSecret: requiredSecret("DEVICE_WEBHOOK_SECRET"),
 }));

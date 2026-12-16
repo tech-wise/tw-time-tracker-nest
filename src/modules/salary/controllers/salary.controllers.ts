@@ -2,11 +2,13 @@
 // Boundary: Every route needs salary.read or salary.manage, which only the CEO role holds. Applies no salary rule and passes the signed-in user as the one who saved or finalized.
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ok, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
 import { ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
-import { CreatePayrollPeriodDto, SetSalaryRateDto } from "../dto/salary.dto";
-import { PayrollPeriodDetailResponse, PayrollPeriodListResponse, PayrollRunResponse, PayslipListResponse, SalaryRateHistoryResponse, SalaryRateResponse } from "../dto/salary.responses";
+import { CreatePayrollPeriodDto, GenerateEmployeePayslipDto, SetSalaryRateDto } from "../dto/salary.dto";
+import { PayrollPeriodDetailResponse, PayrollPeriodListResponse, PayrollRunResponse, PayslipListResponse, PayslipResponse, SalaryRateHistoryResponse, SalaryRateResponse } from "../dto/salary.responses";
 import { PayrollService } from "../services/payroll.service";
 import { SalaryRatesService } from "../services/salary-rates.service";
 import { PayrollPeriodDetail, PayrollPeriodView, PayrollRun, PayslipView, SalaryRateHistory, SalaryRateView } from "../types";
@@ -58,6 +60,21 @@ export class EmployeeSalaryController {
   async payslips(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: PayslipView[] }> {
     return { items: await this.payroll.employeePayslips(id) };
   }
+
+  @Post("payslips")
+  @RequirePermissions("salary.manage")
+  @ApiOperation({ summary: "Generate or refresh one employee's payslip for a month (including mid-month)" })
+  @ApiDataResponse(201, PayslipResponse, "The payslip. Creates a DRAFT period for the month when none exists. Perfect-attendance bonus is only added after the month ends.")
+  @ApiErrorResponses([
+    { status: 400, description: "The id is not a UUID, a field failed validation, or the month is after the current month." },
+    signedIn,
+    needsPermission("salary.manage"),
+    noEmployee,
+    { status: 409, description: "The period is finalized, the employee has no rate, or they were not employed in that month." },
+  ])
+  generatePayslip(@Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateEmployeePayslipDto): Promise<PayslipView> {
+    return this.payroll.generateEmployeePayslip(id, body.year, body.month);
+  }
 }
 
 @ApiTags("salary")
@@ -104,8 +121,8 @@ export class PayrollPeriodsController {
   @ApiOperation({ summary: "Calculate a DRAFT period again from the current rates and attendance" })
   @ApiDataResponse(200, PayrollRunResponse, "The period with freshly calculated payslips and the skipped employees.")
   @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is finalized." }])
-  recalculate(@Param("id", ParseUUIDPipe) id: string): Promise<PayrollRun> {
-    return this.payroll.recalculate(id);
+  async recalculate(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<PayrollRun>> {
+    return ok(Messages.common.updated, await this.payroll.recalculate(id));
   }
 
   @Post(":id/finalize")
@@ -114,7 +131,7 @@ export class PayrollPeriodsController {
   @ApiOperation({ summary: "Finalize a DRAFT period after its month has ended" })
   @ApiDataResponse(200, PayrollPeriodDetailResponse, "The FINALIZED period and its payslips. They are never recalculated.")
   @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is already finalized, or its month has not ended." }])
-  finalize(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<PayrollPeriodDetail> {
-    return this.payroll.finalize(id, req.auth.user.id);
+  async finalize(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<ControllerResult<PayrollPeriodDetail>> {
+    return ok(Messages.common.updated, await this.payroll.finalize(id, req.auth.user.id));
   }
 }

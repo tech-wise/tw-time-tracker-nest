@@ -53,6 +53,12 @@ class FakeEmployeesRepository extends EmployeesRepository {
   async findById(id: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
+  async findByEmployeeCode(employeeId: string): Promise<EmployeeView | null> {
+    return this.rows.find((row) => row.employeeId.toLowerCase() === employeeId.toLowerCase()) ?? null;
+  }
+  async findByEmail(email: string): Promise<EmployeeView | null> {
+    return this.rows.find((row) => row.email.toLowerCase() === email.toLowerCase()) ?? null;
+  }
   async departmentExists(id: string): Promise<boolean> {
     return id === "d1";
   }

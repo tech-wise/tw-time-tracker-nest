@@ -69,3 +69,16 @@ export function toDbDate(date: string): Date {
 export function fromDbDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
+
+// Wall-clock minutes from midnight (0..1439) for `instant` as shown in the given IANA time zone.
+export function minutesInZone(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  return hour * 60 + minute;
+}

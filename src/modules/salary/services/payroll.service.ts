@@ -1,4 +1,4 @@
-// Purpose: Run the payroll use cases: create a month with its payslips, recalculate a draft, finalize it, and read periods and payslips.
+// Purpose: Run the payroll use cases: create a month with its payslips, recalculate a draft, finalize it, generate one employee payslip anytime (including mid-month), and read periods and payslips.
 // Boundary: Reads employees through EmployeesService and attendance through AttendanceService. The arithmetic is in payroll-calculator.ts. A finalized period is never changed. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
 import { monthRange } from "../../../common/calendar";
@@ -10,10 +10,9 @@ import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { SalaryRepository } from "../repositories/salary.repository";
 import { NewPayslip, PayrollPeriodDetail, PayrollPeriodView, PayrollRun, PayslipView, SkippedEmployee } from "../types";
+import { DEFAULT_PAY_POLICY, SALARY_RULES } from "../../../config/salary.rules";
 import { formatMoney, parseMoney } from "./money";
-import { DEFAULT_PAY_POLICY, calculatePay } from "./payroll-calculator";
-
-const EMPLOYEE_PAGE_SIZE = 100;
+import { calculatePay } from "./payroll-calculator";
 
 type Calculation = { payslips: NewPayslip[]; skipped: SkippedEmployee[] };
 
@@ -43,7 +42,7 @@ export class PayrollService {
     return this.salary.listPayslipsForEmployee(employeeId);
   }
 
-  // Calculates a DRAFT period for the month. The month must not be after the current one, and each month exists once.
+  // Calculates a DRAFT period for the month. The month must not be after the current one, and each month exists once. Mid-month is allowed; the perfect-attendance bonus applies only after the month ends.
   async createPeriod(year: number, month: number): Promise<PayrollRun> {
     this.requireMonthNotAfterToday(year, month);
     if (await this.salary.findPeriodByMonth(year, month)) {
@@ -65,6 +64,23 @@ export class PayrollService {
     return { period: await this.requirePeriod(id), items: await this.salary.listPayslips(id), skipped: calculation.skipped };
   }
 
+  // Creates the month's DRAFT period when missing, then writes or replaces that one employee's payslip. Works mid-month and for mid-month leavers.
+  async generateEmployeePayslip(employeeId: string, year: number, month: number): Promise<PayslipView> {
+    this.requireMonthNotAfterToday(year, month);
+    const employee = await this.employees.get(employeeId);
+    let period = await this.salary.findPeriodByMonth(year, month);
+    if (!period) {
+      period = await this.salary.createPeriod(year, month, [], new Date());
+    } else if (period.status !== "DRAFT") {
+      throw new ConflictError("The payroll period is finalized and cannot be recalculated");
+    }
+    const payslip = await this.calculateOne(employee, year, month);
+    if (!payslip) {
+      throw new ConflictError("The employee has no salary rate for this month");
+    }
+    return this.salary.upsertPayslip(period.id, payslip, new Date());
+  }
+
   // Freezes a DRAFT whose month has ended. The payslips stay as last calculated, so recalculate first when attendance changed.
   async finalize(id: string, userId: string): Promise<PayrollPeriodDetail> {
     const period = await this.requirePeriod(id);
@@ -81,7 +97,7 @@ export class PayrollService {
   // Raises a validation error when the month is later than the current month.
   private requireMonthNotAfterToday(year: number, month: number): void {
     const [todayYear, todayMonth] = this.calendar.today().split("-").map(Number);
-    if (year * 12 + month > todayYear * 12 + todayMonth) {
+    if (year * 12 + month > todayYear! * 12 + todayMonth!) {
       throw new InvalidInputError([{ field: "month", message: "year and month must not be after the current month" }]);
     }
   }
@@ -126,6 +142,36 @@ export class PayrollService {
     return { payslips, skipped };
   }
 
+  // Null when the employee was not employed in the month or has no rate.
+  private async calculateOne(employee: EmployeeView, year: number, month: number): Promise<NewPayslip | null> {
+    const { first, last } = monthRange(year, month);
+    if (employee.joiningDate > last) {
+      throw new ConflictError("The employee had not joined by the end of this month");
+    }
+    const employedUntil = await this.leavingDay(employee);
+    if (employedUntil !== null && employedUntil <= first) {
+      throw new ConflictError("The employee had already left before this month");
+    }
+    const rate = (await this.salary.findRatesOn([employee.id], last))[0];
+    const baseCents = rate ? parseMoney(rate.amount) : null;
+    if (!rate || baseCents === null) {
+      return null;
+    }
+    const days = await this.attendance.forEmployee(employee.id, true, first, last);
+    const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
+    const result = calculatePay({ year, month, baseCents, employedFrom: employee.joiningDate, employedUntil, marks, today: this.calendar.today(), policy: DEFAULT_PAY_POLICY });
+    return {
+      employeeId: employee.id,
+      salaryRateId: rate.id,
+      baseAmount: rate.amount,
+      currencyCode: rate.currencyCode,
+      workingDays: result.workingDays,
+      payableDays: result.payableDays,
+      unpaidDays: result.unpaidDays,
+      netAmount: formatMoney(result.netCents),
+    };
+  }
+
   // Employees who joined by the month's last day and had not left before its first day, with the day they left, if they did.
   private async employedDuring(first: string, last: string): Promise<{ employee: EmployeeView; employedUntil: string | null }[]> {
     const employed: { employee: EmployeeView; employedUntil: string | null }[] = [];
@@ -154,7 +200,7 @@ export class PayrollService {
   private async allEmployees(): Promise<EmployeeView[]> {
     const all: EmployeeView[] = [];
     for (let page = 1; ; page += 1) {
-      const result = await this.employees.list({ page, pageSize: EMPLOYEE_PAGE_SIZE });
+      const result = await this.employees.list({ page, pageSize: SALARY_RULES.payrollEmployeePageSize });
       all.push(...result.items);
       if (all.length >= result.total || result.items.length === 0) {
         return all;

@@ -43,3 +43,17 @@ export class CreatePayrollPeriodDto {
   @Max(12)
   month!: number;
 }
+
+export class GenerateEmployeePayslipDto {
+  @ApiProperty({ example: 2026, minimum: 2000, maximum: 2100 })
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  year!: number;
+
+  @ApiProperty({ example: 11, minimum: 1, maximum: 12, description: "May be the current month. Perfect-attendance bonus is not added until the month has ended." })
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  month!: number;
+}

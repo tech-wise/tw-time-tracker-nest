@@ -6,7 +6,7 @@ export const ATTENDANCE_STATUSES = ["PRESENT", "WORK_FROM_HOME", "LEAVE", "HALF_
 
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
-// MANUAL is a person marking it. DEVICE is reserved for the biometric device integration.
+// MANUAL is a person marking it. DEVICE is a biometric punch (first thumb in, second thumb out).
 export const ATTENDANCE_SOURCES = ["MANUAL", "DEVICE"] as const;
 
 export type AttendanceSource = (typeof ATTENDANCE_SOURCES)[number];
@@ -27,6 +27,8 @@ export type AttendanceRecordView = {
   status: AttendanceStatus;
   note: string | null;
   source: AttendanceSource;
+  checkInAt: string | null;
+  checkOutAt: string | null;
   markedBy: MarkedBy | null;
   updatedAt: string;
 };
@@ -39,6 +41,17 @@ export type MarkAttendanceCommand = {
   status: AttendanceStatus;
   note?: string | null;
   markedById: string;
+};
+
+export type DevicePunchCommand = {
+  employeeCode?: string;
+  email?: string;
+  punchedAt: Date;
+};
+
+export type DevicePunchResult = {
+  punch: "IN" | "OUT";
+  attendance: AttendanceEntry;
 };
 
 export type AttendanceSummary = Record<AttendanceStatus, number>;

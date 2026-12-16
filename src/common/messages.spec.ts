@@ -26,4 +26,10 @@ describe("Messages catalog", () => {
     assert.equal(Messages.errors.resourceNotFound("Role"), "Role not found");
     assert.equal(Messages.errors.internalError, "Internal server error");
   });
+
+  it("exposes common create, update, and delete success strings", () => {
+    assert.equal(Messages.common.created, "Creation successful.");
+    assert.equal(Messages.common.updated, "Updated successfully.");
+    assert.equal(Messages.common.deleted, "Deletion successful.");
+  });
 });

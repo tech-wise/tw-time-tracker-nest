@@ -1,4 +1,4 @@
-// Purpose: Cover the pay arithmetic: full pay, absences, half days, leave, mid-month joining and leaving, future days, weekend marks, and rounding.
+// Purpose: Cover the pay arithmetic: full pay with bonus after month end, mid-month without bonus, leave and half-day deductions, unmarked days kept, mid-month joining and leaving, and rounding.
 // Boundary: Pure function. November 2026 has 21 Monday-to-Friday days (2 to 30 November). No database and no HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -28,21 +28,26 @@ function input(overrides: Partial<PayInput>): PayInput {
 }
 
 describe("calculatePay", () => {
-  it("pays the full month when every working day is present", () => {
-    assert.deepEqual(calculatePay(input({})), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
+  it("pays the full month plus one bonus day when the month ended with no leave or half day", () => {
+    assert.deepEqual(calculatePay(input({})), { workingDays: 21, payableDays: 22, unpaidDays: -1, netCents: 2_200_000 });
   });
 
-  it("counts work from home as a payable day", () => {
+  it("skips the bonus while the month is still open", () => {
+    assert.deepEqual(calculatePay(input({ today: "2026-11-15" })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
+  });
+
+  it("counts work from home as a full day and still awards the bonus after month end", () => {
     const result = calculatePay(input({ marks: marksFor(WEEKDAYS, "WORK_FROM_HOME") }));
-    assert.equal(result.netCents, 2_100_000);
+    assert.equal(result.payableDays, 22);
+    assert.equal(result.netCents, 2_200_000);
   });
 
-  it("removes an unmarked working day as an absence", () => {
+  it("does not deduct an unmarked working day", () => {
     const marks = marksFor(WEEKDAYS.slice(1), "PRESENT");
-    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 20, unpaidDays: 1, netCents: 2_000_000 });
+    assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
   });
 
-  it("pays half for each kind of half day", () => {
+  it("deducts half for each kind of half day and skips the bonus", () => {
     const marks = marksFor(WEEKDAYS, "PRESENT");
     marks.set(WEEKDAYS[0]!, "HALF_DAY");
     marks.set(WEEKDAYS[1]!, "HALF_DAY_WORK_FROM_HOME");
@@ -50,40 +55,34 @@ describe("calculatePay", () => {
     assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 19.5, unpaidDays: 1.5, netCents: 1_950_000 });
   });
 
-  it("follows the policy for leave", () => {
+  it("deducts a full day for leave and skips the bonus", () => {
     const marks = marksFor(WEEKDAYS, "PRESENT");
     marks.set(WEEKDAYS[0]!, "LEAVE");
-    assert.equal(calculatePay(input({ marks })).payableDays, 21);
-    assert.equal(calculatePay(input({ marks, policy: { leaveIsPaid: false } })).payableDays, 20);
+    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 20, unpaidDays: 1, netCents: 2_000_000 });
   });
 
-  it("leaves out the days before the joining date", () => {
+  it("leaves out the days before the joining date and skips the bonus for a mid-month joiner", () => {
     const result = calculatePay(input({ employedFrom: "2026-11-16" }));
     assert.deepEqual(result, { workingDays: 21, payableDays: 11, unpaidDays: 10, netCents: 1_100_000 });
   });
 
-  it("leaves out the leaving day and every day after it", () => {
+  it("leaves out the leaving day and every day after it and skips the bonus", () => {
     const result = calculatePay(input({ employedUntil: "2026-11-10" }));
     assert.equal(result.payableDays, 6);
-  });
-
-  it("counts unmarked working days after today as payable", () => {
-    const marks = marksFor(WEEKDAYS.filter((day) => day <= "2026-11-10"), "PRESENT");
-    const result = calculatePay(input({ marks, today: "2026-11-10" }));
-    assert.equal(result.payableDays, 21);
+    assert.equal(result.netCents, 600_000);
   });
 
   it("ignores marks on a weekend", () => {
     const marks = marksFor(WEEKDAYS, "PRESENT");
-    marks.set("2026-11-07", "PRESENT");
-    marks.set("2026-11-08", "PRESENT");
-    assert.equal(calculatePay(input({ marks })).payableDays, 21);
+    marks.set("2026-11-07", "LEAVE");
+    marks.set("2026-11-08", "LEAVE");
+    assert.equal(calculatePay(input({ marks })).payableDays, 22);
   });
 
   it("rounds to the nearest cent, halves upward", () => {
-    const marks = new Map<string, AttendanceStatus>([[WEEKDAYS[0]!, "PRESENT"]]);
-    assert.equal(calculatePay(input({ baseCents: 100_000, marks })).netCents, 4762);
-    assert.equal(calculatePay(input({ baseCents: 105, marks: new Map([[WEEKDAYS[0]!, "HALF_DAY"]]) })).netCents, 3);
+    const marks = new Map<string, AttendanceStatus>();
+    marks.set(WEEKDAYS[0]!, "LEAVE");
+    assert.equal(calculatePay(input({ baseCents: 100_000, marks, today: "2026-11-15" })).netCents, 95_238);
   });
 
   it("pays nothing when the employee was not employed in the month", () => {

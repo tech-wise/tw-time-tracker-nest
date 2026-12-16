@@ -21,6 +21,9 @@ export const Messages = {
   },
   common: {
     completed: "Request completed.",
+    created: "Creation successful.",
+    updated: "Updated successfully.",
+    deleted: "Deletion successful.",
   },
   errors: {
     invalidCredentials: "Invalid email or password",

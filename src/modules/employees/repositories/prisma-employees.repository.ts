@@ -100,6 +100,24 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     return row ? employeeView(row) : null;
   }
 
+  // Null when the business employee id is unknown.
+  async findByEmployeeCode(employeeId: string): Promise<EmployeeView | null> {
+    const row = await this.prisma.employee.findFirst({
+      where: { employeeId: { equals: employeeId, mode: "insensitive" } },
+      include: withDepartment,
+    });
+    return row ? employeeView(row) : null;
+  }
+
+  // Null when the email is unknown.
+  async findByEmail(email: string): Promise<EmployeeView | null> {
+    const row = await this.prisma.employee.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      include: withDepartment,
+    });
+    return row ? employeeView(row) : null;
+  }
+
   // True when a department has this id.
   async departmentExists(id: string): Promise<boolean> {
     return (await this.prisma.department.count({ where: { id } })) > 0;

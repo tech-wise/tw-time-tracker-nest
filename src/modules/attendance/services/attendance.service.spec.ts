@@ -1,12 +1,12 @@
-// Purpose: Cover the attendance rules: labels, default dates, range limits, per-status counts, and the unmarked day.
-// Boundary: An in-memory repository, a stub employees service, and a fixed calendar stand in for PostgreSQL and the clock. No HTTP.
+// Purpose: Cover the attendance rules: labels, default dates, range limits, per-status counts, the unmarked day, and device punches.
+// Boundary: An in-memory repository, a stub employees service, a fixed calendar, and fixed device cutoffs stand in for PostgreSQL and the clock. No HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeePage, EmployeeQuery, EmployeeView } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
-import { AttendanceRepository } from "../repositories/attendance.repository";
+import { AttendanceRepository, DevicePunchWrite } from "../repositories/attendance.repository";
 import { ATTENDANCE_STATUSES, AttendanceRecordView, MarkAttendanceCommand } from "../types";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { AttendanceService } from "./attendance.service";
@@ -38,6 +38,20 @@ const employees = {
     }
     return employee(id);
   },
+  getByEmployeeCode: async (code: string) => {
+    const row = known.map(employee).find((item) => item.employeeId.toLowerCase() === code.toLowerCase());
+    if (!row) {
+      throw new NotFoundError("Employee");
+    }
+    return row;
+  },
+  getByEmail: async (email: string) => {
+    const row = known.map(employee).find((item) => item.email.toLowerCase() === email.toLowerCase());
+    if (!row) {
+      throw new NotFoundError("Employee");
+    }
+    return row;
+  },
   list: async (query: EmployeeQuery): Promise<EmployeePage> => {
     const items = known.map(employee).filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus));
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
@@ -50,15 +64,37 @@ class FixedCalendar extends CompanyCalendar {
   }
 }
 
-function record(employeeId: string, date: string, status: AttendanceRecordView["status"]): AttendanceRecordView {
-  return { employeeId, date, status, note: null, source: "MANUAL", markedBy: { id: "u1", name: "Hamza Raza" }, updatedAt: "2026-12-15T00:00:00.000Z" };
+const deviceConfig = {
+  timeZone: "UTC",
+  lateAfterMinutes: 11 * 60,
+  earlyLeaveBeforeMinutes: 16 * 60 + 30,
+  minDurationMinutes: 120,
+  defaultRangeDays: 30,
+  maxRangeDays: 366,
+  deviceWebhookSecret: "x".repeat(32),
+};
+
+function record(employeeId: string, date: string, status: AttendanceRecordView["status"], punches?: Partial<Pick<AttendanceRecordView, "checkInAt" | "checkOutAt" | "source">>): AttendanceRecordView {
+  return {
+    employeeId,
+    date,
+    status,
+    note: null,
+    source: punches?.source ?? "MANUAL",
+    checkInAt: punches?.checkInAt ?? null,
+    checkOutAt: punches?.checkOutAt ?? null,
+    markedBy: punches?.source === "DEVICE" ? null : { id: "u1", name: "Hamza Raza" },
+    updatedAt: "2026-12-15T00:00:00.000Z",
+  };
 }
 
 class FakeAttendanceRepository extends AttendanceRepository {
   ranges: { from: string; to: string }[] = [];
+  rows: AttendanceRecordView[];
 
-  constructor(private readonly rows: AttendanceRecordView[] = []) {
+  constructor(rows: AttendanceRecordView[] = []) {
     super();
+    this.rows = [...rows];
   }
 
   async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
@@ -74,11 +110,23 @@ class FakeAttendanceRepository extends AttendanceRepository {
   async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
     return this.rows.filter((row) => employeeIds.includes(row.employeeId) && row.date === date);
   }
+  async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
+    return this.rows.find((row) => row.employeeId === employeeId && row.date === date) ?? null;
+  }
+  async writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView> {
+    const next = record(command.employeeId, command.date, command.status, {
+      source: "DEVICE",
+      checkInAt: command.checkInAt.toISOString(),
+      checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,
+    });
+    this.rows = this.rows.filter((row) => !(row.employeeId === command.employeeId && row.date === command.date)).concat(next);
+    return next;
+  }
 }
 
 function service(rows: AttendanceRecordView[] = []): { service: AttendanceService; repository: FakeAttendanceRepository } {
   const repository = new FakeAttendanceRepository(rows);
-  return { service: new AttendanceService(repository, employees, new FixedCalendar()), repository };
+  return { service: new AttendanceService(repository, employees, new FixedCalendar(), deviceConfig), repository };
 }
 
 describe("attendance labels", () => {
@@ -163,5 +211,33 @@ describe("AttendanceService.onDate", () => {
     assert.equal(page.items[0]?.attendance?.label, "Half day");
     assert.equal(page.items[1]?.attendance, null);
     assert.equal((await attendance.onDate({ date: "2026-12-14", page: 1, pageSize: 20 })).items[0]?.attendance, null);
+  });
+});
+
+describe("AttendanceService.punch", () => {
+  it("records check-in by employee code and check-out by email", async () => {
+    const { service: attendance } = service();
+    const inn = await attendance.punch({ employeeCode: "TEe1", punchedAt: new Date("2026-12-15T09:00:00.000Z") });
+    assert.equal(inn.punch, "IN");
+    assert.equal(inn.attendance.status, "PRESENT");
+    assert.equal(inn.attendance.source, "DEVICE");
+    const out = await attendance.punch({ email: "e1@tw.local", punchedAt: new Date("2026-12-15T17:00:00.000Z") });
+    assert.equal(out.punch, "OUT");
+    assert.equal(out.attendance.status, "PRESENT");
+    assert.ok(out.attendance.checkOutAt);
+  });
+
+  it("marks a short day as leave and refuses a third punch", async () => {
+    const { service: attendance } = service();
+    await attendance.punch({ employeeCode: "TEe1", punchedAt: new Date("2026-12-15T09:00:00.000Z") });
+    const out = await attendance.punch({ employeeCode: "TEe1", punchedAt: new Date("2026-12-15T10:30:00.000Z") });
+    assert.equal(out.attendance.status, "LEAVE");
+    await assert.rejects(attendance.punch({ employeeCode: "TEe1", punchedAt: new Date("2026-12-15T18:00:00.000Z") }), ConflictError);
+  });
+
+  it("refuses a leaver and a punch with no identity", async () => {
+    const { service: attendance } = service();
+    await assert.rejects(attendance.punch({ employeeCode: "TEe3", punchedAt: new Date("2026-12-15T09:00:00.000Z") }), ConflictError);
+    await assert.rejects(attendance.punch({ punchedAt: new Date("2026-12-15T09:00:00.000Z") }), InvalidInputError);
   });
 });

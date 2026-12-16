@@ -1,7 +1,7 @@
 // Purpose: Wrap a successful JSON body as { success, requestId, message, data }.
-// Boundary: 204 responses and bodies already sent, including /metrics, are left unchanged.
+// Boundary: 204 responses and bodies already sent, including /metrics, are left unchanged. Controllers that return ControllerResult keep their own message; otherwise create/update/delete use the common catalog strings.
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from "@nestjs/common";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { Observable, map } from "rxjs";
 import { isControllerResult, successBody } from "./api-response";
 import { Messages } from "./messages";
@@ -19,8 +19,23 @@ export class ResponseEnvelopeInterceptor implements NestInterceptor {
         if (isControllerResult(data)) {
           return successBody(data.data, currentRequestId(), data.message);
         }
-        return successBody(data, currentRequestId(), Messages.common.completed);
+        const method = context.switchToHttp().getRequest<Request>().method.toUpperCase();
+        return successBody(data, currentRequestId(), messageForMethod(method));
       }),
     );
+  }
+}
+
+function messageForMethod(method: string): string {
+  switch (method) {
+    case "POST":
+      return Messages.common.created;
+    case "PUT":
+    case "PATCH":
+      return Messages.common.updated;
+    case "DELETE":
+      return Messages.common.deleted;
+    default:
+      return Messages.common.completed;
   }
 }

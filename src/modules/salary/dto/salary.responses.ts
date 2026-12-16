@@ -123,13 +123,13 @@ export class PayslipResponse implements PayslipView {
   @ApiProperty({ example: 21, description: "Mondays to Fridays of the month." })
   workingDays!: number;
 
-  @ApiProperty({ example: 20.5, description: "Days that count toward pay. A half day counts 0.5." })
+  @ApiProperty({ example: 20.5, description: "Employed weekdays minus leave/half-day deductions, plus a +1 day perfect-attendance bonus only after the month ends with no leave or half day." })
   payableDays!: number;
 
-  @ApiProperty({ example: 0.5, description: "workingDays minus payableDays." })
+  @ApiProperty({ example: 0.5, description: "workingDays minus payableDays. Can be negative when the perfect-attendance bonus applies." })
   unpaidDays!: number;
 
-  @ApiProperty({ example: "146428.57", description: "baseAmount / workingDays * payableDays, rounded to the nearest cent." })
+  @ApiProperty({ example: "146428.57", description: "baseAmount * payableDays / workingDays, rounded to the nearest cent." })
   netAmount!: string;
 
   @ApiProperty({ example: "2026-12-15T11:40:00.000Z" })

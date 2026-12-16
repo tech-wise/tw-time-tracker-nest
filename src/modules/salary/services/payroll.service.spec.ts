@@ -57,8 +57,14 @@ const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !i
 const attendance = {
   forEmployee: async (id: string, canReadFormer: boolean, from: string, to: string) => {
     assert.equal(canReadFormer, true);
-    const days = eachDay(from, to).filter((day) => !isWeekend(day) && (id !== "b" || day !== NOVEMBER_WEEKDAYS[0]));
-    return { employeeId: id, from, to, items: days.map((date) => ({ date, status: "PRESENT" })), summary: {} };
+    const days = eachDay(from, to).filter((day) => !isWeekend(day));
+    return {
+      employeeId: id,
+      from,
+      to,
+      items: days.map((date) => ({ date, status: id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "PRESENT" })),
+      summary: {},
+    };
   },
 } as unknown as AttendanceService;
 
@@ -103,6 +109,25 @@ class FakeSalaryRepository extends SalaryRepository {
   async replacePayslips(_id: string, payslips: NewPayslip[]): Promise<void> {
     this.payslips = payslips;
   }
+  async upsertPayslip(periodId: string, payslip: NewPayslip): Promise<PayslipView> {
+    this.payslips = this.payslips.filter((row) => row.employeeId !== payslip.employeeId).concat(payslip);
+    const period = this.periods.find((candidate) => candidate.id === periodId)!;
+    return {
+      id: `slip-${payslip.employeeId}`,
+      employee: { id: payslip.employeeId, employeeId: `TE${payslip.employeeId}`, firstName: "First", lastName: "Last" },
+      payrollPeriodId: periodId,
+      year: period.year,
+      month: period.month,
+      salaryRateId: payslip.salaryRateId,
+      baseAmount: payslip.baseAmount,
+      currencyCode: payslip.currencyCode,
+      workingDays: payslip.workingDays,
+      payableDays: payslip.payableDays,
+      unpaidDays: payslip.unpaidDays,
+      netAmount: payslip.netAmount,
+      calculatedAt: "2026-12-15T00:00:00.000Z",
+    };
+  }
   async finalizePeriod(id: string, userId: string): Promise<PayrollPeriodView> {
     const period = this.periods.find((candidate) => candidate.id === id)!;
     period.status = "FINALIZED";
@@ -114,6 +139,9 @@ class FakeSalaryRepository extends SalaryRepository {
   }
   async listPayslipsForEmployee(): Promise<PayslipView[]> {
     return [];
+  }
+  async findPayslip(): Promise<PayslipView | null> {
+    return null;
   }
 }
 
@@ -128,7 +156,8 @@ describe("PayrollService.createPeriod", () => {
     const run = await service.createPeriod(2026, 11);
     assert.deepEqual(repository.payslips.map((payslip) => payslip.employeeId), ["a", "b", "d"]);
     const byEmployee = new Map(repository.payslips.map((payslip) => [payslip.employeeId, payslip]));
-    assert.equal(byEmployee.get("a")?.netAmount, "21000.00");
+    assert.equal(byEmployee.get("a")?.netAmount, "22000.00");
+    assert.equal(byEmployee.get("a")?.payableDays, 22);
     assert.equal(byEmployee.get("b")?.payableDays, 20);
     assert.equal(byEmployee.get("b")?.netAmount, "20000.00");
     assert.equal(byEmployee.get("d")?.payableDays, 6);

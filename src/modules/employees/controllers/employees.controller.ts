@@ -2,6 +2,8 @@
 // Boundary: Declares the permission each route needs. Creates no user account.
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ok, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
 import { ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
@@ -84,8 +86,8 @@ export class EmployeesController {
     noEmployee,
     { status: 409, description: "The employee already has this status, or the status changed in the meantime." },
   ])
-  changeStatus(@Param("id", ParseUUIDPipe) id: string, @Body() body: ChangeEmployeeStatusDto, @Req() req: AuthenticatedRequest): Promise<EmployeeStatusChange> {
-    return this.employees.changeStatus(id, body, req.auth.user.id);
+  async changeStatus(@Param("id", ParseUUIDPipe) id: string, @Body() body: ChangeEmployeeStatusDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<EmployeeStatusChange>> {
+    return ok(Messages.common.updated, await this.employees.changeStatus(id, body, req.auth.user.id));
   }
 
   @Delete(":id")

@@ -60,6 +60,9 @@ class FakeSalaryRepository extends SalaryRepository {
     throw new Error("not used");
   }
   async replacePayslips(): Promise<void> {}
+  async upsertPayslip(): Promise<never> {
+    throw new Error("not used");
+  }
   async finalizePeriod(): Promise<never> {
     throw new Error("not used");
   }
@@ -68,6 +71,9 @@ class FakeSalaryRepository extends SalaryRepository {
   }
   async listPayslipsForEmployee(): Promise<never[]> {
     return [];
+  }
+  async findPayslip(): Promise<null> {
+    return null;
   }
 }
 
