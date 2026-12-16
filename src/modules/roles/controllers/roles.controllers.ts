@@ -77,7 +77,11 @@ export class RolesController {
     signedIn,
     needsPermission("permissions.assign"),
     noRole,
-    { status: 409, description: "The change would leave no active user with permissions.assign." },
+    {
+      status: 409,
+      description:
+        "The change would leave no active user with permissions.assign, or it would remove roles.read, roles.manage, permissions.read, or permissions.assign from the CEO role.",
+    },
   ])
   async replacePermissions(@Param("id", ParseUUIDPipe) id: string, @Body() body: ReplaceRolePermissionsDto): Promise<ControllerResult<RoleDetail>> {
     return crudUpdated(await this.roles.replacePermissions(id, body.permissions));

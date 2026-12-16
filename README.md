@@ -54,7 +54,7 @@ Every route below needs a signed-in user whose role holds the permission in the 
 | `GET /api/v1/roles`, `GET /api/v1/roles/{id}` | `roles.read` |
 | `POST /api/v1/roles`, `PATCH /api/v1/roles/{id}`, `DELETE /api/v1/roles/{id}` | `roles.manage` |
 | `GET /api/v1/permissions` | `permissions.read` |
-| `PUT /api/v1/roles/{id}/permissions` (body `{"permissions":["employees.read"]}`) | `permissions.assign` |
+| `PUT /api/v1/roles/{id}/permissions` (body `{"permissions":["employees.read"]}`) | `permissions.assign` (CEO must keep `roles.read`, `roles.manage`, `permissions.read`, `permissions.assign`) |
 | `GET /api/v1/attendance/statuses`, `GET /api/v1/attendance` (`date`, `departmentId`, `search`, `page`, `pageSize`), `GET /api/v1/employees/{id}/attendance` (`from`, `to`) | `attendance.read` (plus `attendance.read_former` when the employee has resigned or been terminated) |
 | `GET /api/v1/employees/{id}/salary-rate`, `GET /api/v1/employees/{id}/payslips`, `GET /api/v1/payroll-periods`, `GET /api/v1/payroll-periods/{id}` | `salary.read` (CEO) |
 | `PUT /api/v1/employees/{id}/salary-rate`, `POST /api/v1/payroll-periods`, `POST /api/v1/payroll-periods/{id}/recalculate`, `POST /api/v1/payroll-periods/{id}/finalize`, `POST /api/v1/employees/{id}/payslips` (body `{"year":2026,"month":11}`) | `salary.manage` (CEO) |

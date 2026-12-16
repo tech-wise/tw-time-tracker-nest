@@ -2,6 +2,7 @@
 // Boundary: Decides which changes are refused. Does not know HTTP or SQL. A change applies on the next request because the guard reads permissions from the database.
 import { Injectable } from "@nestjs/common";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { ROLES_RULES } from "../../../config/roles.rules";
 import { RolesRepository } from "../repositories/roles.repository";
 import { CreateRoleCommand, PermissionRecord, RoleDetail, RoleView, UpdateRoleCommand } from "../types";
 
@@ -65,9 +66,21 @@ export class RolesService {
     if (unknown.length > 0) {
       throw new InvalidInputError(unknown.map((slug) => ({ field: "permissions", message: `Unknown permission ${slug}` })));
     }
+    this.keepCeoRoleAccess(role, wanted);
     await this.keepOneAssigner(role, wanted);
     await this.roles.replacePermissions(id, wanted.map((slug) => known.get(slug)!.id));
     return this.get(id);
+  }
+
+  // The CEO role must always keep role and permission view/manage. Other roles are unaffected.
+  private keepCeoRoleAccess(role: RoleDetail, wanted: string[]): void {
+    if (role.slug !== ROLES_RULES.ceoRoleSlug) {
+      return;
+    }
+    const missing = ROLES_RULES.ceoLockedPermissionSlugs.filter((slug) => !wanted.includes(slug));
+    if (missing.length > 0) {
+      throw new ConflictError(`The ${ROLES_RULES.ceoRoleSlug} role must keep ${missing.join(", ")}`);
+    }
   }
 
   // Removing permissions.assign from a role is refused when no other active user would still hold it.

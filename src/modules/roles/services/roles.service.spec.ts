@@ -1,13 +1,22 @@
-// Purpose: Cover the role rules: system roles stay, roles with users stay, unknown permissions are refused, and one active user keeps permissions.assign.
+// Purpose: Cover the role rules: system roles stay, roles with users stay, unknown permissions are refused, CEO keeps role/permission access, and one active user keeps permissions.assign.
 // Boundary: An in-memory repository stands in for PostgreSQL. No HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { ROLES_RULES } from "../../../config/roles.rules";
 import { RolesRepository } from "../repositories/roles.repository";
 import { CreateRoleCommand, PermissionRecord, RoleDetail, RoleView, UpdateRoleCommand } from "../types";
 import { RolesService } from "./roles.service";
 
-const permissions: PermissionRecord[] = ["employees.read", "permissions.assign", "roles.read"].map((slug) => ({ id: `id-${slug}`, slug, description: slug }));
+const permissions: PermissionRecord[] = [
+  "employees.read",
+  "permissions.assign",
+  "permissions.read",
+  "roles.manage",
+  "roles.read",
+].map((slug) => ({ id: `id-${slug}`, slug, description: slug }));
+
+const ceoLocked = [...ROLES_RULES.ceoLockedPermissionSlugs];
 
 function role(id: string, isSystem: boolean, held: string[]): RoleDetail {
   return {
@@ -96,19 +105,37 @@ describe("RolesService.replacePermissions", () => {
     assert.equal(repository.replaced, null);
   });
 
-  it("refuses to remove permissions.assign when no other active user holds it", async () => {
-    const repository = new FakeRolesRepository([role("ceo", true, ["permissions.assign"])], {}, 0);
-    await assert.rejects(new RolesService(repository).replacePermissions("ceo", ["roles.read"]), ConflictError);
+  it("refuses to strip role or permission view/manage from the CEO role", async () => {
+    const repository = new FakeRolesRepository([role("ceo", true, ceoLocked)], {}, 1);
+    await assert.rejects(new RolesService(repository).replacePermissions("ceo", ["roles.read", "employees.read"]), ConflictError);
     assert.equal(repository.replaced, null);
   });
 
-  it("allows removing permissions.assign when another active user keeps it, and when the role keeps it", async () => {
-    const shared = new FakeRolesRepository([role("ceo", true, ["permissions.assign"])], {}, 1);
-    await new RolesService(shared).replacePermissions("ceo", ["roles.read"]);
+  it("allows updating CEO permissions when the locked set stays", async () => {
+    const repository = new FakeRolesRepository([role("ceo", true, ceoLocked)], {}, 0);
+    await new RolesService(repository).replacePermissions("ceo", [...ceoLocked, "employees.read"]);
+    assert.deepEqual(repository.replaced?.permissionIds.sort(), [
+      "id-employees.read",
+      "id-permissions.assign",
+      "id-permissions.read",
+      "id-roles.manage",
+      "id-roles.read",
+    ]);
+  });
+
+  it("refuses to remove permissions.assign when no other active user holds it", async () => {
+    const repository = new FakeRolesRepository([role("admin", true, ["permissions.assign"])], {}, 0);
+    await assert.rejects(new RolesService(repository).replacePermissions("admin", ["roles.read"]), ConflictError);
+    assert.equal(repository.replaced, null);
+  });
+
+  it("allows removing permissions.assign from a non-CEO role when another active user keeps it, and when the role keeps it", async () => {
+    const shared = new FakeRolesRepository([role("admin", true, ["permissions.assign"])], {}, 1);
+    await new RolesService(shared).replacePermissions("admin", ["roles.read"]);
     assert.notEqual(shared.replaced, null);
 
-    const kept = new FakeRolesRepository([role("ceo", true, ["permissions.assign"])], {}, 0);
-    await new RolesService(kept).replacePermissions("ceo", ["permissions.assign", "roles.read"]);
+    const kept = new FakeRolesRepository([role("admin", true, ["permissions.assign"])], {}, 0);
+    await new RolesService(kept).replacePermissions("admin", ["permissions.assign", "roles.read"]);
     assert.notEqual(kept.replaced, null);
   });
 });
