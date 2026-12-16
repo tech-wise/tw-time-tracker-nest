@@ -134,10 +134,25 @@ export type AttendanceLogPage = {
 export const DASHBOARD_CARD_KEYS = ["total", "present", "on_leave", "late", "wfh", "unknown"] as const;
 export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
 
-export const DASHBOARD_PERIODS = ["today", "this_week", "this_month"] as const;
+export const DASHBOARD_PERIODS = [
+  "today",
+  "this_week",
+  "last_week",
+  "this_month",
+  "last_month",
+  "this_year",
+  "custom",
+] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 
-export const DASHBOARD_INSIGHT_PERIODS = ["this_week", "this_month"] as const;
+export const DASHBOARD_INSIGHT_PERIODS = [
+  "this_week",
+  "last_week",
+  "this_month",
+  "last_month",
+  "this_year",
+  "custom",
+] as const;
 export type DashboardInsightPeriod = (typeof DASHBOARD_INSIGHT_PERIODS)[number];
 
 export type DashboardEmployeeRow = {

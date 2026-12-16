@@ -1,8 +1,17 @@
-// Purpose: Dashboard attendance cards and time insights for a period (today / this week / this month).
+// Purpose: Dashboard attendance cards and time insights for a selected period (presets or custom from/to).
 // Boundary: Uses EmployeesService + AttendanceRepository. Skips leavers and SKIP_PAYROLL staff. Does not know HTTP.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
-import { eachDay, isWeekend, minutesInZone, monthRange, weekRangeContaining } from "../../../common/calendar";
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  eachDay,
+  isWeekend,
+  minutesInZone,
+  monthRange,
+  weekRangeContaining,
+} from "../../../common/calendar";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { attendanceConfig } from "../../../config/attendance.config";
@@ -24,6 +33,8 @@ import {
   DashboardSummary,
 } from "../types";
 import { labelFor } from "./attendance-labels";
+
+const MAX_DASHBOARD_RANGE_DAYS = ATTENDANCE_RULES.maxRangeDays;
 
 const PRESENT: ReadonlySet<AttendanceStatus> = new Set(["FULL_ONSITE", "HALF_ONSITE", "HALF_ONSITE_HALF_WFH"]);
 const WFH: ReadonlySet<AttendanceStatus> = new Set(["FULL_WFH", "HALF_WFH"]);
@@ -67,30 +78,37 @@ export class DashboardService {
     @Inject(attendanceConfig.KEY) private readonly config: ConfigType<typeof attendanceConfig>,
   ) {}
 
-  async summary(period: DashboardPeriod): Promise<DashboardSummary> {
-    const { from, to, asOf, anyDay } = this.resolveCardPeriod(period);
-    const { roster, byEmployee } = await this.load(from, to);
-    const cards = this.buildCards(roster, byEmployee, asOf, anyDay);
-    return { period, from, to, asOf, cards };
+  async summary(period: DashboardPeriod, from?: string, to?: string): Promise<DashboardSummary> {
+    const range = this.resolveCardPeriod(period, from, to);
+    const { roster, byEmployee } = await this.load(range.from, range.to);
+    const cards = this.buildCards(roster, byEmployee, range.asOf, range.anyDay);
+    return { period, from: range.from, to: range.to, asOf: range.asOf, cards };
   }
 
-  async cardEmployees(period: DashboardPeriod, card: DashboardCardKey): Promise<DashboardCardEmployees> {
-    const { from, to, asOf, anyDay } = this.resolveCardPeriod(period);
-    const { roster, byEmployee } = await this.load(from, to);
+  async cardEmployees(
+    period: DashboardPeriod,
+    card: DashboardCardKey,
+    from?: string,
+    to?: string,
+  ): Promise<DashboardCardEmployees> {
+    const range = this.resolveCardPeriod(period, from, to);
+    const { roster, byEmployee } = await this.load(range.from, range.to);
     const items = roster
-      .filter((employee) => this.matchesCard(card, byEmployee.get(employee.id) ?? [], asOf, anyDay))
-      .map((employee) => this.toRow(employee, this.detailForCard(card, byEmployee.get(employee.id) ?? [], asOf, anyDay)));
-    return { period, card, from, to, asOf, items };
+      .filter((employee) => this.matchesCard(card, byEmployee.get(employee.id) ?? [], range.asOf, range.anyDay))
+      .map((employee) =>
+        this.toRow(employee, this.detailForCard(card, byEmployee.get(employee.id) ?? [], range.asOf, range.anyDay)),
+      );
+    return { period, card, from: range.from, to: range.to, asOf: range.asOf, items };
   }
 
-  async insights(period: DashboardInsightPeriod): Promise<DashboardInsights> {
-    const { from, to } = this.resolveInsightPeriod(period);
-    const { byEmployee } = await this.load(from, to);
-    const series = [];
+  async insights(period: DashboardInsightPeriod, from?: string, to?: string): Promise<DashboardInsights> {
+    const range = this.resolveInsightPeriod(period, from, to);
+    const { byEmployee } = await this.load(range.from, range.to);
+    const daily = [];
     const allArrivals: number[] = [];
     const allDepartures: number[] = [];
     const allDurations: number[] = [];
-    for (const day of eachDay(from, to)) {
+    for (const day of eachDay(range.from, range.to)) {
       if (isWeekend(day)) continue;
       const arrivals: number[] = [];
       const departures: number[] = [];
@@ -110,7 +128,7 @@ export class DashboardService {
           allDurations.push(duration);
         }
       }
-      series.push({
+      daily.push({
         date: day,
         averageArrivalMinutes: average(arrivals),
         averageDepartureMinutes: average(departures),
@@ -120,18 +138,23 @@ export class DashboardService {
     }
     return {
       period,
-      from,
-      to,
+      from: range.from,
+      to: range.to,
       averageArrivalMinutes: average(allArrivals),
       averageDepartureMinutes: average(allDepartures),
       averageDurationMinutes: average(allDurations),
-      series,
+      series: this.bucketInsightSeries(daily, range.from, range.to),
     };
   }
 
-  async insightEmployees(period: DashboardInsightPeriod, metric: DashboardInsightMetric): Promise<DashboardInsightEmployees> {
-    const { from, to } = this.resolveInsightPeriod(period);
-    const { roster, byEmployee } = await this.load(from, to);
+  async insightEmployees(
+    period: DashboardInsightPeriod,
+    metric: DashboardInsightMetric,
+    from?: string,
+    to?: string,
+  ): Promise<DashboardInsightEmployees> {
+    const range = this.resolveInsightPeriod(period, from, to);
+    const { roster, byEmployee } = await this.load(range.from, range.to);
     const items: DashboardInsightEmployees["items"] = [];
     for (const employee of roster) {
       const arrivals: number[] = [];
@@ -159,34 +182,47 @@ export class DashboardService {
       });
     }
     items.sort((left, right) => (left.valueMinutes ?? 0) - (right.valueMinutes ?? 0));
-    return { period, metric, from, to, items };
+    return { period, metric, from: range.from, to: range.to, items };
   }
 
-  private resolveCardPeriod(period: DashboardPeriod): { from: string; to: string; asOf: string; anyDay: boolean } {
+  private resolveCardPeriod(
+    period: DashboardPeriod,
+    from?: string,
+    to?: string,
+  ): { from: string; to: string; asOf: string; anyDay: boolean } {
+    const range = this.resolveNamedRange(period, from, to, {
+      allowed: ["today", "this_week", "last_week", "this_month", "last_month", "this_year", "custom"],
+    });
+    return { ...range, asOf: range.to, anyDay: range.from !== range.to };
+  }
+
+  private resolveInsightPeriod(period: DashboardInsightPeriod, from?: string, to?: string): { from: string; to: string } {
+    return this.resolveNamedRange(period, from, to, {
+      allowed: ["this_week", "last_week", "this_month", "last_month", "this_year", "custom"],
+    });
+  }
+
+  private resolveNamedRange(
+    period: string,
+    from: string | undefined,
+    to: string | undefined,
+    options: { allowed: readonly string[] },
+  ): { from: string; to: string } {
+    if (!options.allowed.includes(period)) {
+      throw new InvalidInputError([{ field: "period", message: `period must be one of ${options.allowed.join(", ")}` }]);
+    }
     const today = this.calendar.today();
     if (period === "today") {
-      return { from: today, to: today, asOf: today, anyDay: false };
+      return { from: today, to: today };
     }
-    if (period === "this_week") {
-      const week = weekRangeContaining(today);
-      const to = minDate(week.to, today);
-      return { from: week.from, to, asOf: to, anyDay: true };
-    }
-    if (period === "this_month") {
-      const year = Number(today.slice(0, 4));
-      const month = Number(today.slice(5, 7));
-      const range = monthRange(year, month);
-      const to = minDate(range.last, today);
-      return { from: range.first, to, asOf: to, anyDay: true };
-    }
-    throw new InvalidInputError([{ field: "period", message: "period must be today, this_week, or this_month" }]);
-  }
-
-  private resolveInsightPeriod(period: DashboardInsightPeriod): { from: string; to: string } {
-    const today = this.calendar.today();
     if (period === "this_week") {
       const week = weekRangeContaining(today);
       return { from: week.from, to: minDate(week.to, today) };
+    }
+    if (period === "last_week") {
+      const thisWeek = weekRangeContaining(today);
+      const previous = weekRangeContaining(addDays(thisWeek.from, -1));
+      return { from: previous.from, to: previous.to };
     }
     if (period === "this_month") {
       const year = Number(today.slice(0, 4));
@@ -194,7 +230,78 @@ export class DashboardService {
       const range = monthRange(year, month);
       return { from: range.first, to: minDate(range.last, today) };
     }
-    throw new InvalidInputError([{ field: "period", message: "period must be this_week or this_month" }]);
+    if (period === "last_month") {
+      const firstOfThisMonth = `${today.slice(0, 7)}-01`;
+      const previous = addMonths(firstOfThisMonth, -1);
+      const year = Number(previous.slice(0, 4));
+      const month = Number(previous.slice(5, 7));
+      const range = monthRange(year, month);
+      return { from: range.first, to: range.last };
+    }
+    if (period === "this_year") {
+      const year = today.slice(0, 4);
+      return { from: `${year}-01-01`, to: today };
+    }
+    if (period === "custom") {
+      return this.requireCustomRange(from, to, today);
+    }
+    throw new InvalidInputError([{ field: "period", message: "Unsupported period" }]);
+  }
+
+  private requireCustomRange(from: string | undefined, to: string | undefined, today: string): { from: string; to: string } {
+    const errors: Array<{ field: string; message: string }> = [];
+    if (!from) errors.push({ field: "from", message: "from is required when period is custom" });
+    if (!to) errors.push({ field: "to", message: "to is required when period is custom" });
+    if (errors.length > 0) throw new InvalidInputError(errors);
+    if (from! > to!) {
+      throw new InvalidInputError([{ field: "to", message: "to must be on or after from" }]);
+    }
+    const end = minDate(to!, today);
+    if (from! > end) {
+      throw new InvalidInputError([{ field: "from", message: "from cannot be after today" }]);
+    }
+    if (daysBetween(from!, end) > MAX_DASHBOARD_RANGE_DAYS) {
+      throw new InvalidInputError([
+        { field: "to", message: `custom range cannot exceed ${MAX_DASHBOARD_RANGE_DAYS} days` },
+      ]);
+    }
+    return { from: from!, to: end };
+  }
+
+  // Long ranges: weekly buckets after ~45 days, monthly after ~120 days.
+  private bucketInsightSeries(
+    daily: DashboardInsights["series"],
+    from: string,
+    to: string,
+  ): DashboardInsights["series"] {
+    const span = daysBetween(from, to);
+    if (span <= 45) return daily;
+    const buckets = new Map<
+      string,
+      { arrivals: number[]; departures: number[]; durations: number[]; sampleSize: number }
+    >();
+    const keyFor = (date: string) => {
+      if (span > 120) return `${date.slice(0, 7)}-01`;
+      return weekRangeContaining(date).from;
+    };
+    for (const point of daily) {
+      const key = keyFor(point.date);
+      const bucket = buckets.get(key) ?? { arrivals: [], departures: [], durations: [], sampleSize: 0 };
+      if (point.averageArrivalMinutes !== null) bucket.arrivals.push(point.averageArrivalMinutes);
+      if (point.averageDepartureMinutes !== null) bucket.departures.push(point.averageDepartureMinutes);
+      if (point.averageDurationMinutes !== null) bucket.durations.push(point.averageDurationMinutes);
+      bucket.sampleSize += point.sampleSize;
+      buckets.set(key, bucket);
+    }
+    return [...buckets.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([date, bucket]) => ({
+        date,
+        averageArrivalMinutes: average(bucket.arrivals),
+        averageDepartureMinutes: average(bucket.departures),
+        averageDurationMinutes: average(bucket.durations),
+        sampleSize: bucket.sampleSize,
+      }));
   }
 
   private async load(from: string, to: string): Promise<{

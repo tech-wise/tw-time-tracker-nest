@@ -196,10 +196,24 @@ export class UnmarkedAttendanceQueryDto {
 }
 
 export class DashboardSummaryQueryDto {
-  @ApiPropertyOptional({ enum: DASHBOARD_PERIODS, default: "today", description: "today | this_week | this_month" })
+  @ApiPropertyOptional({
+    enum: DASHBOARD_PERIODS,
+    default: "today",
+    description: "today | this_week | last_week | this_month | last_month | this_year | custom",
+  })
   @IsOptional()
   @IsIn(DASHBOARD_PERIODS)
   period: DashboardPeriod = "today";
+
+  @ApiPropertyOptional({ example: "2026-11-01", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  from?: string;
+
+  @ApiPropertyOptional({ example: "2026-11-30", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  to?: string;
 }
 
 export class DashboardCardEmployeesQueryDto {
@@ -210,13 +224,37 @@ export class DashboardCardEmployeesQueryDto {
   @ApiProperty({ enum: DASHBOARD_CARD_KEYS, example: "present" })
   @IsIn(DASHBOARD_CARD_KEYS)
   card!: DashboardCardKey;
+
+  @ApiPropertyOptional({ example: "2026-11-01", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  from?: string;
+
+  @ApiPropertyOptional({ example: "2026-11-30", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  to?: string;
 }
 
 export class DashboardInsightsQueryDto {
-  @ApiPropertyOptional({ enum: DASHBOARD_INSIGHT_PERIODS, default: "this_week", description: "this_week | this_month" })
+  @ApiPropertyOptional({
+    enum: DASHBOARD_INSIGHT_PERIODS,
+    default: "this_week",
+    description: "this_week | last_week | this_month | last_month | this_year | custom",
+  })
   @IsOptional()
   @IsIn(DASHBOARD_INSIGHT_PERIODS)
   period: DashboardInsightPeriod = "this_week";
+
+  @ApiPropertyOptional({ example: "2026-11-01", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  from?: string;
+
+  @ApiPropertyOptional({ example: "2026-11-30", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  to?: string;
 }
 
 export class DashboardInsightEmployeesQueryDto {
@@ -227,6 +265,16 @@ export class DashboardInsightEmployeesQueryDto {
   @ApiProperty({ enum: DASHBOARD_INSIGHT_METRICS, example: "arrival" })
   @IsIn(DASHBOARD_INSIGHT_METRICS)
   metric!: DashboardInsightMetric;
+
+  @ApiPropertyOptional({ example: "2026-11-01", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  from?: string;
+
+  @ApiPropertyOptional({ example: "2026-11-30", description: "Required when period=custom." })
+  @IsOptional()
+  @IsIsoDate()
+  to?: string;
 }
 
 export class AttendanceLogQueryDto {
