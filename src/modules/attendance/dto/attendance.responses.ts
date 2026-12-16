@@ -54,10 +54,10 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   @ApiProperty({ enum: ATTENDANCE_SOURCES, example: "MANUAL", description: "MANUAL is a person; DEVICE is a biometric punch." })
   source!: AttendanceSource;
 
-  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Device check-in instant. null for a manual mark." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-in instant (device punch or manual). null for LEAVE when times were omitted, or until the first device punch." })
   checkInAt!: string | null;
 
-  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Device check-out instant. null until the second punch or for a manual mark." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-out instant (device punch or manual). null until the second device punch, or for LEAVE when times were omitted." })
   checkOutAt!: string | null;
 
   @ApiProperty({ type: MarkedByResponse, nullable: true, description: "Who set this mark. null for a device punch or a mark without a person." })

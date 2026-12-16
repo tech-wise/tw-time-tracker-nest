@@ -40,7 +40,20 @@ export type MarkAttendanceCommand = {
   date: string;
   status: AttendanceStatus;
   note?: string | null;
+  // Wall-clock HH:MM in the company zone. Omitted → office hours for non-LEAVE, null for LEAVE.
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
   markedById: string;
+};
+
+export type MarkAttendanceWrite = {
+  employeeId: string;
+  date: string;
+  status: AttendanceStatus;
+  note?: string | null;
+  markedById: string;
+  checkInAt: Date | null;
+  checkOutAt: Date | null;
 };
 
 export type DevicePunchCommand = {

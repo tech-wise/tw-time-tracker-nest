@@ -3,7 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween, minutesInZone, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, instantAtLocalTime, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
@@ -28,6 +28,8 @@ import {
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { deriveDeviceStatus } from "./device-status";
+
+const CLOCK_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 // True when the employee has resigned or been terminated.
 function hasLeft(employee: EmployeeView): boolean {
@@ -62,10 +64,12 @@ export class AttendanceService {
   }
 
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
+  // Check-in/out default to office hours (09:00–18:00) for non-LEAVE; LEAVE clears them unless both times are sent.
   // Marking the same day again replaces the earlier mark. Attendance of a leaver is closed.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
     await this.requireActive(command.employeeId);
-    return entry(await this.attendance.upsert(command));
+    const { checkInAt, checkOutAt } = this.resolveManualTimes(command);
+    return entry(await this.attendance.upsert({ ...command, checkInAt, checkOutAt }));
   }
 
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
@@ -190,6 +194,47 @@ export class AttendanceService {
   private async requireActive(employeeId: string): Promise<void> {
     if (hasLeft(await this.employees.get(employeeId))) {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
+    }
+  }
+
+  // Builds check-in/out instants for a MANUAL mark from optional HH:MM times in the company zone.
+  private resolveManualTimes(command: MarkAttendanceCommand): { checkInAt: Date | null; checkOutAt: Date | null } {
+    const inRaw = command.checkInTime;
+    const outRaw = command.checkOutTime;
+    const inProvided = inRaw !== undefined && inRaw !== null && String(inRaw).trim() !== "";
+    const outProvided = outRaw !== undefined && outRaw !== null && String(outRaw).trim() !== "";
+
+    if (inProvided !== outProvided) {
+      throw new InvalidInputError([
+        { field: inProvided ? "checkOutTime" : "checkInTime", message: "checkInTime and checkOutTime must both be set or both omitted" },
+      ]);
+    }
+
+    let checkInTime: string | null;
+    let checkOutTime: string | null;
+    if (inProvided && outProvided) {
+      checkInTime = String(inRaw).trim();
+      checkOutTime = String(outRaw).trim();
+    } else if (command.status === "LEAVE") {
+      return { checkInAt: null, checkOutAt: null };
+    } else {
+      checkInTime = ATTENDANCE_RULES.officeStart;
+      checkOutTime = ATTENDANCE_RULES.officeEnd;
+    }
+
+    this.requireClockTime("checkInTime", checkInTime);
+    this.requireClockTime("checkOutTime", checkOutTime);
+    const checkInAt = instantAtLocalTime(command.date, checkInTime, this.config.timeZone);
+    const checkOutAt = instantAtLocalTime(command.date, checkOutTime, this.config.timeZone);
+    if (checkOutAt.getTime() <= checkInAt.getTime()) {
+      throw new InvalidInputError([{ field: "checkOutTime", message: "checkOutTime must be after checkInTime" }]);
+    }
+    return { checkInAt, checkOutAt };
+  }
+
+  private requireClockTime(field: string, value: string): void {
+    if (!CLOCK_TIME.test(value)) {
+      throw new InvalidInputError([{ field, message: `${field} must be HH:MM on a 24-hour clock` }]);
     }
   }
 

@@ -1,12 +1,15 @@
 // Purpose: Hold attendance product rules that change with HR policy, not with the deployment environment.
-// Boundary: lateAfter / earlyLeaveBefore / minDurationMinutes apply only to biometric DEVICE punches.
+// Boundary: Office hours are the company day. lateAfter / earlyLeaveBefore / minDurationMinutes apply only to biometric DEVICE punches.
 // Admin MANUAL marks (PUT /employees/{id}/attendance/{date}) set the status as sent — those cutoffs are not applied.
-// Time zone and device webhook secret stay in the environment.
+// Manual marks still store check-in/out (default office hours when omitted, except LEAVE). Time zone and device webhook secret stay in the environment.
 export const ATTENDANCE_RULES = {
-  // DEVICE only: in after this wall-clock time (APP_TIMEZONE) counts as half day until other rules apply.
-  lateAfter: "11:00",
+  // Company office day in APP_TIMEZONE (used as default check-in/out for non-LEAVE manual marks).
+  officeStart: "09:00",
+  officeEnd: "18:00",
+  // DEVICE only: in after this wall-clock time counts as half day until other rules apply.
+  lateAfter: "09:00",
   // DEVICE only: out before this wall-clock time counts as half day unless the span is leave.
-  earlyLeaveBefore: "16:30",
+  earlyLeaveBefore: "18:00",
   // DEVICE only: in/out span at most this many minutes counts as leave for the day.
   minDurationMinutes: 120,
   // Default employee attendance window when from/to are omitted (days before today, inclusive of today → 31 calendar days).
@@ -14,6 +17,8 @@ export const ATTENDANCE_RULES = {
   // Hard cap on from..to span for GET employee attendance.
   maxRangeDays: 366,
 } satisfies {
+  officeStart: string;
+  officeEnd: string;
   lateAfter: string;
   earlyLeaveBefore: string;
   minDurationMinutes: number;

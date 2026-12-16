@@ -130,7 +130,11 @@ export class EmployeeAttendanceController {
   @Put(":date")
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric late/early/duration rules do not apply)" })
-  @ApiDataResponse(200, AttendanceEntryResponse, "The mark after the change with the status you sent. Late/early/min-duration cutoffs apply only to device punches, not here. Marking the same date again replaces the earlier mark.")
+  @ApiDataResponse(
+    200,
+    AttendanceEntryResponse,
+    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00. Late/early/min-duration cutoffs apply only to device punches. Marking the same date again replaces the earlier mark.",
+  )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, leaver])
   async mark(
     @Param("id", ParseUUIDPipe) id: string,
@@ -140,7 +144,15 @@ export class EmployeeAttendanceController {
   ): Promise<ControllerResult<AttendanceEntry>> {
     return ok(
       Messages.attendance.marked,
-      await this.attendance.mark({ employeeId: id, date, status: body.status, note: body.note, markedById: req.auth.user.id }),
+      await this.attendance.mark({
+        employeeId: id,
+        date,
+        status: body.status,
+        note: body.note,
+        checkInTime: body.checkInTime,
+        checkOutTime: body.checkOutTime,
+        markedById: req.auth.user.id,
+      }),
     );
   }
 

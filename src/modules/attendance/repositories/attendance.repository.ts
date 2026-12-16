@@ -5,7 +5,7 @@ import {
   AttendanceCommentView,
   AttendanceRecordView,
   AttendanceStatus,
-  MarkAttendanceCommand,
+  MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
 
@@ -18,7 +18,7 @@ export type DevicePunchWrite = {
 };
 
 export abstract class AttendanceRepository {
-  abstract upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView>;
+  abstract upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView>;
   abstract remove(employeeId: string, date: string): Promise<boolean>;
   abstract listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]>;
   abstract listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]>;

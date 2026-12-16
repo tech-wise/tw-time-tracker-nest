@@ -2,7 +2,7 @@
 // Boundary: Pure functions. No clock, no database.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addDays, addMonths, daysBetween, eachDay, fromDbDate, monthRange, isRealDate, isWeekend, toDbDate, todayIn } from "./calendar";
+import { addDays, addMonths, daysBetween, eachDay, fromDbDate, instantAtLocalTime, minutesInZone, monthRange, isRealDate, isWeekend, toDbDate, todayIn } from "./calendar";
 
 describe("calendar", () => {
   it("accepts only real YYYY-MM-DD dates", () => {
@@ -44,5 +44,13 @@ describe("calendar", () => {
     assert.deepEqual(monthRange(2026, 11), { first: "2026-11-01", last: "2026-11-30" });
     assert.deepEqual(monthRange(2026, 12), { first: "2026-12-01", last: "2026-12-31" });
     assert.deepEqual(monthRange(2028, 2), { first: "2028-02-01", last: "2028-02-29" });
+  });
+
+  it("builds a UTC instant for a local wall-clock time", () => {
+    const karachi = instantAtLocalTime("2026-12-15", "09:00", "Asia/Karachi");
+    assert.equal(karachi.toISOString(), "2026-12-15T04:00:00.000Z");
+    assert.equal(minutesInZone(karachi, "Asia/Karachi"), 9 * 60);
+    const utc = instantAtLocalTime("2026-12-15", "18:00", "UTC");
+    assert.equal(utc.toISOString(), "2026-12-15T18:00:00.000Z");
   });
 });

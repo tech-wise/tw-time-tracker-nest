@@ -12,7 +12,7 @@ import {
   ATTENDANCE_STATUSES,
   AttendanceCommentView,
   AttendanceRecordView,
-  MarkAttendanceCommand,
+  MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { labelFor, statusOptions } from "./attendance-labels";
@@ -74,8 +74,10 @@ class FixedCalendar extends CompanyCalendar {
 
 const deviceConfig = {
   timeZone: "UTC",
-  lateAfterMinutes: 11 * 60,
-  earlyLeaveBeforeMinutes: 16 * 60 + 30,
+  officeStartMinutes: 9 * 60,
+  officeEndMinutes: 18 * 60,
+  lateAfterMinutes: 9 * 60,
+  earlyLeaveBeforeMinutes: 18 * 60,
   minDurationMinutes: 120,
   defaultRangeDays: 30,
   maxRangeDays: 366,
@@ -110,12 +112,18 @@ class FakeAttendanceRepository extends AttendanceRepository {
     }
   }
 
-  async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
+  lastUpsert: MarkAttendanceWrite | null = null;
+
+  async upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView> {
+    this.lastUpsert = command;
     const key = `${command.employeeId}:${command.date}`;
     if (!this.recordIds.has(key)) {
       this.recordIds.set(key, `rec-${command.employeeId}-${command.date}`);
     }
-    return record(command.employeeId, command.date, command.status);
+    return record(command.employeeId, command.date, command.status, {
+      checkInAt: command.checkInAt ? command.checkInAt.toISOString() : null,
+      checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,
+    });
   }
   async remove(employeeId: string, date: string): Promise<boolean> {
     const key = `${employeeId}:${date}`;
@@ -199,10 +207,51 @@ describe("attendance labels", () => {
 });
 
 describe("AttendanceService.mark and unmark", () => {
-  it("marks a day and adds the label", async () => {
-    const marked = await service().service.mark({ employeeId: "e1", date: "2026-12-14", status: "WORK_FROM_HOME", markedById: "u1" });
+  it("marks a day, adds the label, and defaults check-in/out to office 09:00–18:00", async () => {
+    const setup = service();
+    const marked = await setup.service.mark({ employeeId: "e1", date: "2026-12-14", status: "WORK_FROM_HOME", markedById: "u1" });
     assert.equal(marked.label, "Work from home");
     assert.equal(marked.markedBy?.name, "Hamza Raza");
+    assert.equal(marked.checkInAt, "2026-12-14T09:00:00.000Z");
+    assert.equal(marked.checkOutAt, "2026-12-14T18:00:00.000Z");
+    assert.equal(setup.repository.lastUpsert?.checkInAt?.toISOString(), "2026-12-14T09:00:00.000Z");
+  });
+
+  it("stores custom check-in/out times and clears times for leave when omitted", async () => {
+    const setup = service();
+    const custom = await setup.service.mark({
+      employeeId: "e1",
+      date: "2026-12-14",
+      status: "HALF_DAY",
+      checkInTime: "09:00",
+      checkOutTime: "13:00",
+      markedById: "u1",
+    });
+    assert.equal(custom.checkInAt, "2026-12-14T09:00:00.000Z");
+    assert.equal(custom.checkOutAt, "2026-12-14T13:00:00.000Z");
+
+    const leave = await setup.service.mark({ employeeId: "e1", date: "2026-12-15", status: "LEAVE", markedById: "u1" });
+    assert.equal(leave.checkInAt, null);
+    assert.equal(leave.checkOutAt, null);
+  });
+
+  it("refuses a single time or an out that is not after in", async () => {
+    const { service: attendance } = service();
+    await assert.rejects(
+      attendance.mark({ employeeId: "e1", date: "2026-12-14", status: "PRESENT", checkInTime: "09:00", markedById: "u1" }),
+      InvalidInputError,
+    );
+    await assert.rejects(
+      attendance.mark({
+        employeeId: "e1",
+        date: "2026-12-14",
+        status: "PRESENT",
+        checkInTime: "18:00",
+        checkOutTime: "09:00",
+        markedById: "u1",
+      }),
+      InvalidInputError,
+    );
   });
 
   it("refuses an unknown employee", async () => {
@@ -305,7 +354,7 @@ describe("AttendanceService.punch", () => {
     assert.equal(inn.punch, "IN");
     assert.equal(inn.attendance.status, "PRESENT");
     assert.equal(inn.attendance.source, "DEVICE");
-    const out = await attendance.punch({ email: "e1@tw.local", punchedAt: new Date("2026-12-15T17:00:00.000Z") });
+    const out = await attendance.punch({ email: "e1@tw.local", punchedAt: new Date("2026-12-15T18:00:00.000Z") });
     assert.equal(out.punch, "OUT");
     assert.equal(out.attendance.status, "PRESENT");
     assert.ok(out.attendance.checkOutAt);

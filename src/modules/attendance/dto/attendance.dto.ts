@@ -2,7 +2,7 @@
 // Boundary: Shape checks only. Whether the employee exists and whether a range is allowed are decided in the service.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 
@@ -19,6 +19,28 @@ export class MarkAttendanceDto {
   @IsString()
   @MaxLength(255)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    example: "09:00",
+    nullable: true,
+    description: "Optional check-in (HH:MM, company time zone). With checkOutTime omitted, non-LEAVE defaults to office start 09:00; LEAVE stays null.",
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { message: "checkInTime must be HH:MM on a 24-hour clock" })
+  checkInTime?: string | null;
+
+  @ApiPropertyOptional({
+    example: "18:00",
+    nullable: true,
+    description: "Optional check-out (HH:MM, company time zone). With checkInTime omitted, non-LEAVE defaults to office end 18:00; LEAVE stays null.",
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { message: "checkOutTime must be HH:MM on a 24-hour clock" })
+  checkOutTime?: string | null;
 }
 
 export class AddAttendanceCommentDto {

@@ -35,6 +35,8 @@ function requiredSecret(name: string): string {
 
 export const attendanceConfig = registerAs("attendance", () => ({
   timeZone: readTimeZone(),
+  officeStartMinutes: parseClockTime("ATTENDANCE_RULES.officeStart", ATTENDANCE_RULES.officeStart),
+  officeEndMinutes: parseClockTime("ATTENDANCE_RULES.officeEnd", ATTENDANCE_RULES.officeEnd),
   lateAfterMinutes: parseClockTime("ATTENDANCE_RULES.lateAfter", ATTENDANCE_RULES.lateAfter),
   earlyLeaveBeforeMinutes: parseClockTime("ATTENDANCE_RULES.earlyLeaveBefore", ATTENDANCE_RULES.earlyLeaveBefore),
   minDurationMinutes: ATTENDANCE_RULES.minDurationMinutes,

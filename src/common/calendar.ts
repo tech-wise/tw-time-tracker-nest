@@ -82,3 +82,35 @@ export function minutesInZone(instant: Date, timeZone: string): number {
   const minute = Number(parts.find((part) => part.type === "minute")?.value);
   return hour * 60 + minute;
 }
+
+// The UTC instant when the company wall clock shows `date` at `hhmm` (HH:MM) in `timeZone`.
+export function instantAtLocalTime(date: string, hhmm: string, timeZone: string): Date {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
+  if (!match || !isRealDate(date)) {
+    throw new Error(`date must be YYYY-MM-DD and time HH:MM (got ${date} ${hhmm})`);
+  }
+  const wantedMinutes = Number(match[1]) * 60 + Number(match[2]);
+  let instant = new Date(`${date}T${match[1]}:${match[2]}:00.000Z`);
+  for (let step = 0; step < 5; step += 1) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(instant);
+    const value = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part) => part.type === type)?.value ?? "00";
+    const actualDate = `${value("year")}-${value("month")}-${value("day")}`;
+    const actualMinutes = Number(value("hour")) * 60 + Number(value("minute"));
+    const deltaMinutes = wantedMinutes - actualMinutes + daysBetween(actualDate, date) * 24 * 60;
+    const deltaSeconds = Number(value("second"));
+    if (deltaMinutes === 0 && deltaSeconds === 0) {
+      return instant;
+    }
+    instant = new Date(instant.getTime() + deltaMinutes * 60_000 - deltaSeconds * 1000);
+  }
+  return instant;
+}

@@ -10,7 +10,7 @@ import {
   AttendanceRecordView,
   AttendanceSource,
   AttendanceStatus,
-  MarkAttendanceCommand,
+  MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
@@ -63,16 +63,16 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     super();
   }
 
-  // Creates the row or replaces status, note, and marker on the existing one. Manual marks clear device punch times. The note clears when omitted.
-  async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
+  // Creates the row or replaces status, note, marker, and check-in/out on the existing one. The note clears when omitted.
+  async upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView> {
     const date = toDbDate(command.date);
     const values = {
       status: command.status,
       note: command.note ?? null,
       source: "MANUAL",
       markedById: command.markedById,
-      checkInAt: null,
-      checkOutAt: null,
+      checkInAt: command.checkInAt,
+      checkOutAt: command.checkOutAt,
     };
     const row = await this.prisma.attendanceRecord.upsert({
       where: { employeeId_date: { employeeId: command.employeeId, date } },

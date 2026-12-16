@@ -69,7 +69,7 @@ Employees with status `RESIGNED` or `TERMINATED` are left out of `GET /api/v1/at
 
 Attendance statuses are `PRESENT`, `WORK_FROM_HOME`, `LEAVE`, `HALF_DAY`, `HALF_DAY_WORK_FROM_HOME`, and `HALF_DAY_ON_SITE`. Each response carries a `label`. The seed adds two months of dummy attendance for the seeded employees. "Today" follows `APP_TIMEZONE` (default `Asia/Karachi`).
 
-The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. Identify the person with `employeeCode` and/or `email`. The first punch of the company day is check-in; the second is check-out. Late / early / min-duration cutoffs in `attendance.rules.ts` apply **only** to those DEVICE punches. Admin MANUAL marking (`PUT /api/v1/employees/{id}/attendance/{date}`) stores the status as sent and does not apply those rules.
+Office hours are **09:00–18:00** (`APP_TIMEZONE`, default `Asia/Karachi`). Attendance records carry `checkInAt` / `checkOutAt`. The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. Identify the person with `employeeCode` and/or `email`. The first punch of the company day is check-in; the second is check-out. Late / early / min-duration cutoffs in `attendance.rules.ts` (late after 09:00, early before 18:00) apply **only** to those DEVICE punches. Admin MANUAL marking (`PUT /api/v1/employees/{id}/attendance/{date}`) stores the status as sent (optional `checkInTime` / `checkOutTime` as `HH:MM`; non-LEAVE defaults to 09:00–18:00) and does not apply those cutoffs.
 
 Administrators and the CEO (via `attendance.manage`) can add comments on any existing attendance day (`POST /employees/{id}/attendance/{date}/comments`). Comments live in `attendance_comments` and are removed if the attendance row is deleted.
 
