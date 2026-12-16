@@ -52,6 +52,8 @@ const employees = {
   statusHistory: async (id: string): Promise<EmployeeStatusChange[]> => [
     { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
   ],
+  hasActiveException: async () => false,
+  employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;
 
 const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !isWeekend(day));

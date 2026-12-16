@@ -8,8 +8,11 @@ import { ConflictError, NotFoundError } from "../../../common/domain-errors";
 import { isForeignKeyViolation, isRecordMissing, isUniqueViolation } from "../../../database/prisma-errors";
 import { PrismaService } from "../../../database/prisma.service";
 import {
+  CreateEmployeeExceptionCommand,
   CreateEmployeeWithAccountCommand,
   EmergencyContactInput,
+  EmployeeExceptionType,
+  EmployeeExceptionView,
   EmployeePage,
   EmployeeQuery,
   EmployeeStatusChange,
@@ -17,6 +20,7 @@ import {
   EmploymentStatus,
   RecordStatusChangeCommand,
   UpdateEmployeeCommand,
+  UpdateEmployeeExceptionCommand,
 } from "../types";
 import { EmployeesRepository } from "./employees.repository";
 
@@ -66,6 +70,20 @@ function statusChangeView(row: Prisma.EmployeeStatusChangeGetPayload<object>): E
     reason: row.reason,
     changedById: row.changedById,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function exceptionView(row: Prisma.EmployeeExceptionGetPayload<object>): EmployeeExceptionView {
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    type: row.type as EmployeeExceptionType,
+    startsOn: fromDbDate(row.startsOn),
+    endsOn: row.endsOn ? fromDbDate(row.endsOn) : null,
+    note: row.note,
+    createdById: row.createdById,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
@@ -298,6 +316,79 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
       });
       return statusChangeView(row);
     });
+  }
+
+  async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
+    const rows = await this.prisma.employeeException.findMany({
+      where: { employeeId },
+      orderBy: [{ startsOn: "desc" }, { createdAt: "desc" }],
+    });
+    return rows.map(exceptionView);
+  }
+
+  async findException(id: string): Promise<EmployeeExceptionView | null> {
+    const row = await this.prisma.employeeException.findUnique({ where: { id } });
+    return row ? exceptionView(row) : null;
+  }
+
+  async createException(command: CreateEmployeeExceptionCommand): Promise<EmployeeExceptionView> {
+    const row = await this.prisma.employeeException.create({
+      data: {
+        employeeId: command.employeeId,
+        type: command.type,
+        startsOn: toDbDate(command.startsOn),
+        endsOn: command.endsOn ? toDbDate(command.endsOn) : null,
+        note: command.note ?? null,
+        createdById: command.createdById,
+      },
+    });
+    return exceptionView(row);
+  }
+
+  async updateException(id: string, command: UpdateEmployeeExceptionCommand): Promise<EmployeeExceptionView> {
+    try {
+      const row = await this.prisma.employeeException.update({
+        where: { id },
+        data: {
+          ...(command.startsOn !== undefined ? { startsOn: toDbDate(command.startsOn) } : {}),
+          ...(command.endsOn !== undefined ? { endsOn: command.endsOn ? toDbDate(command.endsOn) : null } : {}),
+          ...(command.note !== undefined ? { note: command.note } : {}),
+        },
+      });
+      return exceptionView(row);
+    } catch (error) {
+      if (isRecordMissing(error)) {
+        throw new NotFoundError("Employee exception");
+      }
+      throw error;
+    }
+  }
+
+  async removeException(id: string): Promise<void> {
+    try {
+      await this.prisma.employeeException.delete({ where: { id } });
+    } catch (error) {
+      if (isRecordMissing(error)) {
+        throw new NotFoundError("Employee exception");
+      }
+      throw error;
+    }
+  }
+
+  async listExceptionsOverlapping(
+    type: EmployeeExceptionType,
+    from: string,
+    to: string,
+  ): Promise<EmployeeExceptionView[]> {
+    const rows = await this.prisma.employeeException.findMany({
+      where: {
+        type,
+        startsOn: { lte: toDbDate(to) },
+        OR: [{ endsOn: null }, { endsOn: { gte: toDbDate(from) } }],
+      },
+      orderBy: [{ startsOn: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map(exceptionView);
   }
 
   private translate(error: unknown): unknown {

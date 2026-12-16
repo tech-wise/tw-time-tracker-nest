@@ -17,6 +17,7 @@ import {
   AttendanceLogPage,
   AttendanceLogQuery,
   AttendanceRecordView,
+  AttendanceStatus,
   AttendanceStatusOption,
   AttendanceSummary,
   DailyAttendancePage,
@@ -42,12 +43,16 @@ function hasLeft(employee: EmployeeView): boolean {
   return (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus);
 }
 
-// Non-leave marks default to office hours. Leave stores no times unless both were sent. The chosen status is not derived from the clock.
-function manualTimes(command: MarkAttendanceCommand, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {
+// Non-leave marks default to office hours. Leave (and ATTENDANCE_WITHOUT_TIMES exceptions) store no times unless both were sent.
+function manualTimes(
+  command: MarkAttendanceCommand,
+  timeZone: string,
+  options: { allowEmptyTimes?: boolean } = {},
+): { checkInAt: Date | null; checkOutAt: Date | null } {
   const start = command.checkInTime?.trim() ?? "";
   const end = command.checkOutTime?.trim() ?? "";
   if (!start && !end) {
-    if (command.status === "LEAVE") return { checkInAt: null, checkOutAt: null };
+    if (command.status === "LEAVE" || options.allowEmptyTimes) return { checkInAt: null, checkOutAt: null };
     return { checkInAt: instantInZone(command.date, OFFICE_START, timeZone), checkOutAt: instantInZone(command.date, OFFICE_END, timeZone) };
   }
   if (!start || !end) {
@@ -87,18 +92,21 @@ export class AttendanceService {
   }
 
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
-  // Omitted times become 09:00–18:00, except leave, which stores no times unless both are sent. Marking the same day again replaces the earlier mark.
+  // Omitted times become 09:00–18:00, except leave or an active ATTENDANCE_WITHOUT_TIMES exception (null times). Marking the same day again replaces the earlier mark.
   // Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
-    await this.requireActive(command.employeeId);
+    await this.requireAttendanceRecordable(command.employeeId, command.date, command.status);
     this.requireEditableDate(command.date);
-    const times = manualTimes(command, this.config.timeZone);
+    const allowEmptyTimes =
+      command.status === "LEAVE" ||
+      (await this.employees.hasActiveException(command.employeeId, "ATTENDANCE_WITHOUT_TIMES", command.date));
+    const times = manualTimes(command, this.config.timeZone, { allowEmptyTimes });
     return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
   }
 
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
   async unmark(employeeId: string, date: string): Promise<void> {
-    await this.requireActive(employeeId);
+    await this.requireAttendanceRecordable(employeeId, date, null);
     this.requireEditableDate(date);
     if (!(await this.attendance.remove(employeeId, date))) {
       throw new NotFoundError("Attendance record");
@@ -151,6 +159,12 @@ export class AttendanceService {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
     }
     const date = todayIn(this.config.timeZone, command.punchedAt);
+    if (await this.employees.hasActiveException(employee.id, "SKIP_PAYROLL", date)) {
+      throw new ConflictError("This employee is excluded from payroll and attendance, so punches are not recorded");
+    }
+    if (await this.employees.hasActiveException(employee.id, "NO_ATTENDANCE", date)) {
+      throw new ConflictError("Attendance is leave-only for this employee; device punches are not recorded");
+    }
     const existing = await this.attendance.findOnDate(employee.id, date);
     const punchMinutes = minutesInZone(command.punchedAt, this.config.timeZone);
     const rules = {
@@ -206,6 +220,8 @@ export class AttendanceService {
   // Filters: departmentIds / departmentId, employeeIds, statuses (AND). When statuses is set, only employees with a matching mark are returned.
   async onDate(query: DailyAttendanceQuery): Promise<DailyAttendancePage> {
     const date = query.date ?? this.calendar.today();
+    // SKIP_PAYROLL staff are omitted from attendance boards entirely. NO_ATTENDANCE staff stay visible for leave-only marking.
+    const skipped = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", date, date);
     const page = await this.employees.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -215,13 +231,14 @@ export class AttendanceService {
       search: query.search,
       excludeEmploymentStatuses: LEFT_STATUSES,
     });
+    const visible = page.items.filter((employee) => !skipped.has(employee.id));
     const records = await this.attendance.listOnDate(
-      page.items.map((employee) => employee.id),
+      visible.map((employee) => employee.id),
       date,
     );
     const byEmployee = new Map(records.map((record) => [record.employeeId, entry(record)]));
     const statusFilter = query.statuses && query.statuses.length > 0 ? new Set(query.statuses) : null;
-    const items = page.items
+    const items = visible
       .map((employee) => ({
         employee: {
           id: employee.id,
@@ -244,27 +261,33 @@ export class AttendanceService {
       items,
       page: page.page,
       pageSize: page.pageSize,
-      total: statusFilter ? items.length : page.total,
+      total: statusFilter ? items.length : Math.max(0, page.total - skipped.size),
     };
   }
 
-  // Paginated marked attendance rows over a date range (attendance log). Leavers are excluded.
+  // Paginated marked attendance rows. Leavers and SKIP_PAYROLL staff are excluded. NO_ATTENDANCE staff appear for LEAVE marks only.
   async listLog(query: AttendanceLogQuery): Promise<AttendanceLogPage> {
     this.checkRange(query.from, query.to);
+    const excluded = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", query.from, query.to);
+    const leaveOnly = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", query.from, query.to);
     const result = await this.attendance.listLog({
       ...query,
       excludeEmploymentStatuses: LEFT_STATUSES,
+      excludeEmployeeIds: [...excluded],
     });
+    const items = result.items
+      .filter((item) => !(leaveOnly.has(item.employee.id) && item.record.status !== "LEAVE"))
+      .map((item) => ({
+        employee: item.employee,
+        attendance: entry(item.record),
+      }));
     return {
       from: query.from,
       to: query.to,
-      items: result.items.map((item) => ({
-        employee: item.employee,
-        attendance: entry(item.record),
-      })),
+      items,
       page: query.page,
       pageSize: query.pageSize,
-      total: result.total,
+      total: leaveOnly.size === 0 ? result.total : items.length,
     };
   }
 
@@ -280,6 +303,8 @@ export class AttendanceService {
     const weekdays = eachDay(start, end).filter(
       (day) => !isWeekend(day) && !isPastUnmarkedEditDeadline(day, today),
     );
+    const skipPayroll = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", start, end);
+    const noAttendance = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", start, end);
     const page = await this.employees.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -289,6 +314,10 @@ export class AttendanceService {
     });
     const items = [];
     for (const employee of page.items) {
+      // Excluded from payroll or leave-only staff are not chased for unmarked presence days.
+      if (skipPayroll.has(employee.id) || noAttendance.has(employee.id)) {
+        continue;
+      }
       const marked = new Set((await this.attendance.listForEmployee(employee.id, start, end)).map((row) => row.date));
       const unmarkedDates = weekdays.filter((day) => day >= employee.joiningDate && !marked.has(day));
       if (unmarkedDates.length === 0) {
@@ -323,6 +352,23 @@ export class AttendanceService {
   private async requireActive(employeeId: string): Promise<void> {
     if (hasLeft(await this.employees.get(employeeId))) {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
+    }
+  }
+
+  // SKIP_PAYROLL: no attendance at all. NO_ATTENDANCE: only LEAVE may be marked (status null = unmark, still allowed).
+  private async requireAttendanceRecordable(
+    employeeId: string,
+    date: string,
+    status: AttendanceStatus | null,
+  ): Promise<void> {
+    await this.requireActive(employeeId);
+    if (await this.employees.hasActiveException(employeeId, "SKIP_PAYROLL", date)) {
+      throw new ConflictError("This employee is excluded from payroll and attendance, so attendance is not recorded");
+    }
+    if (await this.employees.hasActiveException(employeeId, "NO_ATTENDANCE", date)) {
+      if (status !== null && status !== "LEAVE") {
+        throw new ConflictError("Only leave may be recorded for this employee (no attendance required)");
+      }
     }
   }
 

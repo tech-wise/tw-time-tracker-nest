@@ -111,15 +111,22 @@ export class PayrollService {
   }
 
   // One payslip per employed employee that has a rate for the month. The rate is the one in effect on the month's last day.
+  // Employees with an overlapping SKIP_PAYROLL exception are skipped (e.g. CEO paid outside this system).
   private async calculate(year: number, month: number): Promise<Calculation> {
     const { first, last } = monthRange(year, month);
     const employed = await this.employedDuring(first, last);
+    const excluded = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", first, last);
+    const leaveOnlyIds = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", first, last);
     const rates = new Map((await this.salary.findRatesOn(employed.map((entry) => entry.employee.id), last)).map((rate) => [rate.employeeId, rate]));
     const payslips: NewPayslip[] = [];
     const skipped: SkippedEmployee[] = [];
     for (const { employee, employedUntil } of employed) {
       const rate = rates.get(employee.id);
       const owner = { id: employee.id, employeeId: employee.employeeId, firstName: employee.firstName, lastName: employee.lastName };
+      if (excluded.has(employee.id)) {
+        skipped.push({ employee: owner, reason: "EXCLUDED_FROM_PAYROLL" });
+        continue;
+      }
       const baseCents = rate ? parseMoney(rate.amount) : null;
       if (!rate || baseCents === null) {
         skipped.push({ employee: owner, reason: "NO_SALARY_RATE" });
@@ -127,7 +134,17 @@ export class PayrollService {
       }
       const days = await this.attendance.forEmployee(employee.id, true, first, last);
       const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
-      const result = calculatePay({ year, month, baseCents, employedFrom: employee.joiningDate, employedUntil, marks, today: this.calendar.today(), policy: DEFAULT_PAY_POLICY });
+      const result = calculatePay({
+        year,
+        month,
+        baseCents,
+        employedFrom: employee.joiningDate,
+        employedUntil,
+        marks,
+        today: this.calendar.today(),
+        policy: DEFAULT_PAY_POLICY,
+        mode: leaveOnlyIds.has(employee.id) ? "leaveOnly" : "standard",
+      });
       payslips.push({
         employeeId: employee.id,
         salaryRateId: rate.id,
@@ -152,6 +169,10 @@ export class PayrollService {
     if (employedUntil !== null && employedUntil <= first) {
       throw new ConflictError("The employee had already left before this month");
     }
+    const overlapping = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", first, last);
+    if (overlapping.has(employee.id)) {
+      throw new ConflictError("The employee is excluded from payroll for this month");
+    }
     const rate = (await this.salary.findRatesOn([employee.id], last))[0];
     const baseCents = rate ? parseMoney(rate.amount) : null;
     if (!rate || baseCents === null) {
@@ -159,7 +180,18 @@ export class PayrollService {
     }
     const days = await this.attendance.forEmployee(employee.id, true, first, last);
     const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
-    const result = calculatePay({ year, month, baseCents, employedFrom: employee.joiningDate, employedUntil, marks, today: this.calendar.today(), policy: DEFAULT_PAY_POLICY });
+    const leaveOnlyIds = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", first, last);
+    const result = calculatePay({
+      year,
+      month,
+      baseCents,
+      employedFrom: employee.joiningDate,
+      employedUntil,
+      marks,
+      today: this.calendar.today(),
+      policy: DEFAULT_PAY_POLICY,
+      mode: leaveOnlyIds.has(employee.id) ? "leaveOnly" : "standard",
+    });
     return {
       employeeId: employee.id,
       salaryRateId: rate.id,

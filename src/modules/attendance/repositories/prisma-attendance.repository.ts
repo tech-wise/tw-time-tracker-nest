@@ -123,14 +123,26 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
   }
 
   async listLog(
-    query: AttendanceLogQuery & { excludeEmploymentStatuses?: readonly string[] },
+    query: AttendanceLogQuery & {
+      excludeEmploymentStatuses?: readonly string[];
+      excludeEmployeeIds?: readonly string[];
+    },
   ): Promise<AttendanceLogListResult> {
     const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const includeIds = query.employeeIds && query.employeeIds.length > 0 ? query.employeeIds : null;
+    const excludeIds = query.excludeEmployeeIds && query.excludeEmployeeIds.length > 0 ? query.excludeEmployeeIds : null;
     const where: Prisma.AttendanceRecordWhereInput = {
       date: { gte: toDbDate(query.from), lte: toDbDate(query.to) },
       employee: {
         ...(query.departmentIds && query.departmentIds.length > 0 ? { departmentId: { in: query.departmentIds } } : {}),
-        ...(query.employeeIds && query.employeeIds.length > 0 ? { id: { in: query.employeeIds } } : {}),
+        ...(includeIds || excludeIds
+          ? {
+              id: {
+                ...(includeIds ? { in: includeIds } : {}),
+                ...(excludeIds ? { notIn: [...excludeIds] } : {}),
+              },
+            }
+          : {}),
         ...(query.excludeEmploymentStatuses
           ? { employmentStatus: { notIn: [...query.excludeEmploymentStatuses] } }
           : {}),

@@ -25,10 +25,24 @@ import { ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../
 import { EMPLOYEES_RULES } from "../../../config/employees.rules";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
-import { ChangeEmployeeStatusDto, CreateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from "../dto/employees.dto";
-import { EmployeePageResponse, EmployeeResponse, EmployeeStatusChangeResponse, EmployeeStatusHistoryResponse } from "../dto/employees.responses";
+import {
+  ChangeEmployeeStatusDto,
+  CreateEmployeeDto,
+  CreateEmployeeExceptionDto,
+  ListEmployeesQueryDto,
+  UpdateEmployeeDto,
+  UpdateEmployeeExceptionDto,
+} from "../dto/employees.dto";
+import {
+  EmployeeExceptionListResponse,
+  EmployeeExceptionResponse,
+  EmployeePageResponse,
+  EmployeeResponse,
+  EmployeeStatusChangeResponse,
+  EmployeeStatusHistoryResponse,
+} from "../dto/employees.responses";
 import { EmployeesService } from "../services/employees.service";
-import { AvatarFile, EmployeePage, EmployeeStatusChange, EmployeeView } from "../types";
+import { AvatarFile, EmployeeExceptionView, EmployeePage, EmployeeStatusChange, EmployeeView } from "../types";
 
 const signedIn = { status: 401, description: "The access cookie is missing or expired." };
 const needsPermission = (slug: string) => ({ status: 403, description: `The role lacks ${slug}, or a password change is required first.` });
@@ -131,6 +145,77 @@ export class EmployeesController {
     @UploadedFile() file: Express.Multer.File | undefined,
   ): Promise<ControllerResult<EmployeeView>> {
     return crudUpdated(await this.employees.update(id, body, toAvatarFile(file)));
+  }
+
+  @Get(":id/exceptions")
+  @RequirePermissions("employees.read")
+  @ApiOperation({ summary: "List payroll and attendance exceptions for one employee" })
+  @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent.")
+  @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
+  exceptions(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: EmployeeExceptionView[] }> {
+    return this.employees.listExceptions(id).then((items) => ({ items }));
+  }
+
+  @Post(":id/exceptions")
+  @RequirePermissions("employees.manage")
+  @ApiOperation({ summary: "Add a permanent or temporary employee exception" })
+  @ApiDataResponse(
+    201,
+    EmployeeExceptionResponse,
+    "SKIP_PAYROLL excludes from payroll; ATTENDANCE_WITHOUT_TIMES allows marks without check-in/out; NO_ATTENDANCE means attendance is not recorded. Omit endsOn for permanent.",
+  )
+  @ApiErrorResponses([
+    { status: 400, description: "A field failed validation, or endsOn is before startsOn." },
+    signedIn,
+    needsPermission("employees.manage"),
+    noEmployee,
+    { status: 409, description: "An overlapping exception of the same type already exists." },
+  ])
+  async createException(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CreateEmployeeExceptionDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<EmployeeExceptionView>> {
+    return recordAdded(await this.employees.createException(id, body, req.auth.user.id));
+  }
+
+  @Patch(":id/exceptions/:exceptionId")
+  @RequirePermissions("employees.manage")
+  @ApiOperation({ summary: "Change an employee exception date range or note" })
+  @ApiDataResponse(200, EmployeeExceptionResponse, "The exception after the change.")
+  @ApiErrorResponses([
+    { status: 400, description: "A field failed validation, or endsOn is before startsOn." },
+    signedIn,
+    needsPermission("employees.manage"),
+    noEmployee,
+    { status: 404, description: "No exception has this id for the employee." },
+    { status: 409, description: "An overlapping exception of the same type already exists." },
+  ])
+  async updateException(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("exceptionId", ParseUUIDPipe) exceptionId: string,
+    @Body() body: UpdateEmployeeExceptionDto,
+  ): Promise<ControllerResult<EmployeeExceptionView>> {
+    return crudUpdated(await this.employees.updateException(id, exceptionId, body));
+  }
+
+  @Delete(":id/exceptions/:exceptionId")
+  @RequirePermissions("employees.manage")
+  @ApiOperation({ summary: "Remove an employee exception" })
+  @ApiEmptyDataResponse(200, "The exception is deleted.", Messages.common.deleted)
+  @ApiErrorResponses([
+    badId,
+    signedIn,
+    needsPermission("employees.manage"),
+    noEmployee,
+    { status: 404, description: "No exception has this id for the employee." },
+  ])
+  async removeException(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("exceptionId", ParseUUIDPipe) exceptionId: string,
+  ): Promise<ControllerResult<Record<string, never>>> {
+    await this.employees.removeException(id, exceptionId);
+    return crudDeleted();
   }
 
   @Get(":id/status-history")

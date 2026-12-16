@@ -5,7 +5,7 @@ import { Transform, Type } from "class-transformer";
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
-import { EMPLOYMENT_STATUSES, EmploymentStatus, STARTING_STATUSES } from "../types";
+import { EMPLOYEE_EXCEPTION_TYPES, EMPLOYMENT_STATUSES, EmployeeExceptionType, EmploymentStatus, STARTING_STATUSES } from "../types";
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
 const trimmedUpper = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toUpperCase() : value);
@@ -231,4 +231,59 @@ export class ListEmployeesQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+}
+
+export class CreateEmployeeExceptionDto {
+  @ApiProperty({
+    enum: EMPLOYEE_EXCEPTION_TYPES,
+    example: "SKIP_PAYROLL",
+    description:
+      "SKIP_PAYROLL excludes from payroll and attendance. ATTENDANCE_WITHOUT_TIMES allows marks with no check-in/out. NO_ATTENDANCE allows leave-only marks; payroll uses leave deductions and a no-leave bonus.",
+  })
+  @IsIn(EMPLOYEE_EXCEPTION_TYPES)
+  type!: EmployeeExceptionType;
+
+  @ApiProperty({ example: "2026-01-01", description: "First day the exception applies (YYYY-MM-DD)." })
+  @IsIsoDate()
+  startsOn!: string;
+
+  @ApiPropertyOptional({
+    example: "2026-03-31",
+    nullable: true,
+    description: "Last day the exception applies. Omit or null for a permanent exception.",
+  })
+  @IsOptional()
+  @IsIsoDate()
+  endsOn?: string | null;
+
+  @ApiPropertyOptional({ example: "CEO — salary handled outside payroll", nullable: true })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(255)
+  note?: string | null;
+}
+
+export class UpdateEmployeeExceptionDto {
+  @ApiPropertyOptional({ example: "2026-01-01" })
+  @IsOptional()
+  @IsIsoDate()
+  startsOn?: string;
+
+  @ApiPropertyOptional({
+    example: "2026-03-31",
+    nullable: true,
+    description: "Last day the exception applies. null makes it permanent.",
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsIsoDate()
+  endsOn?: string | null;
+
+  @ApiPropertyOptional({ example: "Temporary senior travel exception", nullable: true })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(255)
+  note?: string | null;
 }

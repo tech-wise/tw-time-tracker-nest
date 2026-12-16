@@ -65,6 +65,8 @@ const employees = {
     const items = known.map(employee).filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus));
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   },
+  hasActiveException: async () => false,
+  employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;
 
 class FixedCalendar extends CompanyCalendar {
@@ -151,10 +153,12 @@ class FakeAttendanceRepository extends AttendanceRepository {
     employeeIds?: string[];
     search?: string;
     excludeEmploymentStatuses?: readonly string[];
+    excludeEmployeeIds?: readonly string[];
   }) {
     const filtered = this.rows
       .filter((row) => row.date >= query.from && row.date <= query.to)
       .filter((row) => !(query.employeeIds && query.employeeIds.length > 0) || query.employeeIds.includes(row.employeeId))
+      .filter((row) => !(query.excludeEmployeeIds && query.excludeEmployeeIds.length > 0) || !query.excludeEmployeeIds.includes(row.employeeId))
       .sort((left, right) => right.date.localeCompare(left.date) || left.employeeId.localeCompare(right.employeeId));
     const start = (query.page - 1) * query.pageSize;
     const slice = filtered.slice(start, start + query.pageSize);

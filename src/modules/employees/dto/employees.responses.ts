@@ -2,9 +2,12 @@
 // Boundary: Documentation only. The live JSON wraps these objects under data.
 import { ApiProperty } from "@nestjs/swagger";
 import {
+  EMPLOYEE_EXCEPTION_TYPES,
   EMPLOYMENT_STATUSES,
   EmergencyContactView,
   EmployeeDepartment,
+  EmployeeExceptionType,
+  EmployeeExceptionView,
   EmployeePage,
   EmployeeStatusChange,
   EmployeeView,
@@ -131,4 +134,38 @@ export class EmployeeStatusChangeResponse implements EmployeeStatusChange {
 export class EmployeeStatusHistoryResponse {
   @ApiProperty({ type: [EmployeeStatusChangeResponse], description: "Oldest first. The last item is the current status." })
   items!: EmployeeStatusChangeResponse[];
+}
+
+export class EmployeeExceptionResponse implements EmployeeExceptionView {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  employeeId!: string;
+
+  @ApiProperty({ enum: EMPLOYEE_EXCEPTION_TYPES, example: "SKIP_PAYROLL" })
+  type!: EmployeeExceptionType;
+
+  @ApiProperty({ example: "2026-01-01" })
+  startsOn!: string;
+
+  @ApiProperty({ example: "2026-03-31", nullable: true, type: String, description: "null means permanent / open-ended." })
+  endsOn!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "CEO — salary handled outside payroll" })
+  note!: string | null;
+
+  @ApiProperty({ format: "uuid", nullable: true, type: String })
+  createdById!: string | null;
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ format: "date-time" })
+  updatedAt!: string;
+}
+
+export class EmployeeExceptionListResponse {
+  @ApiProperty({ type: [EmployeeExceptionResponse], description: "Newest start first." })
+  items!: EmployeeExceptionResponse[];
 }

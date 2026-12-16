@@ -85,7 +85,7 @@ export type NewPayslip = {
   netAmount: string;
 };
 
-export const SKIP_REASONS = ["NO_SALARY_RATE"] as const;
+export const SKIP_REASONS = ["NO_SALARY_RATE", "EXCLUDED_FROM_PAYROLL"] as const;
 
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
@@ -119,6 +119,8 @@ export type PayInput = {
   marks: ReadonlyMap<string, AttendanceStatus>;
   today: string;
   policy: PayPolicy;
+  // leaveOnly (NO_ATTENDANCE): ignore unmarked/half; only LEAVE deducts (first free); bonus if no leave.
+  mode?: "standard" | "leaveOnly";
 };
 
 export type PayResult = {

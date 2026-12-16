@@ -4,6 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { seedAttendance } from "./seeders/attendance.seeder";
 import { seedDepartments } from "./seeders/departments.seeder";
+import { seedEmployeeExceptions } from "./seeders/employee-exceptions.seeder";
 import { seedPermissions } from "./seeders/permissions.seeder";
 import { seedRolePermissions } from "./seeders/role-permissions.seeder";
 import { seedRoles } from "./seeders/roles.seeder";
@@ -23,6 +24,7 @@ async function main(): Promise<void> {
   await seedRolePermissions(prisma);
   await seedDepartments(prisma);
   await seedUsers(prisma);
+  await seedEmployeeExceptions(prisma);
   await seedAttendance(prisma);
   await seedSalaryRates(prisma);
 }

@@ -31,7 +31,10 @@ export abstract class AttendanceRepository {
   abstract listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]>;
   // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
   abstract listLog(
-    query: AttendanceLogQuery & { excludeEmploymentStatuses?: readonly string[] },
+    query: AttendanceLogQuery & {
+      excludeEmploymentStatuses?: readonly string[];
+      excludeEmployeeIds?: readonly string[];
+    },
   ): Promise<AttendanceLogListResult>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;

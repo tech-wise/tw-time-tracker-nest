@@ -1,6 +1,18 @@
 // Purpose: List the database operations employee services may call.
 // Boundary: No SQL. PrismaEmployeesRepository is the only implementation. Input shapes live in types/.
-import { CreateEmployeeWithAccountCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, RecordStatusChangeCommand, UpdateEmployeeCommand } from "../types";
+import {
+  CreateEmployeeExceptionCommand,
+  CreateEmployeeWithAccountCommand,
+  EmployeeExceptionType,
+  EmployeeExceptionView,
+  EmployeePage,
+  EmployeeQuery,
+  EmployeeStatusChange,
+  EmployeeView,
+  RecordStatusChangeCommand,
+  UpdateEmployeeCommand,
+  UpdateEmployeeExceptionCommand,
+} from "../types";
 
 export abstract class EmployeesRepository {
   abstract list(query: EmployeeQuery): Promise<EmployeePage>;
@@ -24,4 +36,16 @@ export abstract class EmployeesRepository {
   abstract listStatusHistory(employeeId: string): Promise<EmployeeStatusChange[]>;
   // Writes the new status on the employee and one history row in one transaction.
   abstract recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange>;
+  // Newest start first.
+  abstract listExceptions(employeeId: string): Promise<EmployeeExceptionView[]>;
+  abstract findException(id: string): Promise<EmployeeExceptionView | null>;
+  abstract createException(command: CreateEmployeeExceptionCommand): Promise<EmployeeExceptionView>;
+  abstract updateException(id: string, command: UpdateEmployeeExceptionCommand): Promise<EmployeeExceptionView>;
+  abstract removeException(id: string): Promise<void>;
+  // Exceptions of one type that overlap [from, to] (inclusive). endsOn null means open-ended.
+  abstract listExceptionsOverlapping(
+    type: EmployeeExceptionType,
+    from: string,
+    to: string,
+  ): Promise<EmployeeExceptionView[]>;
 }

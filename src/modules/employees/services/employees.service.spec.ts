@@ -10,13 +10,17 @@ import { DiskAvatarStorage } from "../adapters/avatar-storage";
 import { EmployeesRepository } from "../repositories/employees.repository";
 import {
   CreateEmployeeCommand,
+  CreateEmployeeExceptionCommand,
   CreateEmployeeWithAccountCommand,
+  EmployeeExceptionType,
+  EmployeeExceptionView,
   EmployeePage,
   EmployeeQuery,
   EmployeeStatusChange,
   EmployeeView,
   RecordStatusChangeCommand,
   UpdateEmployeeCommand,
+  UpdateEmployeeExceptionCommand,
 } from "../types";
 import { EmployeesService } from "./employees.service";
 
@@ -125,6 +129,41 @@ class FakeEmployeesRepository extends EmployeesRepository {
       employeeRow.employmentStatus = command.status;
     }
     return row;
+  }
+  exceptions: EmployeeExceptionView[] = [];
+  async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
+    return this.exceptions.filter((row) => row.employeeId === employeeId);
+  }
+  async findException(id: string): Promise<EmployeeExceptionView | null> {
+    return this.exceptions.find((row) => row.id === id) ?? null;
+  }
+  async createException(command: CreateEmployeeExceptionCommand): Promise<EmployeeExceptionView> {
+    const row: EmployeeExceptionView = {
+      id: `ex${this.exceptions.length + 1}`,
+      employeeId: command.employeeId,
+      type: command.type,
+      startsOn: command.startsOn,
+      endsOn: command.endsOn ?? null,
+      note: command.note ?? null,
+      createdById: command.createdById,
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+    };
+    this.exceptions.push(row);
+    return row;
+  }
+  async updateException(id: string, command: UpdateEmployeeExceptionCommand): Promise<EmployeeExceptionView> {
+    const row = this.exceptions.find((item) => item.id === id)!;
+    Object.assign(row, command, { updatedAt: "2026-12-15T00:00:00.000Z" });
+    return row;
+  }
+  async removeException(id: string): Promise<void> {
+    this.exceptions = this.exceptions.filter((row) => row.id !== id);
+  }
+  async listExceptionsOverlapping(type: EmployeeExceptionType, from: string, to: string): Promise<EmployeeExceptionView[]> {
+    return this.exceptions.filter(
+      (row) => row.type === type && row.startsOn <= to && (row.endsOn === null || row.endsOn >= from),
+    );
   }
 }
 

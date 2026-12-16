@@ -15,12 +15,26 @@ import {
   AvatarFile,
   ChangeStatusCommand,
   CreateEmployeeCommand,
+  CreateEmployeeExceptionCommand,
+  EmployeeExceptionType,
+  EmployeeExceptionView,
   EmployeePage,
   EmployeeQuery,
   EmployeeStatusChange,
   EmployeeView,
   UpdateEmployeeCommand,
+  UpdateEmployeeExceptionCommand,
 } from "../types";
+
+function rangesOverlap(aStart: string, aEnd: string | null, bStart: string, bEnd: string | null): boolean {
+  if (aEnd !== null && aEnd < bStart) return false;
+  if (bEnd !== null && bEnd < aStart) return false;
+  return true;
+}
+
+function isActiveOn(exception: EmployeeExceptionView, date: string): boolean {
+  return exception.startsOn <= date && (exception.endsOn === null || exception.endsOn >= date);
+}
 
 @Injectable()
 export class EmployeesService {
@@ -192,6 +206,100 @@ export class EmployeesService {
       throw new NotFoundError("Employee avatar");
     }
     return file;
+  }
+
+  // Newest start first.
+  async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
+    await this.get(employeeId);
+    return this.employees.listExceptions(employeeId);
+  }
+
+  // Permanent when endsOn is omitted/null; temporary when endsOn is set. Same type cannot overlap an existing row.
+  async createException(
+    employeeId: string,
+    input: Omit<CreateEmployeeExceptionCommand, "employeeId" | "createdById">,
+    actorId: string | null,
+  ): Promise<EmployeeExceptionView> {
+    await this.get(employeeId);
+    const endsOn = input.endsOn ?? null;
+    this.requireExceptionRange(input.startsOn, endsOn);
+    await this.requireNoOverlap(employeeId, input.type, input.startsOn, endsOn, null);
+    return this.employees.createException({
+      employeeId,
+      type: input.type,
+      startsOn: input.startsOn,
+      endsOn,
+      note: input.note ?? null,
+      createdById: actorId,
+    });
+  }
+
+  async updateException(
+    employeeId: string,
+    exceptionId: string,
+    command: UpdateEmployeeExceptionCommand,
+  ): Promise<EmployeeExceptionView> {
+    await this.get(employeeId);
+    const current = await this.requireExceptionForEmployee(employeeId, exceptionId);
+    const startsOn = command.startsOn ?? current.startsOn;
+    const endsOn = command.endsOn !== undefined ? command.endsOn : current.endsOn;
+    this.requireExceptionRange(startsOn, endsOn);
+    await this.requireNoOverlap(employeeId, current.type, startsOn, endsOn, exceptionId);
+    return this.employees.updateException(exceptionId, {
+      ...(command.startsOn !== undefined ? { startsOn: command.startsOn } : {}),
+      ...(command.endsOn !== undefined ? { endsOn: command.endsOn } : {}),
+      ...(command.note !== undefined ? { note: command.note } : {}),
+    });
+  }
+
+  async removeException(employeeId: string, exceptionId: string): Promise<void> {
+    await this.get(employeeId);
+    await this.requireExceptionForEmployee(employeeId, exceptionId);
+    await this.employees.removeException(exceptionId);
+  }
+
+  // True when the employee has an active exception of this type on the given date.
+  async hasActiveException(employeeId: string, type: EmployeeExceptionType, date: string): Promise<boolean> {
+    const rows = await this.employees.listExceptions(employeeId);
+    return rows.some((row) => row.type === type && isActiveOn(row, date));
+  }
+
+  // Employee ids with a SKIP_PAYROLL (or other) exception overlapping [from, to].
+  async employeeIdsWithExceptionOverlapping(type: EmployeeExceptionType, from: string, to: string): Promise<Set<string>> {
+    const rows = await this.employees.listExceptionsOverlapping(type, from, to);
+    return new Set(rows.map((row) => row.employeeId));
+  }
+
+  private requireExceptionRange(startsOn: string, endsOn: string | null): void {
+    if (endsOn !== null && endsOn < startsOn) {
+      throw new InvalidInputError([{ field: "endsOn", message: "endsOn must be on or after startsOn" }]);
+    }
+  }
+
+  private async requireNoOverlap(
+    employeeId: string,
+    type: EmployeeExceptionType,
+    startsOn: string,
+    endsOn: string | null,
+    excludeId: string | null,
+  ): Promise<void> {
+    const existing = await this.employees.listExceptions(employeeId);
+    const clash = existing.find(
+      (row) => row.id !== excludeId && row.type === type && rangesOverlap(row.startsOn, row.endsOn, startsOn, endsOn),
+    );
+    if (clash) {
+      throw new ConflictError(
+        `An overlapping ${type} exception already exists (${clash.startsOn}${clash.endsOn ? ` – ${clash.endsOn}` : " onward"})`,
+      );
+    }
+  }
+
+  private async requireExceptionForEmployee(employeeId: string, exceptionId: string): Promise<EmployeeExceptionView> {
+    const row = await this.employees.findException(exceptionId);
+    if (!row || row.employeeId !== employeeId) {
+      throw new NotFoundError("Employee exception");
+    }
+    return row;
   }
 
   private withAvatar(employee: EmployeeView): EmployeeView {

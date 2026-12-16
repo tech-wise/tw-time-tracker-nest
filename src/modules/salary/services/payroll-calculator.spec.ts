@@ -97,4 +97,26 @@ describe("calculatePay", () => {
   it("pays nothing when the employee was not employed in the month", () => {
     assert.equal(calculatePay(input({ employedFrom: "2026-12-01" })).netCents, 0);
   });
+
+  it("leaveOnly: unmarked weekdays still get full pay and the bonus when there is no leave", () => {
+    const marks = new Map<string, AttendanceStatus>();
+    assert.deepEqual(calculatePay(input({ marks, mode: "leaveOnly" })), {
+      workingDays: 21,
+      payableDays: 22,
+      unpaidDays: -1,
+      netCents: 2_200_000,
+    });
+  });
+
+  it("leaveOnly: first leave is free and further leaves deduct; no bonus", () => {
+    const marks = new Map<string, AttendanceStatus>();
+    marks.set(WEEKDAYS[0]!, "LEAVE");
+    marks.set(WEEKDAYS[1]!, "LEAVE");
+    assert.deepEqual(calculatePay(input({ marks, mode: "leaveOnly" })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      netCents: 2_000_000,
+    });
+  });
 });
