@@ -70,6 +70,19 @@ export function fromDbDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+// Absolute instant for a wall-clock HH:MM on a YYYY-MM-DD date in an IANA time zone.
+export function instantInZone(date: string, time: string, timeZone: string): Date {
+  const [hour, minute] = time.split(":").map(Number);
+  const wanted = hour * 60 + minute;
+  let instant = new Date(`${date}T${time}:00.000Z`);
+  for (let pass = 0; pass < 2; pass += 1) {
+    const shown = minutesInZone(instant, timeZone);
+    if (shown === wanted) return instant;
+    instant = new Date(instant.getTime() + (wanted - shown) * 60 * 1000);
+  }
+  return instant;
+}
+
 // Wall-clock minutes from midnight (0..1439) for `instant` as shown in the given IANA time zone.
 export function minutesInZone(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-GB", {

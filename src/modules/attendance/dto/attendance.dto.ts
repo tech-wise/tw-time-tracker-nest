@@ -7,6 +7,11 @@ import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
+const clock = ({ value }: { value: unknown }): unknown => {
+  if (typeof value !== "string") return value;
+  const next = value.trim();
+  return next === "" ? undefined : next;
+};
 
 export class MarkAttendanceDto {
   @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "WORK_FROM_HOME", description: "GET /attendance/statuses lists each code with its label." })
@@ -22,25 +27,21 @@ export class MarkAttendanceDto {
 
   @ApiPropertyOptional({
     example: "09:00",
-    nullable: true,
-    description: "Optional check-in (HH:MM, company time zone). With checkOutTime omitted, non-LEAVE defaults to office start 09:00; LEAVE stays null.",
+    description: "Check-in as HH:MM in the company time zone. Send both times or neither. A non-leave mark with neither time uses 09:00–18:00. Leave stores no times unless both are sent.",
   })
   @IsOptional()
-  @Transform(trimmed)
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { message: "checkInTime must be HH:MM on a 24-hour clock" })
-  checkInTime?: string | null;
+  @Transform(clock)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "checkInTime must be HH:MM" })
+  checkInTime?: string;
 
   @ApiPropertyOptional({
     example: "18:00",
-    nullable: true,
-    description: "Optional check-out (HH:MM, company time zone). With checkInTime omitted, non-LEAVE defaults to office end 18:00; LEAVE stays null.",
+    description: "Check-out as HH:MM in the company time zone. Send both times or neither.",
   })
   @IsOptional()
-  @Transform(trimmed)
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { message: "checkOutTime must be HH:MM on a 24-hour clock" })
-  checkOutTime?: string | null;
+  @Transform(clock)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "checkOutTime must be HH:MM" })
+  checkOutTime?: string;
 }
 
 export class AddAttendanceCommentDto {
