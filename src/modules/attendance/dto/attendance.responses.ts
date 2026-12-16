@@ -146,6 +146,34 @@ export class DailyAttendancePageResponse implements DailyAttendancePage {
   total!: number;
 }
 
+export class AttendanceLogRowResponse {
+  @ApiProperty({ type: DailyAttendanceEmployeeResponse })
+  employee!: DailyAttendanceEmployeeResponse;
+
+  @ApiProperty({ type: AttendanceEntryResponse })
+  attendance!: AttendanceEntryResponse;
+}
+
+export class AttendanceLogPageResponse {
+  @ApiProperty({ example: "2026-12-01" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-15" })
+  to!: string;
+
+  @ApiProperty({ type: [AttendanceLogRowResponse] })
+  items!: AttendanceLogRowResponse[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize!: number;
+
+  @ApiProperty({ example: 48, description: "Marked attendance rows matching the filters across all pages." })
+  total!: number;
+}
+
 export class UnmarkedAttendanceRowResponse {
   @ApiProperty({ type: DailyAttendanceEmployeeResponse })
   employee!: DailyAttendanceEmployeeResponse;

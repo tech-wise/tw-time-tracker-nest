@@ -182,3 +182,49 @@ export class UnmarkedAttendanceQueryDto {
   @Max(100)
   pageSize: number = 20;
 }
+
+export class AttendanceLogQueryDto {
+  @ApiProperty({ example: "2026-12-01", description: "First day of the log range (YYYY-MM-DD)." })
+  @IsIsoDate()
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-15", description: "Last day of the log range (YYYY-MM-DD)." })
+  @IsIsoDate()
+  to!: string;
+
+  @ApiPropertyOptional({ type: [String], format: "uuid", description: "Filter by department ids (repeat or comma-separated)." })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  departmentIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], format: "uuid", description: "Filter by employee ids (repeat or comma-separated)." })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsUUID("4", { each: true })
+  employeeIds?: string[];
+
+  @ApiPropertyOptional({ example: "sara", description: "Matched against employee id, name, and email." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize: number = 20;
+}

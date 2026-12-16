@@ -3,11 +3,18 @@
 import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
+  AttendanceLogQuery,
   AttendanceRecordView,
   AttendanceStatus,
+  DailyAttendanceEmployee,
   MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
+
+export type AttendanceLogListResult = {
+  items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView }>;
+  total: number;
+};
 
 export type DevicePunchWrite = {
   employeeId: string;
@@ -22,6 +29,10 @@ export abstract class AttendanceRepository {
   abstract remove(employeeId: string, date: string): Promise<boolean>;
   abstract listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]>;
   abstract listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]>;
+  // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
+  abstract listLog(
+    query: AttendanceLogQuery & { excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceLogListResult>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
   // Creates or replaces the device mark for the day (in only, or in and out).

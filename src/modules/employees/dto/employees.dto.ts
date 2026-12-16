@@ -95,12 +95,12 @@ export class CreateEmployeeDto {
   @Matches(PHONE, { message: PHONE_MESSAGE })
   phoneNumber?: string | null;
 
-  @ApiPropertyOptional({ example: "Software Engineer", nullable: true, description: "Free-text job title, up to 100 characters." })
-  @IsOptional()
+  @ApiProperty({ example: "Software Engineer", description: "Free-text job title, 1 to 100 characters." })
   @Transform(trimmed)
   @IsString()
+  @MinLength(1)
   @MaxLength(100)
-  designation?: string | null;
+  designation!: string;
 
   @ApiPropertyOptional({ type: () => EmergencyContactDto, description: "Optional emergency contact stored with the employee." })
   @IsOptional()
@@ -150,12 +150,13 @@ export class UpdateEmployeeDto {
   @Matches(PHONE, { message: PHONE_MESSAGE })
   phoneNumber?: string | null;
 
-  @ApiPropertyOptional({ example: "Senior Software Engineer", nullable: true, description: "null clears the designation." })
+  @ApiPropertyOptional({ example: "Senior Software Engineer", description: "Free-text job title, 1 to 100 characters. Cannot be cleared." })
   @IsOptional()
   @Transform(trimmed)
   @IsString()
+  @MinLength(1)
   @MaxLength(100)
-  designation?: string | null;
+  designation?: string;
 
   @ApiPropertyOptional({
     type: () => EmergencyContactDto,

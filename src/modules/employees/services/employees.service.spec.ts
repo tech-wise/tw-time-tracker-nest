@@ -180,6 +180,7 @@ const command: CreateEmployeeCommand = {
   joiningDate: "2026-12-01",
   employmentStatus: "PROBATION",
   isAdmin: false,
+  designation: "Software Engineer",
 };
 
 function setup(rows: EmployeeView[] = []): {

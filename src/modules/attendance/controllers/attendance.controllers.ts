@@ -9,6 +9,7 @@ import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
 import {
   AddAttendanceCommentDto,
+  AttendanceLogQueryDto,
   DailyAttendanceQueryDto,
   EmployeeAttendanceQueryDto,
   MarkAttendanceDto,
@@ -19,6 +20,7 @@ import {
   AttendanceCommentListResponse,
   AttendanceCommentResponse,
   AttendanceEntryResponse,
+  AttendanceLogPageResponse,
   AttendanceStatusOptionResponse,
   DailyAttendancePageResponse,
   EmployeeAttendanceResponse,
@@ -28,6 +30,7 @@ import { AttendanceService } from "../services/attendance.service";
 import {
   AttendanceCommentView,
   AttendanceEntry,
+  AttendanceLogPage,
   AttendanceStatusOption,
   DailyAttendancePage,
   EmployeeAttendance,
@@ -67,6 +70,19 @@ export class AttendanceController {
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage")])
   listUnmarked(@Query() query: UnmarkedAttendanceQueryDto): Promise<UnmarkedAttendancePage> {
     return this.attendance.listUnmarked(query);
+  }
+
+  @Get("log")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "Paginated attendance log over a date range" })
+  @ApiDataResponse(
+    200,
+    AttendanceLogPageResponse,
+    "Marked attendance rows newest-first. Filter with departmentIds, employeeIds, and search. Leavers are excluded.",
+  )
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
+  listLog(@Query() query: AttendanceLogQueryDto): Promise<AttendanceLogPage> {
+    return this.attendance.listLog(query);
   }
 
   @Get()

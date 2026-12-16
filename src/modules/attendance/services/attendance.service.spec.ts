@@ -142,6 +142,37 @@ class FakeAttendanceRepository extends AttendanceRepository {
   async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
     return this.rows.filter((row) => employeeIds.includes(row.employeeId) && row.date === date);
   }
+  async listLog(query: {
+    from: string;
+    to: string;
+    page: number;
+    pageSize: number;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    search?: string;
+    excludeEmploymentStatuses?: readonly string[];
+  }) {
+    const filtered = this.rows
+      .filter((row) => row.date >= query.from && row.date <= query.to)
+      .filter((row) => !(query.employeeIds && query.employeeIds.length > 0) || query.employeeIds.includes(row.employeeId))
+      .sort((left, right) => right.date.localeCompare(left.date) || left.employeeId.localeCompare(right.employeeId));
+    const start = (query.page - 1) * query.pageSize;
+    const slice = filtered.slice(start, start + query.pageSize);
+    return {
+      total: filtered.length,
+      items: slice.map((row) => ({
+        record: row,
+        employee: {
+          id: row.employeeId,
+          employeeId: `TE${row.employeeId}`,
+          firstName: "Sara",
+          lastName: "Khan",
+          designation: "Software Engineer",
+          department: { id: "d1", code: "TE", name: "Engineering" },
+        },
+      })),
+    };
+  }
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
     return this.rows.find((row) => row.employeeId === employeeId && row.date === date) ?? null;
   }

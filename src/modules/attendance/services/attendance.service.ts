@@ -14,6 +14,8 @@ import {
   ATTENDANCE_STATUSES,
   AttendanceCommentView,
   AttendanceEntry,
+  AttendanceLogPage,
+  AttendanceLogQuery,
   AttendanceRecordView,
   AttendanceStatusOption,
   AttendanceSummary,
@@ -243,6 +245,26 @@ export class AttendanceService {
       page: page.page,
       pageSize: page.pageSize,
       total: statusFilter ? items.length : page.total,
+    };
+  }
+
+  // Paginated marked attendance rows over a date range (attendance log). Leavers are excluded.
+  async listLog(query: AttendanceLogQuery): Promise<AttendanceLogPage> {
+    this.checkRange(query.from, query.to);
+    const result = await this.attendance.listLog({
+      ...query,
+      excludeEmploymentStatuses: LEFT_STATUSES,
+    });
+    return {
+      from: query.from,
+      to: query.to,
+      items: result.items.map((item) => ({
+        employee: item.employee,
+        attendance: entry(item.record),
+      })),
+      page: query.page,
+      pageSize: query.pageSize,
+      total: result.total,
     };
   }
 

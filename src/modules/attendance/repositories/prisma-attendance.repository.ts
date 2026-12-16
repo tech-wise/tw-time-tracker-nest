@@ -7,15 +7,30 @@ import { PrismaService } from "../../../database/prisma.service";
 import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
+  AttendanceLogQuery,
   AttendanceRecordView,
   AttendanceSource,
   AttendanceStatus,
   MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
-import { AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
+import { AttendanceLogListResult, AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
 
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
+
+const withLogEmployee = {
+  ...withMarker,
+  employee: {
+    select: {
+      id: true,
+      employeeId: true,
+      firstName: true,
+      lastName: true,
+      designation: true,
+      department: { select: { id: true, code: true, name: true } },
+    },
+  },
+} satisfies Prisma.AttendanceRecordInclude;
 
 const withCommentAuthor = {
   author: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
@@ -105,6 +120,54 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       include: withMarker,
     });
     return rows.map(recordView);
+  }
+
+  async listLog(
+    query: AttendanceLogQuery & { excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceLogListResult> {
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const where: Prisma.AttendanceRecordWhereInput = {
+      date: { gte: toDbDate(query.from), lte: toDbDate(query.to) },
+      employee: {
+        ...(query.departmentIds && query.departmentIds.length > 0 ? { departmentId: { in: query.departmentIds } } : {}),
+        ...(query.employeeIds && query.employeeIds.length > 0 ? { id: { in: query.employeeIds } } : {}),
+        ...(query.excludeEmploymentStatuses
+          ? { employmentStatus: { notIn: [...query.excludeEmploymentStatuses] } }
+          : {}),
+        AND: words.map((word) => ({
+          OR: [
+            { employeeId: { contains: word, mode: "insensitive" as const } },
+            { firstName: { contains: word, mode: "insensitive" as const } },
+            { lastName: { contains: word, mode: "insensitive" as const } },
+            { email: { contains: word, mode: "insensitive" as const } },
+          ],
+        })),
+      },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.attendanceRecord.findMany({
+        where,
+        include: withLogEmployee,
+        orderBy: [{ date: "desc" }, { employee: { employeeId: "asc" } }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.attendanceRecord.count({ where }),
+    ]);
+    return {
+      total,
+      items: rows.map((row) => ({
+        record: recordView(row),
+        employee: {
+          id: row.employee.id,
+          employeeId: row.employee.employeeId,
+          firstName: row.employee.firstName,
+          lastName: row.employee.lastName,
+          designation: row.employee.designation,
+          department: row.employee.department,
+        },
+      })),
+    };
   }
 
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {

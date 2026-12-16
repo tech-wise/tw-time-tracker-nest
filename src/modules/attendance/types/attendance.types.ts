@@ -107,6 +107,30 @@ export type UnmarkedAttendanceQuery = {
   employeeIds?: string[];
 };
 
+export type AttendanceLogQuery = {
+  from: string;
+  to: string;
+  page: number;
+  pageSize: number;
+  departmentIds?: string[];
+  employeeIds?: string[];
+  search?: string;
+};
+
+export type AttendanceLogRow = {
+  employee: DailyAttendanceEmployee;
+  attendance: AttendanceEntry;
+};
+
+export type AttendanceLogPage = {
+  from: string;
+  to: string;
+  items: AttendanceLogRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
 export type UnmarkedAttendanceRow = {
   employee: DailyAttendanceEmployee;
   unmarkedDates: string[];
