@@ -62,7 +62,7 @@ export class AttendanceController {
   @ApiDataResponse(
     200,
     UnmarkedAttendancePageResponse,
-    "Employees who have at least one weekday in range with no attendance row. Defaults from month start to today. Mark via PUT /employees/{id}/attendance/{date}.",
+    "Employees who have at least one weekday in range with no attendance row. Defaults to the current month (or previous month through the 2nd of this month). Dates past the edit deadline are omitted. Mark via PUT /employees/{id}/attendance/{date} while still within grace.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage")])
   listUnmarked(@Query() query: UnmarkedAttendanceQueryDto): Promise<UnmarkedAttendancePage> {

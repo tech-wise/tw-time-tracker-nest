@@ -16,6 +16,9 @@ export const ATTENDANCE_RULES = {
   defaultRangeDays: 30,
   // Hard cap on from..to span for GET employee attendance.
   maxRangeDays: 366,
+  // Manual mark/unmark for a calendar day stays open through this day-of-month in the following month
+  // (December days editable through 2 January; locked from 3 January).
+  unmarkedEditGraceDay: 2,
 } satisfies {
   officeStart: string;
   officeEnd: string;
@@ -24,4 +27,5 @@ export const ATTENDANCE_RULES = {
   minDurationMinutes: number;
   defaultRangeDays: number;
   maxRangeDays: number;
+  unmarkedEditGraceDay: number;
 };

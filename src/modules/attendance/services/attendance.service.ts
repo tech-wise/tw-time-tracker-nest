@@ -3,7 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween, eachDay, instantInZone, isWeekend, minutesInZone, monthRange, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, eachDay, instantInZone, isWeekend, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
@@ -30,6 +30,7 @@ import {
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { deriveDeviceStatus } from "./device-status";
+import { defaultUnmarkedRange, isPastUnmarkedEditDeadline, unmarkedEditDeadline } from "./unmarked-lock";
 
 const OFFICE_START = "09:00";
 const OFFICE_END = "18:00";
@@ -85,8 +86,10 @@ export class AttendanceService {
 
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
   // Omitted times become 09:00–18:00, except leave, which stores no times unless both are sent. Marking the same day again replaces the earlier mark.
+  // Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
     await this.requireActive(command.employeeId);
+    this.requireEditableDate(command.date);
     const times = manualTimes(command, this.config.timeZone);
     return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
   }
@@ -94,6 +97,7 @@ export class AttendanceService {
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
   async unmark(employeeId: string, date: string): Promise<void> {
     await this.requireActive(employeeId);
+    this.requireEditableDate(date);
     if (!(await this.attendance.remove(employeeId, date))) {
       throw new NotFoundError("Attendance record");
     }
@@ -242,12 +246,18 @@ export class AttendanceService {
     };
   }
 
-  // Weekdays in range with no attendance row, for employed (non-leaver) staff. Defaults: month start..today.
+  // Weekdays in range with no attendance row, for employed (non-leaver) staff.
+  // Defaults: current month start..today; while still on/before the grace day of a new month, includes the previous month (e.g. Dec visible through 2 Jan).
+  // Dates past the edit deadline are omitted (locked).
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
-    const end = query.to ?? this.calendar.today();
-    const start = query.from ?? this.monthStart(end);
+    const today = this.calendar.today();
+    const defaults = defaultUnmarkedRange(today);
+    const end = query.to ?? defaults.to;
+    const start = query.from ?? defaults.from;
     this.checkRange(start, end);
-    const weekdays = eachDay(start, end).filter((day) => !isWeekend(day));
+    const weekdays = eachDay(start, end).filter(
+      (day) => !isWeekend(day) && !isPastUnmarkedEditDeadline(day, today),
+    );
     const page = await this.employees.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -277,9 +287,14 @@ export class AttendanceService {
     return { from: start, to: end, items, page: page.page, pageSize: page.pageSize, total: items.length };
   }
 
-  private monthStart(day: string): string {
-    const [year, month] = day.split("-").map(Number);
-    return monthRange(year!, month!).first;
+  // Refuses manual mark/unmark after the unmarked grace window for that calendar day.
+  private requireEditableDate(date: string): void {
+    const today = this.calendar.today();
+    if (isPastUnmarkedEditDeadline(date, today)) {
+      throw new ConflictError(
+        `Attendance for ${date} is locked after ${unmarkedEditDeadline(date)}. Unmarked catch-up is only allowed through the ${ATTENDANCE_RULES.unmarkedEditGraceDay} of the following month`,
+      );
+    }
   }
 
   // Refuses a change to the attendance of an employee who has resigned or been terminated.

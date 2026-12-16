@@ -346,6 +346,24 @@ describe("AttendanceService.listUnmarked", () => {
     assert.deepEqual(e1?.unmarkedDates, ["2026-12-14"]);
     assert.ok(page.items.every((row) => row.employee.id !== "e3"));
   });
+
+  it("defaults to the current month, including the previous month during the grace window", async () => {
+    const { service: attendance } = service();
+    const page = await attendance.listUnmarked({ page: 1, pageSize: 20 });
+    assert.equal(page.from, "2026-12-01");
+    assert.equal(page.to, "2026-12-15");
+  });
+});
+
+describe("AttendanceService mark lock after unmarked grace", () => {
+  it("refuses manual mark and unmark after the 2nd of the following month", async () => {
+    const { service: attendance } = service([record("e1", "2026-11-10", "FULL_ONSITE")]);
+    await assert.rejects(
+      attendance.mark({ employeeId: "e1", date: "2026-11-10", status: "LEAVE", markedById: "u1" }),
+      ConflictError,
+    );
+    await assert.rejects(attendance.unmark("e1", "2026-11-10"), ConflictError);
+  });
 });
 
 describe("AttendanceService.comments", () => {

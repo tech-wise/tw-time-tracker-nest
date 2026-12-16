@@ -14,6 +14,35 @@ const trimmedLower = ({ value }: { value: unknown }): unknown => (typeof value =
 const PHONE = /^\+?[0-9]{7,15}$/;
 const PHONE_MESSAGE = "phoneNumber must be 7 to 15 digits with an optional leading +";
 
+export class EmergencyContactDto {
+  @ApiProperty({ example: "Ali" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  lastName!: string;
+
+  @ApiProperty({ example: "+923001110099" })
+  @Transform(trimmed)
+  @IsString()
+  @Matches(PHONE, { message: PHONE_MESSAGE })
+  phoneNumber!: string;
+
+  @ApiPropertyOptional({ example: "TE2501099", nullable: true, description: "Optional business employee id of the contact." })
+  @IsOptional()
+  @Transform(trimmedUpper)
+  @IsString()
+  @Matches(/^[A-Z0-9]{3,20}$/, { message: "contactEmployeeCode must be 3 to 20 letters or digits" })
+  contactEmployeeCode?: string | null;
+}
+
 export class CreateEmployeeDto {
   @ApiProperty({ example: "TE2501010", description: "Business id. Upper-case letters and digits, 3 to 20. It cannot change later." })
   @Transform(trimmedUpper)
@@ -78,35 +107,6 @@ export class CreateEmployeeDto {
   @ValidateNested()
   @Type(() => EmergencyContactDto)
   emergencyContact?: EmergencyContactDto;
-}
-
-export class EmergencyContactDto {
-  @ApiProperty({ example: "Ali" })
-  @Transform(trimmed)
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
-  firstName!: string;
-
-  @ApiProperty({ example: "Khan" })
-  @Transform(trimmed)
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
-  lastName!: string;
-
-  @ApiProperty({ example: "+923001110099" })
-  @Transform(trimmed)
-  @IsString()
-  @Matches(PHONE, { message: PHONE_MESSAGE })
-  phoneNumber!: string;
-
-  @ApiPropertyOptional({ example: "TE2501099", nullable: true, description: "Optional business employee id of the contact." })
-  @IsOptional()
-  @Transform(trimmedUpper)
-  @IsString()
-  @Matches(/^[A-Z0-9]{3,20}$/, { message: "contactEmployeeCode must be 3 to 20 letters or digits" })
-  contactEmployeeCode?: string | null;
 }
 
 export class UpdateEmployeeDto {

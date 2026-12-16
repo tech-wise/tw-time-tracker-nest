@@ -1,4 +1,6 @@
--- Map legacy attendance statuses to the v2 set, then replace the CHECK constraint.
+-- Drop the legacy CHECK first so rows can be remapped, then map statuses, then add the v2 CHECK.
+ALTER TABLE "attendance_records" DROP CONSTRAINT IF EXISTS "attendance_records_status_check";
+
 UPDATE "attendance_records"
 SET "status" = CASE "status"
   WHEN 'PRESENT' THEN 'FULL_ONSITE'
@@ -10,7 +12,6 @@ SET "status" = CASE "status"
   ELSE "status"
 END;
 
-ALTER TABLE "attendance_records" DROP CONSTRAINT IF EXISTS "attendance_records_status_check";
 ALTER TABLE "attendance_records" ADD CONSTRAINT "attendance_records_status_check" CHECK (
   "status" IN (
     'FULL_ONSITE',

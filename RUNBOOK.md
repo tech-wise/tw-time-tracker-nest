@@ -160,7 +160,7 @@ Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP
 
 Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches` (timely → `FULL_ONSITE`, late/early → `HALF_ONSITE`, short span → `LEAVE`). Admin MANUAL attendance marks do not use them.
 
-Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}`.
+Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Default range is the current month; through the 2nd of a new month the previous month is still included (e.g. December stays listed until 2 January). Manual mark/unmark for a calendar day locks after that grace day. Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}` while still editable.
 
 Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark.
 
