@@ -47,7 +47,7 @@ export type CreateEmployeeCommand = {
   departmentId: string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
-  // true → ADMINISTRATOR login; false → EMPLOYEE. CEO is never set from create.
+  // true → create ADMINISTRATOR login with the employee; false → employee only (no user). CEO is never set from create.
   isAdmin: boolean;
   phoneNumber?: string | null;
   designation?: string | null;

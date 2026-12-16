@@ -10,6 +10,7 @@ import { DepartmentsModule } from "./modules/departments/departments.module";
 import { EmployeesModule } from "./modules/employees/employees.module";
 import { RolesModule } from "./modules/roles/roles.module";
 import { SalaryModule } from "./modules/salary/salary.module";
+import { UsersModule } from "./modules/users/users.module";
 import { attendanceConfig } from "./config/attendance.config";
 import { authConfig } from "./config/auth.config";
 import { employeesConfig } from "./config/employees.config";
@@ -29,6 +30,7 @@ import { ObservabilityModule } from "./observability/observability.module";
     AuthModule,
     DepartmentsModule,
     EmployeesModule,
+    UsersModule,
     AttendanceModule,
     RolesModule,
     SalaryModule,

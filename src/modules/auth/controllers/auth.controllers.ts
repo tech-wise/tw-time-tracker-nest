@@ -1,6 +1,6 @@
 // Purpose: Map auth routes to one service call each.
 // Boundary: Sets status codes and cookies. Does not apply lockout or hash tokens.
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
 import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ok, type ControllerResult } from "../../../common/api-response";
 import { Messages } from "../../../common/messages";
@@ -12,7 +12,7 @@ import { OtpService } from "../services/otp.service";
 import { PasswordService } from "../services/password.service";
 import { SessionService } from "../services/session.service";
 import { PendingSignIn, SessionView, TrustedDeviceView } from "../types";
-import { CreatePasswordResetDto, CreateSessionDto, ReplacePasswordDto, VerifyOneTimePasswordDto, VerifyPasswordResetDto } from "../dto/auth.dto";
+import { CreatePasswordResetDto, CreateSessionDto, VerifyOneTimePasswordDto, VerifyPasswordResetDto } from "../dto/auth.dto";
 import { deviceLabelFromUserAgent } from "../services/device-label";
 import { CookieSettings, acceptedSignIn, clearSessionCookies, createdSession, setSessionCookies } from "./http";
 import { Public } from "../guards/auth.decorators";
@@ -205,41 +205,6 @@ export class PasswordResetsController {
       meta: requestMeta(req),
     });
     return ok(Messages.auth.passwordResetDone, {});
-  }
-}
-
-@ApiTags("users")
-@ApiCookieAuth("tw_access")
-@Controller("users")
-export class CurrentPasswordController {
-  constructor(
-    private readonly passwords: PasswordService,
-    private readonly cookies: CookieSettings,
-  ) {}
-
-  @Put("current/password")
-  @HttpCode(200)
-  @ApiOperation({ summary: "Replace the current user's password" })
-  @ApiEmptyDataResponse(200, "Password replaced and mustChangePassword cleared. New tw_access and tw_refresh cookies are set. data is an empty object.")
-  @ApiErrorResponses([
-    { status: 400, description: "The new password is not strong enough, or the body failed validation." },
-    { status: 401, description: "The access cookie is missing, or the current password is wrong." },
-    { status: 429, description: "Too many requests." },
-  ])
-  // 200 with a catalog message and a new cookie pair. Allowed while mustChangePassword is set.
-  async replace(
-    @Body() body: ReplacePasswordDto,
-    @Req() req: AuthenticatedRequest,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<ControllerResult<Record<string, never>>> {
-    const tokens = await this.passwords.change({
-      userId: req.auth.user.id,
-      currentPassword: body.currentPassword,
-      password: body.password,
-      meta: requestMeta(req),
-    });
-    setSessionCookies(res, tokens, this.cookies.secure);
-    return ok(Messages.auth.passwordChanged, {});
   }
 }
 

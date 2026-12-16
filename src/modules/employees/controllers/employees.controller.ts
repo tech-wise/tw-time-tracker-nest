@@ -92,8 +92,8 @@ export class EmployeesController {
     description: "JSON body, or multipart/form-data with the same fields plus optional file field `avatar` (JPEG/PNG/WebP, max 2MB).",
     type: CreateEmployeeDto,
   })
-  @ApiOperation({ summary: "Create an employee and a linked login (same email); optional avatar via multipart" })
-  @ApiDataResponse(201, EmployeeResponse, "The new employee with userId set. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE. Optional avatarUrl when a file was uploaded. A temporary password is emailed; first login must change it. CEO is not creatable here.")
+  @ApiOperation({ summary: "Create an employee; optional ADMINISTRATOR login when isAdmin is true; optional avatar via multipart" })
+  @ApiDataResponse(201, EmployeeResponse, "isAdmin true → employee with userId and emailed temporary password (ADMINISTRATOR). isAdmin false → employee only (userId null). Optional avatarUrl when a file was uploaded. CEO is not creatable here.")
   @ApiErrorResponses([
     { status: 400, description: "A field failed validation, departmentId matches no department, or the avatar is invalid." },
     signedIn,

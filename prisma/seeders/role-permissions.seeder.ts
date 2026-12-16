@@ -1,5 +1,5 @@
 // Purpose: Grant permissions to the seeded roles.
-// Boundary: CEO gets every permission. Administrator does not get salary. Employee gets none. Existing links are not removed.
+// Boundary: CEO gets every permission. Administrator does not get salary. EMPLOYEE role is not used for now. Existing links are not removed.
 import { PrismaClient } from "@prisma/client";
 import { permissions } from "./permissions.seeder";
 
@@ -19,7 +19,6 @@ const administratorPermissions = [
 const rolePermissions: ReadonlyArray<{ roleSlug: string; permissionSlugs: readonly string[] }> = [
   { roleSlug: "CEO", permissionSlugs: permissions.map((permission) => permission.slug) },
   { roleSlug: "ADMINISTRATOR", permissionSlugs: administratorPermissions },
-  { roleSlug: "EMPLOYEE", permissionSlugs: [] },
 ];
 
 export async function seedRolePermissions(prisma: PrismaClient): Promise<void> {

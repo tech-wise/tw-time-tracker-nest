@@ -1,5 +1,6 @@
-// Purpose: Run the employee use cases: list, read, create (with login), change, delete, status history, and optional avatars.
-// Boundary: Creating an employee also creates a linked user (same email), emails a temporary password, and sets mustChangePassword.
+// Purpose: Run the employee use cases: list, read, create (optional admin login), change, delete, status history, and optional avatars.
+// Boundary: isAdmin true creates a linked ADMINISTRATOR user (same email), emails a temporary password, and sets mustChangePassword.
+// isAdmin false creates an employee only (no login). Every user is an employee; not every employee is a user.
 // Avatars live on disk keyed by employee id — the employees table is not changed. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
@@ -56,6 +57,29 @@ export class EmployeesService {
     return this.withAvatar(employee);
   }
 
+  // The employee linked to this login. Throws NotFoundError when the user has no employee row.
+  async getByUserId(userId: string): Promise<EmployeeView> {
+    const employee = await this.employees.findByUserId(userId);
+    if (!employee) {
+      throw new NotFoundError("Employee");
+    }
+    return this.withAvatar(employee);
+  }
+
+  // Account-settings self-service: replace the signed-in user's own avatar. Avatar is required here.
+  async updateOwnAvatar(userId: string, avatar: AvatarFile): Promise<EmployeeView> {
+    const employee = await this.getByUserId(userId);
+    await this.avatars.save(employee.id, avatar);
+    return this.withAvatar(employee);
+  }
+
+  // Account-settings self-service: remove the signed-in user's own avatar.
+  async removeOwnAvatar(userId: string): Promise<EmployeeView> {
+    const employee = await this.getByUserId(userId);
+    await this.avatars.remove(employee.id);
+    return this.withAvatar(employee);
+  }
+
   // Looks up by email. Throws NotFoundError when unknown.
   async getByEmail(email: string): Promise<EmployeeView> {
     const employee = await this.employees.findByEmail(email);
@@ -65,12 +89,21 @@ export class EmployeesService {
     return this.withAvatar(employee);
   }
 
-  // Creates the employee and a linked login for the same email. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE (CEO is never assigned here).
-  // Optional avatar is stored on disk after the row exists. Emails a temporary password; first login must change it.
+  // Creates an employee. isAdmin true → also creates an ADMINISTRATOR login (email + temp password); false → employee only (no user).
+  // CEO is never assigned here. Optional avatar is stored on disk after the row exists. Every user is an employee; not every employee is a user.
   async create(command: CreateEmployeeCommand, actorId: string | null, avatar?: AvatarFile | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);
-    const roleId = await this.requireLoginRole(command.isAdmin);
-    const { isAdmin: _isAdmin, ...profile } = command;
+    const { isAdmin, ...profile } = command;
+
+    if (!isAdmin) {
+      const employee = await this.employees.create(profile, actorId);
+      if (avatar) {
+        await this.avatars.save(employee.id, avatar);
+      }
+      return this.withAvatar(employee);
+    }
+
+    const roleId = await this.requireAdministratorRole();
     const plainPassword = generateTemporaryPassword();
     const employee = await this.employees.createWithAccount(
       { ...profile, roleId, passwordHash: await this.passwords.hash(plainPassword) },
@@ -184,9 +217,9 @@ export class EmployeesService {
     }
   }
 
-  // Resolves ADMINISTRATOR or EMPLOYEE. CEO cannot be chosen from employee create.
-  private async requireLoginRole(isAdmin: boolean): Promise<string> {
-    const slug = isAdmin ? EMPLOYEES_RULES.administratorRoleSlug : EMPLOYEES_RULES.employeeRoleSlug;
+  // Resolves ADMINISTRATOR. CEO cannot be chosen from employee create.
+  private async requireAdministratorRole(): Promise<string> {
+    const slug = EMPLOYEES_RULES.administratorRoleSlug;
     const roleId = await this.employees.findRoleIdBySlug(slug);
     if (!roleId) {
       throw new InvalidInputError([{ field: "isAdmin", message: `The ${slug} role is missing. Run the seed.` }]);

@@ -5,6 +5,8 @@ import { CreateEmployeeWithAccountCommand, EmployeePage, EmployeeQuery, Employee
 export abstract class EmployeesRepository {
   abstract list(query: EmployeeQuery): Promise<EmployeePage>;
   abstract findById(id: string): Promise<EmployeeView | null>;
+  // Null when no employee is linked to this user account.
+  abstract findByUserId(userId: string): Promise<EmployeeView | null>;
   // Null when the business employee id is unknown. Match is case-insensitive.
   abstract findByEmployeeCode(employeeId: string): Promise<EmployeeView | null>;
   // Null when the email is unknown. Match is case-insensitive.
@@ -12,6 +14,8 @@ export abstract class EmployeesRepository {
   abstract departmentExists(id: string): Promise<boolean>;
   // Null when no role has this slug.
   abstract findRoleIdBySlug(slug: string): Promise<string | null>;
+  // Employee only (no login). actorId is the signed-in user, or null for the seed.
+  abstract create(input: Omit<CreateEmployeeWithAccountCommand, "roleId" | "passwordHash">, actorId: string | null): Promise<EmployeeView>;
   // Stores the user (mustChangePassword), employee, and opening status row together. actorId is the signed-in user, or null for the seed.
   abstract createWithAccount(input: CreateEmployeeWithAccountCommand, actorId: string | null): Promise<EmployeeView>;
   abstract update(id: string, input: UpdateEmployeeCommand): Promise<EmployeeView>;

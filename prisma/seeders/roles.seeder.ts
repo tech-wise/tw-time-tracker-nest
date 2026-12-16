@@ -1,11 +1,10 @@
-// Purpose: Insert CEO, ADMINISTRATOR, and EMPLOYEE.
-// Boundary: Matches on slug. Existing rows are not updated. These roles are marked system roles.
+// Purpose: Insert CEO and ADMINISTRATOR system roles.
+// Boundary: Matches on slug. Existing rows are not updated. EMPLOYEE is not seeded for now.
 import { PrismaClient } from "@prisma/client";
 
 export const roles: ReadonlyArray<{ slug: string; name: string }> = [
   { slug: "CEO", name: "Chief Executive Officer" },
   { slug: "ADMINISTRATOR", name: "Administrator" },
-  { slug: "EMPLOYEE", name: "Employee" },
 ];
 
 export async function seedRoles(prisma: PrismaClient): Promise<void> {

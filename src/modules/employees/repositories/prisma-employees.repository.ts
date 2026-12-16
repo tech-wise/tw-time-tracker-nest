@@ -102,6 +102,12 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     return row ? employeeView(row) : null;
   }
 
+  // Null when no employee row is linked to this login.
+  async findByUserId(userId: string): Promise<EmployeeView | null> {
+    const row = await this.prisma.employee.findUnique({ where: { userId }, include: withDepartment });
+    return row ? employeeView(row) : null;
+  }
+
   // Null when the business employee id is unknown.
   async findByEmployeeCode(employeeId: string): Promise<EmployeeView | null> {
     const row = await this.prisma.employee.findFirst({
@@ -129,6 +135,31 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
   async findRoleIdBySlug(slug: string): Promise<string | null> {
     const row = await this.prisma.role.findUnique({ where: { slug }, select: { id: true } });
     return row?.id ?? null;
+  }
+
+  // Creates an employee without a login. A duplicate employee id or email becomes ConflictError.
+  async create(input: Omit<CreateEmployeeWithAccountCommand, "roleId" | "passwordHash">, actorId: string | null): Promise<EmployeeView> {
+    try {
+      const joiningDate = toDbDate(input.joiningDate);
+      const row = await this.prisma.employee.create({
+        data: {
+          departmentId: input.departmentId,
+          employeeId: input.employeeId,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          email: input.email,
+          phoneNumber: input.phoneNumber ?? null,
+          designation: input.designation ?? null,
+          joiningDate,
+          employmentStatus: input.employmentStatus,
+          statusHistory: { create: { fromStatus: null, status: input.employmentStatus, effectiveDate: joiningDate, reason: "Opening status", changedById: actorId } },
+        },
+        include: withDepartment,
+      });
+      return employeeView(row);
+    } catch (error) {
+      throw this.translate(error);
+    }
   }
 
   // Creates the login and employee together. A duplicate employee id or email (on either table) becomes ConflictError.

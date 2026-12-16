@@ -1,4 +1,4 @@
-// Purpose: Cover employee create-with-login, status history rules, and delete refusal when a user exists.
+// Purpose: Cover employee create (with/without login), status history rules, and delete refusal when a user exists.
 // Boundary: In-memory repository, fixed calendar, stub hasher and mailer. No HTTP and no SQL.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -50,7 +50,7 @@ function opening(employeeId: string, status: EmployeeView["employmentStatus"], d
 }
 
 class FakeEmployeesRepository extends EmployeesRepository {
-  created: CreateEmployeeWithAccountCommand[] = [];
+  created: Array<CreateEmployeeWithAccountCommand | Omit<CreateEmployeeWithAccountCommand, "roleId" | "passwordHash">> = [];
   updated: UpdateEmployeeCommand[] = [];
   removed: string[] = [];
   history: EmployeeStatusChange[];
@@ -66,6 +66,9 @@ class FakeEmployeesRepository extends EmployeesRepository {
   async findById(id: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
+  async findByUserId(userId: string): Promise<EmployeeView | null> {
+    return this.rows.find((row) => row.userId === userId) ?? null;
+  }
   async findByEmployeeCode(employeeId: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.employeeId.toLowerCase() === employeeId.toLowerCase()) ?? null;
   }
@@ -76,9 +79,20 @@ class FakeEmployeesRepository extends EmployeesRepository {
     return id === "d1";
   }
   async findRoleIdBySlug(slug: string): Promise<string | null> {
-    if (slug === "EMPLOYEE") return "role-employee";
     if (slug === "ADMINISTRATOR") return "role-admin";
     return null;
+  }
+  async create(input: Omit<CreateEmployeeWithAccountCommand, "roleId" | "passwordHash">, _actorId: string | null): Promise<EmployeeView> {
+    this.created.push(input);
+    this.history.push(opening("new", input.employmentStatus, input.joiningDate));
+    return {
+      ...employee("new", null),
+      ...input,
+      userId: null,
+      department: { id: input.departmentId, code: "TE", name: "Engineering" },
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+    } as EmployeeView;
   }
   async createWithAccount(input: CreateEmployeeWithAccountCommand, _actorId: string | null): Promise<EmployeeView> {
     this.created.push(input);
@@ -190,23 +204,26 @@ function setup(rows: EmployeeView[] = []): {
 }
 
 describe("EmployeesService.create and update", () => {
-  it("creates an employee with a linked login, hashes a temp password, and emails it", async () => {
+  it("creates an employee without a login when isAdmin is false", async () => {
     const { service, repository, hasher, mail } = setup();
     const created = await service.create({ ...command, designation: "Software Engineer" }, null);
+    assert.equal(created.userId, null);
+    assert.equal("roleId" in (repository.created[0] ?? {}), false);
+    assert.equal(hasher.lastPlain, null);
+    assert.equal(mail.sent.length, 0);
+  });
+
+  it("creates an ADMINISTRATOR login when isAdmin is true, hashes a temp password, and emails it", async () => {
+    const { service, repository, hasher, mail } = setup();
+    const created = await service.create({ ...command, isAdmin: true }, null);
     assert.equal(created.userId, "user-new");
-    assert.equal(repository.created[0]?.roleId, "role-employee");
-    assert.equal(repository.created[0]?.passwordHash, `hash:${hasher.lastPlain}`);
+    assert.equal((repository.created[0] as CreateEmployeeWithAccountCommand).roleId, "role-admin");
+    assert.equal((repository.created[0] as CreateEmployeeWithAccountCommand).passwordHash, `hash:${hasher.lastPlain}`);
     assert.ok(hasher.lastPlain && hasher.lastPlain.length >= 12);
     assert.equal(mail.sent.length, 1);
     assert.equal(mail.sent[0]?.to, "sara.khan@tw.local");
     assert.match(mail.sent[0]?.text ?? "", new RegExp(hasher.lastPlain!));
     assert.match(mail.sent[0]?.text ?? "", /http:\/\/localhost:5173\/login/);
-  });
-
-  it("creates an ADMINISTRATOR login when isAdmin is true, never CEO", async () => {
-    const { service, repository } = setup();
-    await service.create({ ...command, isAdmin: true }, null);
-    assert.equal(repository.created[0]?.roleId, "role-admin");
   });
 
   it("stores an optional avatar on create and exposes avatarUrl", async () => {
@@ -221,6 +238,21 @@ describe("EmployeesService.create and update", () => {
     const updated = await service.update("e1", {}, { buffer: Buffer.from("img"), mimeType: "image/jpeg" });
     assert.deepEqual(avatars.saved, [{ id: "e1", mimeType: "image/jpeg" }]);
     assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar");
+  });
+
+  it("lets a signed-in user update and clear their own avatar", async () => {
+    const { service, avatars } = setup([employee("e1", "u-self")]);
+    const updated = await service.updateOwnAvatar("u-self", { buffer: Buffer.from("img"), mimeType: "image/png" });
+    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar");
+    assert.deepEqual(avatars.saved, [{ id: "e1", mimeType: "image/png" }]);
+    const cleared = await service.removeOwnAvatar("u-self");
+    assert.equal(cleared.avatarUrl, null);
+    assert.deepEqual(avatars.removed, ["e1"]);
+  });
+
+  it("refuses own-avatar update when the user has no employee row", async () => {
+    const { service } = setup();
+    await assert.rejects(service.updateOwnAvatar("missing", { buffer: Buffer.from("img"), mimeType: "image/png" }), NotFoundError);
   });
 
   it("stores the joining date and the starting status with an opening history row", async () => {

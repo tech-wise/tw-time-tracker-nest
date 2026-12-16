@@ -52,7 +52,7 @@ export class CreateEmployeeDto {
   @IsIn(STARTING_STATUSES)
   employmentStatus!: EmploymentStatus;
 
-  @ApiPropertyOptional({ example: false, default: false, description: "true creates an ADMINISTRATOR login. false creates an EMPLOYEE login. CEO accounts are seed-only and cannot be created here." })
+  @ApiPropertyOptional({ example: false, default: false, description: "true creates an ADMINISTRATOR login (user + employee). false creates an employee only (no login). CEO accounts are seed-only and cannot be created here." })
   @IsOptional()
   @Transform(({ value }) => value === true || value === "true" || value === 1 || value === "1")
   @IsBoolean()

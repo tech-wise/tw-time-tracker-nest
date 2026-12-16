@@ -23,7 +23,6 @@ import { PrismaAuthRepository } from "./repositories/prisma-auth.repository";
 import { JsonSecurityLog } from "./adapters/security.log";
 import { SystemClock } from "./adapters/system-clock";
 import {
-  CurrentPasswordController,
   LogoutController,
   OneTimePasswordsController,
   PasswordResetsController,
@@ -46,13 +45,12 @@ import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
     }),
   ],
   controllers: [
-      SessionsController,
+    SessionsController,
     OneTimePasswordsController,
     SessionController,
     SessionRefreshController,
     LogoutController,
     PasswordResetsController,
-    CurrentPasswordController,
     TrustedDevicesController,
   ],
   providers: [
@@ -113,6 +111,6 @@ import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
-  exports: [PasswordHasher, Mailer, PublicLinks],
+  exports: [PasswordHasher, Mailer, PublicLinks, PasswordService, CookieSettings],
 })
 export class AuthModule {}
