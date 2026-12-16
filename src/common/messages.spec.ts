@@ -29,7 +29,12 @@ describe("Messages catalog", () => {
 
   it("exposes common create, update, and delete success strings", () => {
     assert.equal(Messages.common.created, "Creation successful.");
+    assert.equal(Messages.common.recordAdded, "Record added successfully.");
     assert.equal(Messages.common.updated, "Updated successfully.");
     assert.equal(Messages.common.deleted, "Deletion successful.");
+  });
+
+  it("exposes the attendance marked success string", () => {
+    assert.equal(Messages.attendance.marked, "Attendance marked successfully.");
   });
 });

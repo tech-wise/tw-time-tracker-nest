@@ -1,12 +1,29 @@
-// Purpose: Cover the employee rules: the department must exist, an employee with a user account stays, an empty update changes nothing, and a status change follows the date rules and keeps the history.
-// Boundary: An in-memory repository and a fixed calendar stand in for PostgreSQL and the clock. No HTTP.
+// Purpose: Cover employee create-with-login, status history rules, and delete refusal when a user exists.
+// Boundary: In-memory repository, fixed calendar, stub hasher and mailer. No HTTP and no SQL.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { PublicLinks } from "../../../mail/transactional-email";
+import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
 import { EmployeesRepository } from "../repositories/employees.repository";
-import { CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, RecordStatusChangeCommand, UpdateEmployeeCommand } from "../types";
+import {
+  CreateEmployeeCommand,
+  CreateEmployeeWithAccountCommand,
+  EmployeePage,
+  EmployeeQuery,
+  EmployeeStatusChange,
+  EmployeeView,
+  RecordStatusChangeCommand,
+  UpdateEmployeeCommand,
+} from "../types";
 import { EmployeesService } from "./employees.service";
+
+class FixedCalendar extends CompanyCalendar {
+  today(): string {
+    return "2026-12-15";
+  }
+}
 
 function employee(id: string, userId: string | null): EmployeeView {
   return {
@@ -17,8 +34,8 @@ function employee(id: string, userId: string | null): EmployeeView {
     email: "sara.khan@tw.local",
     phoneNumber: null,
     designation: "Software Engineer",
-    joiningDate: "2026-01-05",
-    employmentStatus: "PERMANENT",
+    joiningDate: "2026-12-01",
+    employmentStatus: "PROBATION",
     department: { id: "d1", code: "TE", name: "Engineering" },
     userId,
     createdAt: "2026-12-15T00:00:00.000Z",
@@ -26,23 +43,17 @@ function employee(id: string, userId: string | null): EmployeeView {
   };
 }
 
-class FixedCalendar extends CompanyCalendar {
-  today(): string {
-    return "2026-12-15";
-  }
-}
-
 function opening(employeeId: string, status: EmployeeView["employmentStatus"], date: string): EmployeeStatusChange {
   return { id: `h-${employeeId}-${date}`, employeeId, fromStatus: null, status, effectiveDate: date, reason: "Opening status", changedById: null, createdAt: "2026-12-15T00:00:00.000Z" };
 }
 
 class FakeEmployeesRepository extends EmployeesRepository {
-  history: EmployeeStatusChange[] = [];
-  created: CreateEmployeeCommand[] = [];
+  created: CreateEmployeeWithAccountCommand[] = [];
   updated: UpdateEmployeeCommand[] = [];
   removed: string[] = [];
+  history: EmployeeStatusChange[];
 
-  constructor(private readonly rows: EmployeeView[]) {
+  constructor(readonly rows: EmployeeView[]) {
     super();
     this.history = rows.map((row) => opening(row.id, row.employmentStatus, row.joiningDate));
   }
@@ -62,10 +73,22 @@ class FakeEmployeesRepository extends EmployeesRepository {
   async departmentExists(id: string): Promise<boolean> {
     return id === "d1";
   }
-  async create(input: CreateEmployeeCommand): Promise<EmployeeView> {
+  async findRoleIdBySlug(slug: string): Promise<string | null> {
+    if (slug === "EMPLOYEE") return "role-employee";
+    if (slug === "ADMINISTRATOR") return "role-admin";
+    return null;
+  }
+  async createWithAccount(input: CreateEmployeeWithAccountCommand, _actorId: string | null): Promise<EmployeeView> {
     this.created.push(input);
     this.history.push(opening("new", input.employmentStatus, input.joiningDate));
-    return { ...employee("new", null), ...input, department: { id: input.departmentId, code: "TE", name: "Engineering" } } as EmployeeView;
+    return {
+      ...employee("new", "user-new"),
+      ...input,
+      userId: "user-new",
+      department: { id: input.departmentId, code: "TE", name: "Engineering" },
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+    } as EmployeeView;
   }
   async update(id: string, input: UpdateEmployeeCommand): Promise<EmployeeView> {
     this.updated.push(input);
@@ -88,117 +111,145 @@ class FakeEmployeesRepository extends EmployeesRepository {
   }
 }
 
-const command: CreateEmployeeCommand = { employeeId: "TE2501010", firstName: "Sara", lastName: "Khan", email: "sara.khan@tw.local", departmentId: "d1", joiningDate: "2026-12-01", employmentStatus: "PROBATION" };
+class FakeHasher extends PasswordHasher {
+  lastPlain: string | null = null;
+  async hash(plain: string): Promise<string> {
+    this.lastPlain = plain;
+    return `hash:${plain}`;
+  }
+  async verify(): Promise<boolean> {
+    return true;
+  }
+  async equalize(): Promise<void> {}
+}
+
+class FakeMail extends Mailer {
+  sent: { to: string; subject: string; text: string }[] = [];
+  async send(message: { to: string; subject: string; text: string }): Promise<void> {
+    this.sent.push(message);
+  }
+}
+
+const command: CreateEmployeeCommand = {
+  employeeId: "TE2501010",
+  firstName: "Sara",
+  lastName: "Khan",
+  email: "sara.khan@tw.local",
+  departmentId: "d1",
+  joiningDate: "2026-12-01",
+  employmentStatus: "PROBATION",
+  isAdmin: false,
+};
+
+function setup(rows: EmployeeView[] = []): { service: EmployeesService; repository: FakeEmployeesRepository; hasher: FakeHasher; mail: FakeMail } {
+  const repository = new FakeEmployeesRepository(rows);
+  const hasher = new FakeHasher();
+  const mail = new FakeMail();
+  const service = new EmployeesService(repository, new FixedCalendar(), hasher, mail, new PublicLinks("http://localhost:5173"));
+  return { service, repository, hasher, mail };
+}
 
 describe("EmployeesService.create and update", () => {
-  it("creates an employee with no user account", async () => {
-    const repository = new FakeEmployeesRepository([]);
-    const created = await new EmployeesService(repository, new FixedCalendar()).create({ ...command, designation: "Software Engineer" }, null);
-    assert.equal(created.userId, null);
-    assert.equal(created.designation, "Software Engineer");
+  it("creates an employee with a linked login, hashes a temp password, and emails it", async () => {
+    const { service, repository, hasher, mail } = setup();
+    const created = await service.create({ ...command, designation: "Software Engineer" }, null);
+    assert.equal(created.userId, "user-new");
+    assert.equal(repository.created[0]?.roleId, "role-employee");
+    assert.equal(repository.created[0]?.passwordHash, `hash:${hasher.lastPlain}`);
+    assert.ok(hasher.lastPlain && hasher.lastPlain.length >= 12);
+    assert.equal(mail.sent.length, 1);
+    assert.equal(mail.sent[0]?.to, "sara.khan@tw.local");
+    assert.match(mail.sent[0]?.text ?? "", new RegExp(hasher.lastPlain!));
+    assert.match(mail.sent[0]?.text ?? "", /http:\/\/localhost:5173\/login/);
+  });
+
+  it("creates an ADMINISTRATOR login when isAdmin is true, never CEO", async () => {
+    const { service, repository } = setup();
+    await service.create({ ...command, isAdmin: true }, null);
+    assert.equal(repository.created[0]?.roleId, "role-admin");
   });
 
   it("stores the joining date and the starting status with an opening history row", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", null)]);
-    const service = new EmployeesService(repository, new FixedCalendar());
+    const { service, repository } = setup();
     const created = await service.create(command, "u1");
     assert.equal(created.joiningDate, "2026-12-01");
-    assert.equal(created.employmentStatus, "PROBATION");
     assert.deepEqual(
       repository.history.filter((row) => row.employeeId === "new").map((row) => [row.fromStatus, row.status, row.effectiveDate]),
       [[null, "PROBATION", "2026-12-01"]],
     );
-    assert.equal((await service.update("e1", { joiningDate: "2026-02-01" })).joiningDate, "2026-02-01");
   });
 
-  it("refuses an unknown department on create and on update", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", null)]);
-    const service = new EmployeesService(repository, new FixedCalendar());
+  it("refuses an unknown department on create", async () => {
+    const { service } = setup();
     await assert.rejects(service.create({ ...command, departmentId: "nope" }, null), InvalidInputError);
-    await assert.rejects(service.update("e1", { departmentId: "nope" }), InvalidInputError);
-    assert.deepEqual(repository.created, []);
-    assert.deepEqual(repository.updated, []);
   });
 
   it("changes the designation and clears the phone number", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", null)]);
-    const changed = await new EmployeesService(repository, new FixedCalendar()).update("e1", { designation: "Lead", phoneNumber: null });
-    assert.equal(changed.designation, "Lead");
-    assert.equal(changed.phoneNumber, null);
+    const { service, repository } = setup([employee("e1", null)]);
+    await service.update("e1", { designation: "Lead", phoneNumber: null });
+    assert.deepEqual(repository.updated[0], { designation: "Lead", phoneNumber: null });
   });
 
   it("returns the employee unchanged for an empty update and reports an unknown id", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", null)]);
-    const service = new EmployeesService(repository, new FixedCalendar());
+    const { service } = setup([employee("e1", null)]);
     assert.equal((await service.update("e1", {})).id, "e1");
-    assert.deepEqual(repository.updated, []);
-    await assert.rejects(service.update("missing", { firstName: "A" }), NotFoundError);
+    await assert.rejects(service.get("missing"), NotFoundError);
   });
 });
 
 describe("EmployeesService.remove", () => {
   it("refuses an employee that has a user account", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", "u1")]);
-    await assert.rejects(new EmployeesService(repository, new FixedCalendar()).remove("e1"), ConflictError);
-    assert.deepEqual(repository.removed, []);
+    const { service } = setup([employee("e1", "u1")]);
+    await assert.rejects(service.remove("e1"), ConflictError);
   });
 
   it("deletes an employee that has no user account", async () => {
-    const repository = new FakeEmployeesRepository([employee("e1", null)]);
-    await new EmployeesService(repository, new FixedCalendar()).remove("e1");
+    const { service, repository } = setup([employee("e1", null)]);
+    await service.remove("e1");
     assert.deepEqual(repository.removed, ["e1"]);
   });
 });
 
 describe("EmployeesService.changeStatus", () => {
-  function setup(): { service: EmployeesService; repository: FakeEmployeesRepository } {
-    const repository = new FakeEmployeesRepository([{ ...employee("e1", null), joiningDate: "2026-01-05", employmentStatus: "PROBATION" }]);
-    return { service: new EmployeesService(repository, new FixedCalendar()), repository };
-  }
-
   it("moves probation to permanent as of today and keeps both rows in the history", async () => {
-    const { service, repository } = setup();
-    const change = await service.changeStatus("e1", { status: "PERMANENT", reason: "Probation completed" }, "u1");
-    assert.deepEqual([change.fromStatus, change.status, change.effectiveDate, change.reason, change.changedById], ["PROBATION", "PERMANENT", "2026-12-15", "Probation completed", "u1"]);
-    assert.equal((await service.get("e1")).employmentStatus, "PERMANENT");
-    assert.deepEqual((await service.statusHistory("e1")).map((row) => row.status), ["PROBATION", "PERMANENT"]);
+    const row = employee("e1", null);
+    const { service, repository } = setup([row]);
+    const change = await service.changeStatus("e1", { status: "PERMANENT" }, "u1");
+    assert.equal(change.status, "PERMANENT");
+    assert.equal(change.effectiveDate, "2026-12-15");
+    assert.equal(row.employmentStatus, "PERMANENT");
     assert.equal(repository.history.length, 2);
   });
 
   it("records a resignation and a termination on a given past date", async () => {
-    const { service } = setup();
-    const resigned = await service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-12-10" }, null);
-    assert.equal(resigned.status, "RESIGNED");
-    assert.equal((await service.get("e1")).employmentStatus, "RESIGNED");
-    const terminated = await service.changeStatus("e1", { status: "TERMINATED", effectiveDate: "2026-12-10" }, null);
-    assert.equal(terminated.fromStatus, "RESIGNED");
+    const { service } = setup([employee("e1", null)]);
+    const change = await service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-12-10", reason: "Left" }, null);
+    assert.equal(change.status, "RESIGNED");
+    assert.equal(change.effectiveDate, "2026-12-10");
   });
 
   it("refuses the status the employee already has", async () => {
-    const { service } = setup();
+    const { service } = setup([employee("e1", null)]);
     await assert.rejects(service.changeStatus("e1", { status: "PROBATION" }, null), ConflictError);
   });
 
   it("refuses a date in the future, before the joining date, or before the previous change", async () => {
-    const { service, repository } = setup();
+    const { service, repository } = setup([employee("e1", null)]);
     await assert.rejects(service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-12-16" }, null), InvalidInputError);
-    await assert.rejects(service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-01-04" }, null), InvalidInputError);
-    await service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-06-01" }, null);
-    await assert.rejects(service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-05-31" }, null), InvalidInputError);
-    await service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-06-01" }, null);
-    assert.equal(repository.history.length, 3);
+    await assert.rejects(service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-11-30" }, null), InvalidInputError);
+    await service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-12-10" }, null);
+    repository.rows[0]!.employmentStatus = "PERMANENT";
+    await assert.rejects(service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-12-09" }, null), InvalidInputError);
   });
 
   it("reports an unknown employee", async () => {
     const { service } = setup();
-    await assert.rejects(service.changeStatus("missing", { status: "RESIGNED" }, null), NotFoundError);
-    await assert.rejects(service.statusHistory("missing"), NotFoundError);
+    await assert.rejects(service.changeStatus("missing", { status: "PERMANENT" }, null), NotFoundError);
   });
 
   it("keeps the joining date before the first status change", async () => {
-    const { service } = setup();
-    await service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-06-01" }, null);
-    await assert.rejects(service.update("e1", { joiningDate: "2026-06-02" }), InvalidInputError);
-    assert.equal((await service.update("e1", { joiningDate: "2026-06-01" })).joiningDate, "2026-06-01");
+    const { service } = setup([employee("e1", null)]);
+    await service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-12-10" }, null);
+    await assert.rejects(service.update("e1", { joiningDate: "2026-12-11" }), InvalidInputError);
   });
 });

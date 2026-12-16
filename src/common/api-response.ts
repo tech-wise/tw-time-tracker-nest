@@ -54,6 +54,23 @@ export function accepted<T>(message: string, data: T): ControllerResult<T> {
   return ok(message, data);
 }
 
+/** CRUD create/update/delete — always the shared catalog strings. */
+export function crudCreated<T>(data: T): ControllerResult<T> {
+  return created(Messages.common.created, data);
+}
+
+export function recordAdded<T>(data: T): ControllerResult<T> {
+  return created(Messages.common.recordAdded, data);
+}
+
+export function crudUpdated<T>(data: T): ControllerResult<T> {
+  return ok(Messages.common.updated, data);
+}
+
+export function crudDeleted(): ControllerResult<Record<string, never>> {
+  return ok(Messages.common.deleted, {});
+}
+
 export function isControllerResult(value: unknown): value is ControllerResult<unknown> {
   return typeof value === "object" && value !== null && CONTROLLER_RESULT in value;
 }

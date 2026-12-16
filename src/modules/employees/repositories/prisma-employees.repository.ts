@@ -7,7 +7,7 @@ import { ConflictError, NotFoundError } from "../../../common/domain-errors";
 import { isForeignKeyViolation, isRecordMissing, isUniqueViolation } from "../../../database/prisma-errors";
 import { PrismaService } from "../../../database/prisma.service";
 import {
-  CreateEmployeeCommand,
+  CreateEmployeeWithAccountCommand,
   EmployeePage,
   EmployeeQuery,
   EmployeeStatusChange,
@@ -123,16 +123,43 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     return (await this.prisma.department.count({ where: { id } })) > 0;
   }
 
-  // A duplicate employee id or email becomes ConflictError. The user reference stays empty. The opening history row is part of the same insert.
-  async create(input: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView> {
+  // Null when no role has this slug.
+  async findRoleIdBySlug(slug: string): Promise<string | null> {
+    const row = await this.prisma.role.findUnique({ where: { slug }, select: { id: true } });
+    return row?.id ?? null;
+  }
+
+  // Creates the login and employee together. A duplicate employee id or email (on either table) becomes ConflictError.
+  async createWithAccount(input: CreateEmployeeWithAccountCommand, actorId: string | null): Promise<EmployeeView> {
     try {
       const joiningDate = toDbDate(input.joiningDate);
-      const data = {
-        ...input,
-        joiningDate,
-        statusHistory: { create: { fromStatus: null, status: input.employmentStatus, effectiveDate: joiningDate, reason: "Opening status", changedById: actorId } },
-      };
-      return employeeView(await this.prisma.employee.create({ data, include: withDepartment }));
+      const user = await this.prisma.user.create({
+        data: {
+          email: input.email,
+          passwordHash: input.passwordHash,
+          roleId: input.roleId,
+          mustChangePassword: true,
+          employee: {
+            create: {
+              departmentId: input.departmentId,
+              employeeId: input.employeeId,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              email: input.email,
+              phoneNumber: input.phoneNumber ?? null,
+              designation: input.designation ?? null,
+              joiningDate,
+              employmentStatus: input.employmentStatus,
+              statusHistory: { create: { fromStatus: null, status: input.employmentStatus, effectiveDate: joiningDate, reason: "Opening status", changedById: actorId } },
+            },
+          },
+        },
+        include: { employee: { include: withDepartment } },
+      });
+      if (!user.employee) {
+        throw new Error("Employee row was not created with the user");
+      }
+      return employeeView(user.employee);
     } catch (error) {
       throw this.translate(error);
     }

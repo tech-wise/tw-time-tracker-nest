@@ -1,8 +1,10 @@
 // Purpose: Map role, permission-assignment, and permission-list routes to one service call each.
 // Boundary: Declares the permission each route needs. Does not apply the safety rules.
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put } from "@nestjs/common";
-import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ApiDataListResponse, ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put } from "@nestjs/common";
+import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { crudCreated, crudDeleted, crudUpdated, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
+import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { CreateRoleDto, ReplaceRolePermissionsDto, UpdateRoleDto } from "../dto/roles.dto";
 import { PermissionRecordResponse, RoleDetailResponse, RoleListItemResponse } from "../dto/roles.responses";
@@ -43,8 +45,8 @@ export class RolesController {
   @ApiOperation({ summary: "Create a role with no permissions" })
   @ApiDataResponse(201, RoleDetailResponse, "The new role. Assign permissions with PUT /roles/{id}/permissions.")
   @ApiErrorResponses([{ status: 400, description: "A field failed validation." }, signedIn, needsPermission("roles.manage"), { status: 409, description: "The slug is already used." }])
-  create(@Body() body: CreateRoleDto): Promise<RoleDetail> {
-    return this.roles.create(body);
+  async create(@Body() body: CreateRoleDto): Promise<ControllerResult<RoleDetail>> {
+    return crudCreated(await this.roles.create(body));
   }
 
   @Patch(":id")
@@ -52,18 +54,18 @@ export class RolesController {
   @ApiOperation({ summary: "Change the name or description of a role" })
   @ApiDataResponse(200, RoleDetailResponse, "The role after the change. The slug cannot change. An empty body changes nothing.")
   @ApiErrorResponses([{ status: 400, description: "The id is not a UUID, or a field failed validation." }, signedIn, needsPermission("roles.manage"), noRole])
-  update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateRoleDto): Promise<RoleDetail> {
-    return this.roles.update(id, body);
+  async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateRoleDto): Promise<ControllerResult<RoleDetail>> {
+    return crudUpdated(await this.roles.update(id, body));
   }
 
   @Delete(":id")
-  @HttpCode(204)
   @RequirePermissions("roles.manage")
   @ApiOperation({ summary: "Delete a role that no user holds" })
-  @ApiNoContentResponse({ description: "The role and its permission links are deleted." })
+  @ApiEmptyDataResponse(200, "The role and its permission links are deleted.", Messages.common.deleted)
   @ApiErrorResponses([badId, signedIn, needsPermission("roles.manage"), noRole, { status: 409, description: "The role is a system role, or users still hold it." }])
-  remove(@Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.roles.remove(id);
+  async remove(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<Record<string, never>>> {
+    await this.roles.remove(id);
+    return crudDeleted();
   }
 
   @Put(":id/permissions")
@@ -77,8 +79,8 @@ export class RolesController {
     noRole,
     { status: 409, description: "The change would leave no active user with permissions.assign." },
   ])
-  replacePermissions(@Param("id", ParseUUIDPipe) id: string, @Body() body: ReplaceRolePermissionsDto): Promise<RoleDetail> {
-    return this.roles.replacePermissions(id, body.permissions);
+  async replacePermissions(@Param("id", ParseUUIDPipe) id: string, @Body() body: ReplaceRolePermissionsDto): Promise<ControllerResult<RoleDetail>> {
+    return crudUpdated(await this.roles.replacePermissions(id, body.permissions));
   }
 }
 

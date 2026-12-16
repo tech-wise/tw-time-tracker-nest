@@ -1,8 +1,10 @@
 // Purpose: Map attendance routes to one service call each.
 // Boundary: Declares the permission each route needs and passes the signed-in user as the one who marked. Applies no attendance rule.
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Put, Query, Req } from "@nestjs/common";
-import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ApiDataListResponse, ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put, Query, Req } from "@nestjs/common";
+import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { crudDeleted, ok, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
+import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
 import { DailyAttendanceQueryDto, EmployeeAttendanceQueryDto, MarkAttendanceDto } from "../dto/attendance.dto";
@@ -69,22 +71,25 @@ export class EmployeeAttendanceController {
   @ApiOperation({ summary: "Mark an employee's attendance for a date" })
   @ApiDataResponse(200, AttendanceEntryResponse, "The mark after the change. Marking the same date again replaces the earlier mark. Any date is accepted, past or future.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, leaver])
-  mark(
+  async mark(
     @Param("id", ParseUUIDPipe) id: string,
     @Param("date", new ParseIsoDatePipe()) date: string,
     @Body() body: MarkAttendanceDto,
     @Req() req: AuthenticatedRequest,
-  ): Promise<AttendanceEntry> {
-    return this.attendance.mark({ employeeId: id, date, status: body.status, note: body.note, markedById: req.auth.user.id });
+  ): Promise<ControllerResult<AttendanceEntry>> {
+    return ok(
+      Messages.attendance.marked,
+      await this.attendance.mark({ employeeId: id, date, status: body.status, note: body.note, markedById: req.auth.user.id }),
+    );
   }
 
   @Delete(":date")
-  @HttpCode(204)
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Remove an employee's mark for a date" })
-  @ApiNoContentResponse({ description: "The mark is removed and the date reads as unmarked." })
+  @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked.", Messages.common.deleted)
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No employee has this id, or the date has no mark." }, leaver])
-  unmark(@Param("id", ParseUUIDPipe) id: string, @Param("date", new ParseIsoDatePipe()) date: string): Promise<void> {
-    return this.attendance.unmark(id, date);
+  async unmark(@Param("id", ParseUUIDPipe) id: string, @Param("date", new ParseIsoDatePipe()) date: string): Promise<ControllerResult<Record<string, never>>> {
+    await this.attendance.unmark(id, date);
+    return crudDeleted();
   }
 }

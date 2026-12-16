@@ -69,7 +69,7 @@ The biometric device posts to `/api/v1/device/punches` with `x-device-secret`. I
 
 Business rules live in `src/config/*.rules.ts` (not `.env`): attendance cutoffs and range limits in `attendance.rules.ts`, pay bonus and default currency in `salary.rules.ts`, login lockout and session lifetimes in `auth.rules.ts`. Secrets and host URLs stay in `.env`.
 
-An employee is created without a user account. It has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`), and every change is kept in the status history. A department or role that is still in use returns `409`.
+Creating an employee (`POST /api/v1/employees`) also creates a linked login for the same email. Optional `isAdmin` (default false): true → ADMINISTRATOR, false → EMPLOYEE. CEO accounts are seed-only and cannot be created here. A temporary password is emailed; `mustChangePassword` stays set until `PUT /api/v1/users/current/password`. An employee has a free-text `designation`, a `joiningDate`, and an `employmentStatus` of `PERMANENT`, `CONTRACT`, `PROBATION`, `TERMINATED`, or `RESIGNED`. The status changes with `POST /api/v1/employees/{id}/status` (body `status`, optional `effectiveDate` and `reason`). A department or role that is still in use returns `409`. An employee with a login cannot be deleted.
 
 ## Responses
 
@@ -85,7 +85,7 @@ Failure:
 { "success": false, "requestId": "...", "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed" } }
 ```
 
-Validation errors add `error.details`. A cooldown adds `error.retryAfterSeconds`. A `204` response has no body (`POST /logout`, `DELETE /trusted-devices/{id}`). `requestId` is the same value as the `x-request-id` header.
+Validation errors add `error.details`. A cooldown adds `error.retryAfterSeconds`. Creating a department or role returns `Creation successful.`; creating an employee or salary record returns `Record added successfully.`; updates and deletes use `Updated successfully.` and `Deletion successful.`; marking attendance returns `Attendance marked successfully.` A `204` response has no body (`POST /logout`, `DELETE /trusted-devices/{id}`). `requestId` is the same value as the `x-request-id` header.
 
 Route details, including status codes, are in the Swagger UI at [http://localhost:3000/docs](http://localhost:3000/docs).
 

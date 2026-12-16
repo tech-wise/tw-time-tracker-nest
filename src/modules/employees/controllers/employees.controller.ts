@@ -1,10 +1,10 @@
 // Purpose: Map employee routes to one service call each.
 // Boundary: Declares the permission each route needs. Creates no user account.
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from "@nestjs/common";
-import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ok, type ControllerResult } from "../../../common/api-response";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from "@nestjs/common";
+import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { crudDeleted, crudUpdated, recordAdded, type ControllerResult } from "../../../common/api-response";
 import { Messages } from "../../../common/messages";
-import { ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
 import { ChangeEmployeeStatusDto, CreateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from "../dto/employees.dto";
@@ -44,11 +44,16 @@ export class EmployeesController {
 
   @Post()
   @RequirePermissions("employees.manage")
-  @ApiOperation({ summary: "Create an employee without a user account" })
-  @ApiDataResponse(201, EmployeeResponse, "The new employee. userId is null: no login exists yet.")
-  @ApiErrorResponses([{ status: 400, description: "A field failed validation, or departmentId matches no department." }, signedIn, needsPermission("employees.manage"), duplicate])
-  create(@Body() body: CreateEmployeeDto, @Req() req: AuthenticatedRequest): Promise<EmployeeView> {
-    return this.employees.create(body, req.auth.user.id);
+  @ApiOperation({ summary: "Create an employee and a linked login (same email)" })
+  @ApiDataResponse(201, EmployeeResponse, "The new employee with userId set. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE. A temporary password is emailed; first login must change it. CEO is not creatable here.")
+  @ApiErrorResponses([
+    { status: 400, description: "A field failed validation, or departmentId matches no department." },
+    signedIn,
+    needsPermission("employees.manage"),
+    duplicate,
+  ])
+  async create(@Body() body: CreateEmployeeDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<EmployeeView>> {
+    return recordAdded(await this.employees.create({ ...body, isAdmin: body.isAdmin ?? false }, req.auth.user.id));
   }
 
   @Patch(":id")
@@ -62,8 +67,8 @@ export class EmployeesController {
     noEmployee,
     duplicate,
   ])
-  update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateEmployeeDto): Promise<EmployeeView> {
-    return this.employees.update(id, body);
+  async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateEmployeeDto): Promise<ControllerResult<EmployeeView>> {
+    return crudUpdated(await this.employees.update(id, body));
   }
 
   @Get(":id/status-history")
@@ -87,16 +92,16 @@ export class EmployeesController {
     { status: 409, description: "The employee already has this status, or the status changed in the meantime." },
   ])
   async changeStatus(@Param("id", ParseUUIDPipe) id: string, @Body() body: ChangeEmployeeStatusDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<EmployeeStatusChange>> {
-    return ok(Messages.common.updated, await this.employees.changeStatus(id, body, req.auth.user.id));
+    return crudUpdated(await this.employees.changeStatus(id, body, req.auth.user.id));
   }
 
   @Delete(":id")
-  @HttpCode(204)
   @RequirePermissions("employees.manage")
   @ApiOperation({ summary: "Delete an employee that has no user account. Its status history goes with it" })
-  @ApiNoContentResponse({ description: "The employee is deleted." })
+  @ApiEmptyDataResponse(200, "The employee is deleted.", Messages.common.deleted)
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.manage"), noEmployee, { status: 409, description: "The employee has a user account." }])
-  remove(@Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.employees.remove(id);
+  async remove(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<Record<string, never>>> {
+    await this.employees.remove(id);
+    return crudDeleted();
   }
 }

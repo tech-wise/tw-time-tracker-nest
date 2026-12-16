@@ -2,7 +2,7 @@
 // Boundary: Shape checks only. Whether the department exists and whether the id or email is free are decided in the service and repository.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 import { EMPLOYMENT_STATUSES, EmploymentStatus, STARTING_STATUSES } from "../types";
 
@@ -51,6 +51,12 @@ export class CreateEmployeeDto {
   @ApiProperty({ enum: STARTING_STATUSES, example: "PROBATION", description: "The status on the joining date. TERMINATED and RESIGNED are set later with POST /employees/{id}/status." })
   @IsIn(STARTING_STATUSES)
   employmentStatus!: EmploymentStatus;
+
+  @ApiPropertyOptional({ example: false, default: false, description: "true creates an ADMINISTRATOR login. false creates an EMPLOYEE login. CEO accounts are seed-only and cannot be created here." })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === "true" || value === 1 || value === "1")
+  @IsBoolean()
+  isAdmin: boolean = false;
 
   @ApiPropertyOptional({ example: "+923001110010", nullable: true })
   @IsOptional()

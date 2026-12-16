@@ -113,5 +113,6 @@ import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
+  exports: [PasswordHasher, Mailer, PublicLinks],
 })
 export class AuthModule {}

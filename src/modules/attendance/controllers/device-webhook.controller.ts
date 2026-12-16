@@ -31,7 +31,7 @@ export class DeviceWebhookController {
   ])
   async punch(@Body() body: DevicePunchDto): Promise<ControllerResult<DevicePunchResult>> {
     return ok(
-      Messages.common.updated,
+      Messages.attendance.marked,
       await this.attendance.punch({
         employeeCode: body.employeeCode,
         email: body.email,

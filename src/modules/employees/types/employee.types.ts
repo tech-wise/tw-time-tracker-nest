@@ -1,5 +1,5 @@
 // Purpose: Declare the employee view, the employment statuses, the status history, the list page, and the commands that create and change an employee.
-// Boundary: No Prisma models and no HTTP types. Dates travel as ISO strings. An employee may have no user account yet.
+// Boundary: No Prisma models and no HTTP types. Dates travel as ISO strings. Creating an employee also creates a linked login (same email).
 export const EMPLOYMENT_STATUSES = ["PERMANENT", "CONTRACT", "PROBATION", "TERMINATED", "RESIGNED"] as const;
 
 export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
@@ -40,12 +40,20 @@ export type CreateEmployeeCommand = {
   departmentId: string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
+  // true → ADMINISTRATOR login; false → EMPLOYEE. CEO is never set from create.
+  isAdmin: boolean;
   phoneNumber?: string | null;
   designation?: string | null;
 };
 
+// What the repository stores when opening an employee with a login in one transaction.
+export type CreateEmployeeWithAccountCommand = Omit<CreateEmployeeCommand, "isAdmin"> & {
+  roleId: string;
+  passwordHash: string;
+};
+
 // The business employee id is fixed once the employee exists. The status changes only through a status change, so the history stays complete.
-export type UpdateEmployeeCommand = Partial<Omit<CreateEmployeeCommand, "employeeId" | "employmentStatus">>;
+export type UpdateEmployeeCommand = Partial<Omit<CreateEmployeeCommand, "employeeId" | "employmentStatus" | "isAdmin">>;
 
 // One row of status history. fromStatus is null on the opening row.
 export type EmployeeStatusChange = {

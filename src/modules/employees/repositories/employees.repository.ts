@@ -1,6 +1,6 @@
 // Purpose: List the database operations employee services may call.
 // Boundary: No SQL. PrismaEmployeesRepository is the only implementation. Input shapes live in types/.
-import { CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, RecordStatusChangeCommand, UpdateEmployeeCommand } from "../types";
+import { CreateEmployeeWithAccountCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, RecordStatusChangeCommand, UpdateEmployeeCommand } from "../types";
 
 export abstract class EmployeesRepository {
   abstract list(query: EmployeeQuery): Promise<EmployeePage>;
@@ -10,8 +10,10 @@ export abstract class EmployeesRepository {
   // Null when the email is unknown. Match is case-insensitive.
   abstract findByEmail(email: string): Promise<EmployeeView | null>;
   abstract departmentExists(id: string): Promise<boolean>;
-  // Stores the employee and its opening status row together. actorId is the signed-in user, or null for the seed.
-  abstract create(input: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView>;
+  // Null when no role has this slug.
+  abstract findRoleIdBySlug(slug: string): Promise<string | null>;
+  // Stores the user (mustChangePassword), employee, and opening status row together. actorId is the signed-in user, or null for the seed.
+  abstract createWithAccount(input: CreateEmployeeWithAccountCommand, actorId: string | null): Promise<EmployeeView>;
   abstract update(id: string, input: UpdateEmployeeCommand): Promise<EmployeeView>;
   abstract remove(id: string): Promise<void>;
   // Oldest first.

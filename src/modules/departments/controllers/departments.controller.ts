@@ -1,8 +1,10 @@
 // Purpose: Map department routes to one service call each.
 // Boundary: Declares the permission each route needs. Does not apply the delete rule.
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
-import { ApiCookieAuth, ApiNoContentResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ApiDataListResponse, ApiDataResponse, ApiErrorResponses } from "../../../common/swagger";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { crudCreated, crudDeleted, crudUpdated, type ControllerResult } from "../../../common/api-response";
+import { Messages } from "../../../common/messages";
+import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { CreateDepartmentDto, UpdateDepartmentDto } from "../dto/departments.dto";
 import { DepartmentResponse } from "../dto/departments.responses";
@@ -46,8 +48,8 @@ export class DepartmentsController {
     needsPermission("departments.manage"),
     { status: 409, description: "The code or the name is already used." },
   ])
-  create(@Body() body: CreateDepartmentDto): Promise<DepartmentView> {
-    return this.departments.create(body);
+  async create(@Body() body: CreateDepartmentDto): Promise<ControllerResult<DepartmentView>> {
+    return crudCreated(await this.departments.create(body));
   }
 
   @Patch(":id")
@@ -61,15 +63,14 @@ export class DepartmentsController {
     { status: 404, description: "No department has this id." },
     { status: 409, description: "The code or the name is already used." },
   ])
-  update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateDepartmentDto): Promise<DepartmentView> {
-    return this.departments.update(id, body);
+  async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateDepartmentDto): Promise<ControllerResult<DepartmentView>> {
+    return crudUpdated(await this.departments.update(id, body));
   }
 
   @Delete(":id")
-  @HttpCode(204)
   @RequirePermissions("departments.manage")
   @ApiOperation({ summary: "Delete a department that has no employees" })
-  @ApiNoContentResponse({ description: "The department is deleted." })
+  @ApiEmptyDataResponse(200, "The department is deleted.", Messages.common.deleted)
   @ApiErrorResponses([
     { status: 400, description: "The id is not a UUID." },
     ...signedIn,
@@ -77,7 +78,8 @@ export class DepartmentsController {
     { status: 404, description: "No department has this id." },
     { status: 409, description: "The department still has employees." },
   ])
-  remove(@Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.departments.remove(id);
+  async remove(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<Record<string, never>>> {
+    await this.departments.remove(id);
+    return crudDeleted();
   }
 }

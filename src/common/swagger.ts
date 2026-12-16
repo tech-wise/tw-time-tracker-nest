@@ -87,7 +87,7 @@ export function ApiDataListResponse(status: number, model: Type<unknown>, descri
   );
 }
 
-export function ApiEmptyDataResponse(status: number, description: string): MethodDecorator & ClassDecorator {
+export function ApiEmptyDataResponse(status: number, description: string, messageExample: string = Messages.common.completed): MethodDecorator & ClassDecorator {
   return applyDecorators(
     ApiExtraModels(SuccessResponse, EmptyDataResponse),
     ApiResponse({
@@ -98,7 +98,7 @@ export function ApiEmptyDataResponse(status: number, description: string): Metho
           { $ref: getSchemaPath(SuccessResponse) },
           {
             properties: {
-              message: { type: "string", example: Messages.auth.passwordResetSent },
+              message: { type: "string", example: messageExample },
               data: { type: "object", additionalProperties: false, example: {} },
             },
             required: ["data", "message"],

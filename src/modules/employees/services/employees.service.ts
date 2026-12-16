@@ -1,8 +1,12 @@
-// Purpose: Run the employee use cases: list, read, create, change, delete, and the status history.
-// Boundary: Creates no user account. Decides when a delete or a status change is refused. Does not close a leaver's user account. Does not know HTTP or SQL.
+// Purpose: Run the employee use cases: list, read, create (with login), change, delete, and the status history.
+// Boundary: Creating an employee also creates a linked user (same email), emails a temporary password, and sets mustChangePassword. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { EMPLOYEES_RULES } from "../../../config/employees.rules";
+import { accountWelcomeEmail, PublicLinks } from "../../../mail/transactional-email";
+import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
 import { EmployeesRepository } from "../repositories/employees.repository";
 import { ChangeStatusCommand, CreateEmployeeCommand, EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView, UpdateEmployeeCommand } from "../types";
 
@@ -11,6 +15,9 @@ export class EmployeesService {
   constructor(
     private readonly employees: EmployeesRepository,
     private readonly calendar: CompanyCalendar,
+    private readonly passwords: PasswordHasher,
+    private readonly mail: Mailer,
+    private readonly links: PublicLinks,
   ) {}
 
   // One page of employees with the filters applied.
@@ -45,10 +52,21 @@ export class EmployeesService {
     return employee;
   }
 
-  // The employee starts with no user account and one history row. The department must exist.
+  // Creates the employee and a linked login for the same email. isAdmin true → ADMINISTRATOR, otherwise EMPLOYEE (CEO is never assigned here). Emails a temporary password; first login must change it.
   async create(command: CreateEmployeeCommand, actorId: string | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);
-    return this.employees.create(command, actorId);
+    const roleId = await this.requireLoginRole(command.isAdmin);
+    const { isAdmin: _isAdmin, ...profile } = command;
+    const plainPassword = generateTemporaryPassword();
+    const employee = await this.employees.createWithAccount(
+      { ...profile, roleId, passwordHash: await this.passwords.hash(plainPassword) },
+      actorId,
+    );
+    await this.mail.send({
+      to: employee.email,
+      ...accountWelcomeEmail({ firstName: employee.firstName, temporaryPassword: plainPassword, loginUrl: this.links.loginPage() }),
+    });
+    return employee;
   }
 
   // An empty change returns the employee as it is.
@@ -125,4 +143,19 @@ export class EmployeesService {
       throw new InvalidInputError([{ field: "departmentId", message: "departmentId does not match a department" }]);
     }
   }
+
+  // Resolves ADMINISTRATOR or EMPLOYEE. CEO cannot be chosen from employee create.
+  private async requireLoginRole(isAdmin: boolean): Promise<string> {
+    const slug = isAdmin ? EMPLOYEES_RULES.administratorRoleSlug : EMPLOYEES_RULES.employeeRoleSlug;
+    const roleId = await this.employees.findRoleIdBySlug(slug);
+    if (!roleId) {
+      throw new InvalidInputError([{ field: "isAdmin", message: `The ${slug} role is missing. Run the seed.` }]);
+    }
+    return roleId;
+  }
+}
+
+// Readable temporary password for the welcome email (16 url-safe characters).
+function generateTemporaryPassword(): string {
+  return randomBytes(12).toString("base64url");
 }

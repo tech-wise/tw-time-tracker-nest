@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountBlockedError, InvalidCredentialsError, LoginCooldownError, MustChangePasswordError } from "../modules/auth/errors/auth.errors";
-import { accepted, created, isControllerResult, mapException, ok, successBody } from "./api-response";
+import { accepted, created, crudCreated, crudDeleted, crudUpdated, isControllerResult, mapException, ok, recordAdded, successBody } from "./api-response";
 import { ConflictError, InvalidInputError, NotFoundError } from "./domain-errors";
 import { Messages } from "./messages";
 
@@ -27,6 +27,14 @@ describe("api response", () => {
     assert.deepEqual(body.data, { id: "1" });
     assert.equal(created(Messages.auth.sessionCreated, {}).message, Messages.auth.sessionCreated);
     assert.equal(accepted(Messages.auth.loginCodeSent, {}).message, Messages.auth.loginCodeSent);
+  });
+
+  it("uses the shared CRUD catalog messages", () => {
+    assert.equal(crudCreated({ id: "1" }).message, Messages.common.created);
+    assert.equal(recordAdded({ id: "1" }).message, Messages.common.recordAdded);
+    assert.equal(crudUpdated({ id: "1" }).message, Messages.common.updated);
+    assert.equal(crudDeleted().message, Messages.common.deleted);
+    assert.deepEqual(crudDeleted().data, {});
   });
 
   it("maps credential and cooldown failures to stable codes", () => {

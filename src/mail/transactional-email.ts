@@ -1,5 +1,5 @@
-// Purpose: Build the login-code and password-reset messages. The login email links to /verify, the page where the code is entered; the reset email links to /reset-password.
-// Boundary: HTML and plain text carry the same code, expiry, label, and link. The code is never placed in the URL. The mark comes from src/mail/assets/tw-logo.svg.
+// Purpose: Build the login-code, password-reset, and new-account welcome messages. The login email carries the code only (no /verify link); the reset email links to /reset-password; the welcome email carries a temporary password.
+// Boundary: HTML and plain text carry the same secrets and expiry. Codes and passwords are never placed in a URL. The mark comes from src/mail/assets/tw-logo.svg.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EmailMessage } from "../modules/auth/types";
@@ -14,16 +14,16 @@ type ActionEmail = {
   codeLabel: string;
   code: string;
   expiresIn: string;
-  actionLabel: string;
-  actionUrl: string;
+  actionLabel?: string;
+  actionUrl?: string;
   ignore: string;
 };
 
 export class PublicLinks {
   constructor(private readonly origin: string) {}
 
-  verifyLoginPage(): string {
-    return `${this.origin}/verify`;
+  loginPage(): string {
+    return `${this.origin}/login`;
   }
 
   resetPasswordPage(): string {
@@ -31,7 +31,7 @@ export class PublicLinks {
   }
 }
 
-export function loginCodeEmail(input: { code: string; minutes: number; verifyUrl: string }): EmailContent {
+export function loginCodeEmail(input: { code: string; minutes: number }): EmailContent {
   const minutes = input.minutes;
   return renderEmail({
     subject: "Your TW Time Tracker login code",
@@ -41,8 +41,6 @@ export function loginCodeEmail(input: { code: string; minutes: number; verifyUrl
     codeLabel: "Login code",
     code: input.code,
     expiresIn: `This code expires in ${minutes} minutes.`,
-    actionLabel: "Enter your code",
-    actionUrl: input.verifyUrl,
     ignore: "If you did not try to log in, you can ignore this email.",
   });
 }
@@ -63,7 +61,26 @@ export function passwordResetEmail(input: { code: string; minutes: number; reset
   });
 }
 
+export function accountWelcomeEmail(input: { firstName: string; temporaryPassword: string; loginUrl: string }): EmailContent {
+  return renderEmail({
+    subject: "Your TW Time Tracker account",
+    preheader: "Your login is ready. Change your password on first sign-in.",
+    heading: `Welcome, ${input.firstName}`,
+    intro: "An account was created for you on TW Time Tracker. Sign in with this email and the temporary password below. You must set a new password before you can use the rest of the app.",
+    codeLabel: "Temporary password",
+    code: input.temporaryPassword,
+    expiresIn: "Change this password on your first login.",
+    actionLabel: "Sign in",
+    actionUrl: input.loginUrl,
+    ignore: "If you were not expecting this account, contact your administrator.",
+  });
+}
+
 function renderEmail(message: ActionEmail): EmailContent {
+  const action =
+    message.actionLabel && message.actionUrl
+      ? ["", `${message.actionLabel}:`, message.actionUrl]
+      : [];
   const text = [
     message.heading,
     "",
@@ -71,9 +88,7 @@ function renderEmail(message: ActionEmail): EmailContent {
     "",
     `${message.codeLabel}: ${message.code}`,
     message.expiresIn,
-    "",
-    `${message.actionLabel}:`,
-    message.actionUrl,
+    ...action,
     "",
     message.ignore,
     "",
@@ -92,9 +107,13 @@ function htmlDocument(message: ActionEmail): string {
   const codeLabel = escapeHtml(message.codeLabel);
   const code = escapeHtml(message.code);
   const expiresIn = escapeHtml(message.expiresIn);
-  const actionLabel = escapeHtml(message.actionLabel);
-  const actionUrl = escapeHtml(message.actionUrl);
   const ignore = escapeHtml(message.ignore);
+  const actionBlock =
+    message.actionLabel && message.actionUrl
+      ? `<a href="${escapeHtml(message.actionUrl)}" style="display:inline-block;padding:9px 16px;background:#1460ac;border-radius:6px;font-size:14px;line-height:1.2;font-weight:600;color:#ffffff;text-decoration:underline;">${escapeHtml(message.actionLabel)}</a>
+              <p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:#414142;">If the button does not open, copy this address:</p>
+              <p style="margin:2px 0 0;font-size:13px;line-height:1.4;word-break:break-all;"><a href="${escapeHtml(message.actionUrl)}" style="color:#1460ac;text-decoration:underline;">${escapeHtml(message.actionUrl)}</a></p>`
+      : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -124,9 +143,7 @@ function htmlDocument(message: ActionEmail): string {
               <p style="margin:0 0 4px;font-size:12px;line-height:1.3;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#414142;">${codeLabel}</p>
               <p style="margin:0;padding:8px 12px;background:#f5f7f9;border-left:3px solid #1e94d2;border-radius:4px;font-size:26px;line-height:1.2;letter-spacing:0.16em;color:#1a1c1e;">${code}</p>
               <p style="margin:6px 0 14px;font-size:13px;line-height:1.4;color:#414142;">${expiresIn}</p>
-              <a href="${actionUrl}" style="display:inline-block;padding:9px 16px;background:#1460ac;border-radius:6px;font-size:14px;line-height:1.2;font-weight:600;color:#ffffff;text-decoration:underline;">${actionLabel}</a>
-              <p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:#414142;">If the button does not open, copy this address:</p>
-              <p style="margin:2px 0 0;font-size:13px;line-height:1.4;word-break:break-all;"><a href="${actionUrl}" style="color:#1460ac;text-decoration:underline;">${actionUrl}</a></p>
+              ${actionBlock}
               <p style="margin:14px 0 0;font-size:13px;line-height:1.4;color:#414142;">${ignore}</p>
               <p style="margin:14px 0 0;font-size:14px;line-height:1.4;color:#1a1c1e;">Regards,<br>TW Time Tracker</p>
             </td>
