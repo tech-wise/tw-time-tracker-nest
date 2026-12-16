@@ -7,7 +7,14 @@ import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeePage, EmployeeQuery, EmployeeView } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { AttendanceRepository, DevicePunchWrite } from "../repositories/attendance.repository";
-import { ATTENDANCE_STATUSES, AttendanceRecordView, MarkAttendanceCommand } from "../types";
+import {
+  AddAttendanceCommentCommand,
+  ATTENDANCE_STATUSES,
+  AttendanceCommentView,
+  AttendanceRecordView,
+  MarkAttendanceCommand,
+  UpdateAttendanceCommentCommand,
+} from "../types";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { AttendanceService } from "./attendance.service";
 
@@ -92,16 +99,31 @@ function record(employeeId: string, date: string, status: AttendanceRecordView["
 class FakeAttendanceRepository extends AttendanceRepository {
   ranges: { from: string; to: string }[] = [];
   rows: AttendanceRecordView[];
+  comments: AttendanceCommentView[] = [];
+  recordIds = new Map<string, string>();
 
   constructor(rows: AttendanceRecordView[] = []) {
     super();
     this.rows = [...rows];
+    for (const row of rows) {
+      this.recordIds.set(`${row.employeeId}:${row.date}`, `rec-${row.employeeId}-${row.date}`);
+    }
   }
 
   async upsert(command: MarkAttendanceCommand): Promise<AttendanceRecordView> {
+    const key = `${command.employeeId}:${command.date}`;
+    if (!this.recordIds.has(key)) {
+      this.recordIds.set(key, `rec-${command.employeeId}-${command.date}`);
+    }
     return record(command.employeeId, command.date, command.status);
   }
   async remove(employeeId: string, date: string): Promise<boolean> {
+    const key = `${employeeId}:${date}`;
+    const recordId = this.recordIds.get(key);
+    if (recordId) {
+      this.comments = this.comments.filter((comment) => comment.attendanceRecordId !== recordId);
+      this.recordIds.delete(key);
+    }
     return this.rows.some((row) => row.employeeId === employeeId && row.date === date);
   }
   async listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]> {
@@ -121,7 +143,42 @@ class FakeAttendanceRepository extends AttendanceRepository {
       checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,
     });
     this.rows = this.rows.filter((row) => !(row.employeeId === command.employeeId && row.date === command.date)).concat(next);
+    this.recordIds.set(`${command.employeeId}:${command.date}`, `rec-${command.employeeId}-${command.date}`);
     return next;
+  }
+  async findRecordId(employeeId: string, date: string): Promise<string | null> {
+    return this.recordIds.get(`${employeeId}:${date}`) ?? null;
+  }
+  async addComment(command: AddAttendanceCommentCommand & { attendanceRecordId: string }): Promise<AttendanceCommentView> {
+    const row: AttendanceCommentView = {
+      id: `c${this.comments.length + 1}`,
+      attendanceRecordId: command.attendanceRecordId,
+      employeeId: command.employeeId,
+      date: command.date,
+      body: command.body,
+      author: { id: command.authorId, name: "Hamza Raza" },
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+    };
+    this.comments.push(row);
+    return row;
+  }
+  async listComments(attendanceRecordId: string): Promise<AttendanceCommentView[]> {
+    return this.comments.filter((comment) => comment.attendanceRecordId === attendanceRecordId);
+  }
+  async findCommentById(commentId: string): Promise<AttendanceCommentView | null> {
+    return this.comments.find((comment) => comment.id === commentId) ?? null;
+  }
+  async updateComment(command: UpdateAttendanceCommentCommand): Promise<AttendanceCommentView> {
+    const row = this.comments.find((comment) => comment.id === command.commentId)!;
+    row.body = command.body;
+    row.updatedAt = "2026-12-15T01:00:00.000Z";
+    return row;
+  }
+  async removeComment(commentId: string): Promise<boolean> {
+    const before = this.comments.length;
+    this.comments = this.comments.filter((comment) => comment.id !== commentId);
+    return this.comments.length < before;
   }
 }
 
@@ -212,6 +269,32 @@ describe("AttendanceService.onDate", () => {
     assert.equal(page.items[0]?.attendance?.label, "Half day");
     assert.equal(page.items[1]?.attendance, null);
     assert.equal((await attendance.onDate({ date: "2026-12-14", page: 1, pageSize: 20 })).items[0]?.attendance, null);
+  });
+});
+
+describe("AttendanceService.comments", () => {
+  it("adds and lists comments on an existing mark", async () => {
+    const setup = service([record("e1", "2026-12-14", "PRESENT")]);
+    const created = await setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Approved late arrival", authorId: "u1" });
+    assert.equal(created.body, "Approved late arrival");
+    assert.equal(created.author.id, "u1");
+    const listed = await setup.service.listComments("e1", "2026-12-14");
+    assert.equal(listed.length, 1);
+    assert.equal(setup.repository.comments[0]?.attendanceRecordId, "rec-e1-2026-12-14");
+  });
+
+  it("refuses a comment when the day has no mark", async () => {
+    const setup = service();
+    await assert.rejects(setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Note", authorId: "u1" }), NotFoundError);
+  });
+
+  it("updates and deletes a comment", async () => {
+    const setup = service([record("e1", "2026-12-14", "HALF_DAY")]);
+    const created = await setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Draft", authorId: "u1" });
+    const updated = await setup.service.updateComment({ commentId: created.id, body: "Final note" });
+    assert.equal(updated.body, "Final note");
+    await setup.service.removeComment(created.id);
+    assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
   });
 });
 

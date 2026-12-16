@@ -80,6 +80,7 @@ model User {
   trustedDevices        TrustedDevice[]
   securityEvents        SecurityEvent[]
   markedAttendance      AttendanceRecord[]
+  attendanceComments    AttendanceComment[]
   employeeStatusChanges EmployeeStatusChange[]
   salaryRatesSet        SalaryRate[]
   finalizedPeriods      PayrollPeriod[]
@@ -144,12 +145,30 @@ model AttendanceRecord {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  markedBy User?    @relation(fields: [markedById], references: [id], onDelete: SetNull)
+  employee Employee             @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  markedBy User?                @relation(fields: [markedById], references: [id], onDelete: SetNull)
+  comments AttendanceComment[]
 
   @@unique([employeeId, date])
   @@index([date])
   @@map("attendance_records")
+}
+
+// Admin/CEO notes on a specific attendance day. Cascades when the attendance row is removed.
+model AttendanceComment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  attendanceRecordId String   @map("attendance_record_id") @db.Uuid
+  authorId           String   @map("author_id") @db.Uuid
+  body               String   @db.VarChar(1000)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  author           User             @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([attendanceRecordId, createdAt])
+  @@index([authorId])
+  @@map("attendance_comments")
 }
 
 model LoginAttempt {

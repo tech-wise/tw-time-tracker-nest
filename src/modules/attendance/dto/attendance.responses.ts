@@ -5,6 +5,8 @@ import { EmployeeDepartmentResponse } from "../../employees/dto/employees.respon
 import {
   ATTENDANCE_SOURCES,
   ATTENDANCE_STATUSES,
+  AttendanceCommentAuthor,
+  AttendanceCommentView,
   AttendanceEntry,
   AttendanceSource,
   AttendanceStatus,
@@ -142,4 +144,43 @@ export class DailyAttendancePageResponse implements DailyAttendancePage {
 
   @ApiProperty({ example: 7, description: "Employees that match the filters, across all pages." })
   total!: number;
+}
+
+export class AttendanceCommentAuthorResponse implements AttendanceCommentAuthor {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "Hamza Raza" })
+  name!: string;
+}
+
+export class AttendanceCommentResponse implements AttendanceCommentView {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  attendanceRecordId!: string;
+
+  @ApiProperty({ format: "uuid" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "2026-12-15" })
+  date!: string;
+
+  @ApiProperty({ example: "Arrived late due to traffic; approved half day." })
+  body!: string;
+
+  @ApiProperty({ type: AttendanceCommentAuthorResponse })
+  author!: AttendanceCommentAuthorResponse;
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ format: "date-time" })
+  updatedAt!: string;
+}
+
+export class AttendanceCommentListResponse {
+  @ApiProperty({ type: [AttendanceCommentResponse], description: "Oldest first." })
+  items!: AttendanceCommentResponse[];
 }

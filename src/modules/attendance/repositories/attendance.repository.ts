@@ -1,6 +1,13 @@
 // Purpose: List the database operations attendance services may call.
 // Boundary: No SQL. PrismaAttendanceRepository is the only implementation. It reads no employee tables: services pass employee ids in.
-import { AttendanceRecordView, AttendanceStatus, MarkAttendanceCommand } from "../types";
+import {
+  AddAttendanceCommentCommand,
+  AttendanceCommentView,
+  AttendanceRecordView,
+  AttendanceStatus,
+  MarkAttendanceCommand,
+  UpdateAttendanceCommentCommand,
+} from "../types";
 
 export type DevicePunchWrite = {
   employeeId: string;
@@ -19,4 +26,11 @@ export abstract class AttendanceRepository {
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
   // Creates or replaces the device mark for the day (in only, or in and out).
   abstract writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView>;
+  // Null when there is no attendance row for that employee and date.
+  abstract findRecordId(employeeId: string, date: string): Promise<string | null>;
+  abstract addComment(command: AddAttendanceCommentCommand & { attendanceRecordId: string }): Promise<AttendanceCommentView>;
+  abstract listComments(attendanceRecordId: string): Promise<AttendanceCommentView[]>;
+  abstract findCommentById(commentId: string): Promise<AttendanceCommentView | null>;
+  abstract updateComment(command: UpdateAttendanceCommentCommand): Promise<AttendanceCommentView>;
+  abstract removeComment(commentId: string): Promise<boolean>;
 }

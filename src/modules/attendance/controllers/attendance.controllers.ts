@@ -1,16 +1,23 @@
 // Purpose: Map attendance routes to one service call each.
 // Boundary: Declares the permission each route needs and passes the signed-in user as the one who marked. Applies no attendance rule.
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { crudDeleted, ok, type ControllerResult } from "../../../common/api-response";
+import { crudDeleted, crudUpdated, ok, recordAdded, type ControllerResult } from "../../../common/api-response";
 import { Messages } from "../../../common/messages";
 import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { RequirePermissions } from "../../auth/guards/auth.decorators";
 import { AuthenticatedRequest } from "../../auth/guards/request";
-import { DailyAttendanceQueryDto, EmployeeAttendanceQueryDto, MarkAttendanceDto } from "../dto/attendance.dto";
-import { AttendanceEntryResponse, AttendanceStatusOptionResponse, DailyAttendancePageResponse, EmployeeAttendanceResponse } from "../dto/attendance.responses";
+import { AddAttendanceCommentDto, DailyAttendanceQueryDto, EmployeeAttendanceQueryDto, MarkAttendanceDto, UpdateAttendanceCommentDto } from "../dto/attendance.dto";
+import {
+  AttendanceCommentListResponse,
+  AttendanceCommentResponse,
+  AttendanceEntryResponse,
+  AttendanceStatusOptionResponse,
+  DailyAttendancePageResponse,
+  EmployeeAttendanceResponse,
+} from "../dto/attendance.responses";
 import { AttendanceService } from "../services/attendance.service";
-import { AttendanceEntry, AttendanceStatusOption, DailyAttendancePage, EmployeeAttendance } from "../types";
+import { AttendanceCommentView, AttendanceEntry, AttendanceStatusOption, DailyAttendancePage, EmployeeAttendance } from "../types";
 import { ParseIsoDatePipe } from "./iso-date.pipe";
 
 const signedIn = { status: 401, description: "The access cookie is missing or expired." };
@@ -66,6 +73,60 @@ export class EmployeeAttendanceController {
     return this.attendance.forEmployee(id, canReadFormer, query.from, query.to);
   }
 
+  @Get(":date/comments")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "List comments on an employee's attendance for a date" })
+  @ApiDataResponse(200, AttendanceCommentListResponse, "Comments oldest first. The day must already have a mark.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read"), noEmployee, { status: 404, description: "No mark for this employee and date." }])
+  async listComments(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
+  ): Promise<{ items: AttendanceCommentView[] }> {
+    return { items: await this.attendance.listComments(id, date) };
+  }
+
+  @Post(":date/comments")
+  @RequirePermissions("attendance.manage")
+  @ApiOperation({ summary: "Add a comment on an attendance day (Administrator or CEO via attendance.manage)" })
+  @ApiDataResponse(201, AttendanceCommentResponse, "The new comment. The day must already have a mark.")
+  @ApiErrorResponses([
+    badInput,
+    signedIn,
+    needsPermission("attendance.manage"),
+    noEmployee,
+    { status: 404, description: "No mark for this employee and date." },
+  ])
+  async addComment(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
+    @Body() body: AddAttendanceCommentDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<AttendanceCommentView>> {
+    return recordAdded(await this.attendance.addComment({ employeeId: id, date, body: body.body, authorId: req.auth.user.id }));
+  }
+
+  @Patch(":date/comments/:commentId")
+  @RequirePermissions("attendance.manage")
+  @ApiOperation({ summary: "Update a comment on an attendance day" })
+  @ApiDataResponse(200, AttendanceCommentResponse, "The comment after the change.")
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No comment has this id." }])
+  async updateComment(
+    @Param("commentId", ParseUUIDPipe) commentId: string,
+    @Body() body: UpdateAttendanceCommentDto,
+  ): Promise<ControllerResult<AttendanceCommentView>> {
+    return crudUpdated(await this.attendance.updateComment({ commentId, body: body.body }));
+  }
+
+  @Delete(":date/comments/:commentId")
+  @RequirePermissions("attendance.manage")
+  @ApiOperation({ summary: "Delete a comment on an attendance day" })
+  @ApiEmptyDataResponse(200, "The comment is deleted.", Messages.common.deleted)
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No comment has this id." }])
+  async removeComment(@Param("commentId", ParseUUIDPipe) commentId: string): Promise<ControllerResult<Record<string, never>>> {
+    await this.attendance.removeComment(commentId);
+    return crudDeleted();
+  }
+
   @Put(":date")
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric late/early/duration rules do not apply)" })
@@ -86,7 +147,7 @@ export class EmployeeAttendanceController {
   @Delete(":date")
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Remove an employee's mark for a date" })
-  @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked.", Messages.common.deleted)
+  @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked. Comments on that day are removed with it.", Messages.common.deleted)
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No employee has this id, or the date has no mark." }, leaver])
   async unmark(@Param("id", ParseUUIDPipe) id: string, @Param("date", new ParseIsoDatePipe()) date: string): Promise<ControllerResult<Record<string, never>>> {
     await this.attendance.unmark(id, date);

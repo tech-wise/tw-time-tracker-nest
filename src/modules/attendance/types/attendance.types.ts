@@ -86,3 +86,31 @@ export type DailyAttendancePage = {
   pageSize: number;
   total: number;
 };
+
+export type AttendanceCommentAuthor = {
+  id: string;
+  name: string;
+};
+
+export type AttendanceCommentView = {
+  id: string;
+  attendanceRecordId: string;
+  employeeId: string;
+  date: string;
+  body: string;
+  author: AttendanceCommentAuthor;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AddAttendanceCommentCommand = {
+  employeeId: string;
+  date: string;
+  body: string;
+  authorId: string;
+};
+
+export type UpdateAttendanceCommentCommand = {
+  commentId: string;
+  body: string;
+};

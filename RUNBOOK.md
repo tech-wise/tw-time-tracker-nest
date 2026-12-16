@@ -160,6 +160,8 @@ Employee create/update may send multipart field `avatar` (JPEG/PNG/WebP, max 2MB
 
 Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches`. Admin MANUAL attendance marks do not use them.
 
+Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark.
+
 ### Frontend (Compose)
 
 | Variable | Purpose |

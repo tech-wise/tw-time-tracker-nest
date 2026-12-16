@@ -1,15 +1,29 @@
-// Purpose: Persist attendance records in PostgreSQL, one row per employee and date.
-// Boundary: Maps rows to AttendanceRecordView. Does not decide who may mark attendance and does not look up employees.
+// Purpose: Persist attendance records and admin/CEO comments in PostgreSQL.
+// Boundary: Maps rows to views. Does not decide who may mark or comment and does not look up employees for authorization.
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { fromDbDate, toDbDate } from "../../../common/calendar";
 import { PrismaService } from "../../../database/prisma.service";
-import { AttendanceRecordView, AttendanceSource, AttendanceStatus, MarkAttendanceCommand } from "../types";
+import {
+  AddAttendanceCommentCommand,
+  AttendanceCommentView,
+  AttendanceRecordView,
+  AttendanceSource,
+  AttendanceStatus,
+  MarkAttendanceCommand,
+  UpdateAttendanceCommentCommand,
+} from "../types";
 import { AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
 
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
 
+const withCommentAuthor = {
+  author: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+  attendanceRecord: { select: { id: true, employeeId: true, date: true } },
+} satisfies Prisma.AttendanceCommentInclude;
+
 type AttendanceRow = Prisma.AttendanceRecordGetPayload<{ include: typeof withMarker }>;
+type CommentRow = Prisma.AttendanceCommentGetPayload<{ include: typeof withCommentAuthor }>;
 
 // The marker's employee name, or the login email when the user has no employee row.
 function recordView(row: AttendanceRow): AttendanceRecordView {
@@ -24,6 +38,21 @@ function recordView(row: AttendanceRow): AttendanceRecordView {
     checkInAt: row.checkInAt ? row.checkInAt.toISOString() : null,
     checkOutAt: row.checkOutAt ? row.checkOutAt.toISOString() : null,
     markedBy: marker && name ? { id: marker.id, name } : null,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function commentView(row: CommentRow): AttendanceCommentView {
+  const author = row.author;
+  const name = author.employee ? `${author.employee.firstName} ${author.employee.lastName}` : author.email;
+  return {
+    id: row.id,
+    attendanceRecordId: row.attendanceRecordId,
+    employeeId: row.attendanceRecord.employeeId,
+    date: fromDbDate(row.attendanceRecord.date),
+    body: row.body,
+    author: { id: author.id, name },
+    createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -103,5 +132,56 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       include: withMarker,
     });
     return recordView(row);
+  }
+
+  async findRecordId(employeeId: string, date: string): Promise<string | null> {
+    const row = await this.prisma.attendanceRecord.findUnique({
+      where: { employeeId_date: { employeeId, date: toDbDate(date) } },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
+  async addComment(command: AddAttendanceCommentCommand & { attendanceRecordId: string }): Promise<AttendanceCommentView> {
+    const row = await this.prisma.attendanceComment.create({
+      data: {
+        attendanceRecordId: command.attendanceRecordId,
+        authorId: command.authorId,
+        body: command.body,
+      },
+      include: withCommentAuthor,
+    });
+    return commentView(row);
+  }
+
+  async listComments(attendanceRecordId: string): Promise<AttendanceCommentView[]> {
+    const rows = await this.prisma.attendanceComment.findMany({
+      where: { attendanceRecordId },
+      include: withCommentAuthor,
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(commentView);
+  }
+
+  async findCommentById(commentId: string): Promise<AttendanceCommentView | null> {
+    const row = await this.prisma.attendanceComment.findUnique({
+      where: { id: commentId },
+      include: withCommentAuthor,
+    });
+    return row ? commentView(row) : null;
+  }
+
+  async updateComment(command: UpdateAttendanceCommentCommand): Promise<AttendanceCommentView> {
+    const row = await this.prisma.attendanceComment.update({
+      where: { id: command.commentId },
+      data: { body: command.body },
+      include: withCommentAuthor,
+    });
+    return commentView(row);
+  }
+
+  async removeComment(commentId: string): Promise<boolean> {
+    const result = await this.prisma.attendanceComment.deleteMany({ where: { id: commentId } });
+    return result.count > 0;
   }
 }

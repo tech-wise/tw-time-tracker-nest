@@ -2,7 +2,7 @@
 // Boundary: Shape checks only. Whether the employee exists and whether a range is allowed are decided in the service.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
 import { ATTENDANCE_STATUSES, AttendanceStatus } from "../types";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 
@@ -19,6 +19,24 @@ export class MarkAttendanceDto {
   @IsString()
   @MaxLength(255)
   note?: string | null;
+}
+
+export class AddAttendanceCommentDto {
+  @ApiProperty({ example: "Arrived late due to traffic; approved half day.", description: "Up to 1000 characters." })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  body!: string;
+}
+
+export class UpdateAttendanceCommentDto {
+  @ApiProperty({ example: "Corrected: approved as present after discussion.", description: "Up to 1000 characters." })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  body!: string;
 }
 
 export class EmployeeAttendanceQueryDto {

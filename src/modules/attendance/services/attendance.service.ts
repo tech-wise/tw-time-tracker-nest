@@ -10,7 +10,9 @@ import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { AttendanceRepository } from "../repositories/attendance.repository";
 import {
+  AddAttendanceCommentCommand,
   ATTENDANCE_STATUSES,
+  AttendanceCommentView,
   AttendanceEntry,
   AttendanceRecordView,
   AttendanceStatusOption,
@@ -21,6 +23,7 @@ import {
   DevicePunchResult,
   EmployeeAttendance,
   MarkAttendanceCommand,
+  UpdateAttendanceCommentCommand,
 } from "../types";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
@@ -65,12 +68,50 @@ export class AttendanceService {
     return entry(await this.attendance.upsert(command));
   }
 
-  // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none.
+  // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
   async unmark(employeeId: string, date: string): Promise<void> {
     await this.requireActive(employeeId);
     if (!(await this.attendance.remove(employeeId, date))) {
       throw new NotFoundError("Attendance record");
     }
+  }
+
+  // Admin/CEO comments on an existing attendance day. The mark must already exist.
+  async addComment(command: AddAttendanceCommentCommand): Promise<AttendanceCommentView> {
+    await this.employees.get(command.employeeId);
+    const attendanceRecordId = await this.requireRecordId(command.employeeId, command.date);
+    return this.attendance.addComment({ ...command, attendanceRecordId });
+  }
+
+  // Oldest first. Throws NotFoundError when the employee or the day's mark is missing.
+  async listComments(employeeId: string, date: string): Promise<AttendanceCommentView[]> {
+    await this.employees.get(employeeId);
+    const attendanceRecordId = await this.requireRecordId(employeeId, date);
+    return this.attendance.listComments(attendanceRecordId);
+  }
+
+  // Updates the comment body. Throws NotFoundError when the comment id is unknown.
+  async updateComment(command: UpdateAttendanceCommentCommand): Promise<AttendanceCommentView> {
+    const existing = await this.attendance.findCommentById(command.commentId);
+    if (!existing) {
+      throw new NotFoundError("Attendance comment");
+    }
+    return this.attendance.updateComment(command);
+  }
+
+  // Removes one comment. Throws NotFoundError when the id is unknown.
+  async removeComment(commentId: string): Promise<void> {
+    if (!(await this.attendance.removeComment(commentId))) {
+      throw new NotFoundError("Attendance comment");
+    }
+  }
+
+  private async requireRecordId(employeeId: string, date: string): Promise<string> {
+    const id = await this.attendance.findRecordId(employeeId, date);
+    if (!id) {
+      throw new NotFoundError("Attendance record");
+    }
+    return id;
   }
 
   // Biometric DEVICE punch: first of the company day is check-in; second is check-out.

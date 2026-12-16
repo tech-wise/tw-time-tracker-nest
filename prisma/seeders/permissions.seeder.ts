@@ -11,7 +11,7 @@ export const permissions: ReadonlyArray<{ slug: string; description: string }> =
     description: "Create and edit employees, assign a department, and deactivate their accounts",
   },
   { slug: "attendance.read", description: "View attendance" },
-  { slug: "attendance.manage", description: "Mark, change, and remove an employee's attendance" },
+  { slug: "attendance.manage", description: "Mark, change, and remove an employee's attendance, and add comments on attendance records" },
   { slug: "attendance.read_former", description: "View the attendance of employees who have resigned or been terminated" },
   {
     slug: "exceptions.read",
