@@ -128,6 +128,7 @@ class FakeSalaryRepository extends SalaryRepository {
       workingDays: payslip.workingDays,
       payableDays: payslip.payableDays,
       unpaidDays: payslip.unpaidDays,
+      extraDays: payslip.extraDays,
       netAmount: payslip.netAmount,
       calculatedAt: "2026-12-15T00:00:00.000Z",
     };
@@ -151,7 +152,18 @@ class FakeSalaryRepository extends SalaryRepository {
 
 function setup(): { service: PayrollService; repository: FakeSalaryRepository } {
   const repository = new FakeSalaryRepository();
-  return { service: new PayrollService(repository, employees, attendance, new FixedCalendar()), repository };
+  const holidays = {
+    holidaySetInRange: async () => new Set<string>(),
+    listInRange: async () => [],
+    upsert: async () => {
+      throw new Error("not used");
+    },
+    remove: async () => undefined,
+  };
+  return {
+    service: new PayrollService(repository, employees, attendance, new FixedCalendar(), holidays as never),
+    repository,
+  };
 }
 
 describe("PayrollService.createPeriod", () => {

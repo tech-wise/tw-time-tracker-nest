@@ -8,6 +8,7 @@ import { AttendanceModule } from "./modules/attendance/attendance.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DepartmentsModule } from "./modules/departments/departments.module";
 import { EmployeesModule } from "./modules/employees/employees.module";
+import { HolidaysModule } from "./modules/holidays/holidays.module";
 import { RolesModule } from "./modules/roles/roles.module";
 import { SalaryModule } from "./modules/salary/salary.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -32,6 +33,7 @@ import { ObservabilityModule } from "./observability/observability.module";
     EmployeesModule,
     UsersModule,
     AttendanceModule,
+    HolidaysModule,
     RolesModule,
     SalaryModule,
   ],

@@ -57,6 +57,7 @@ function payslipView(row: PayslipRow): PayslipView {
     workingDays: row.workingDays.toNumber(),
     payableDays: row.payableDays.toNumber(),
     unpaidDays: row.unpaidDays.toNumber(),
+    extraDays: row.extraDays.toNumber(),
     netAmount: row.netAmount.toFixed(2),
     calculatedAt: row.calculatedAt.toISOString(),
   };

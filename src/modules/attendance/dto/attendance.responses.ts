@@ -178,7 +178,7 @@ export class UnmarkedAttendanceRowResponse {
   @ApiProperty({ type: DailyAttendanceEmployeeResponse })
   employee!: DailyAttendanceEmployeeResponse;
 
-  @ApiProperty({ type: [String], example: ["2026-12-01", "2026-12-02"], description: "Weekdays in range with no attendance row." })
+  @ApiProperty({ type: [String], example: ["2026-12-01", "2026-12-02"], description: "Expected working days in range with no attendance row." })
   unmarkedDates!: string[];
 }
 
@@ -242,7 +242,7 @@ export class AttendanceCommentListResponse {
 }
 
 export class DashboardSummaryCardResponse {
-  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"], example: "present" })
+  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"], example: "present" })
   key!: string;
 
   @ApiProperty({ example: "Present" })
@@ -298,20 +298,15 @@ export class DashboardEmployeeRowResponse {
   detail?: string | null;
 }
 
-export class DashboardTopLateRowResponse extends DashboardEmployeeRowResponse {
-  @ApiProperty({ example: 4, description: "Late check-ins in the selected period." })
-  lateCount!: number;
-}
-
-export class DashboardTopLateResponse {
+export class DashboardExtraDaysResponse {
   @ApiProperty({ example: "2026-12-01" })
   from!: string;
 
   @ApiProperty({ example: "2026-12-17" })
   to!: string;
 
-  @ApiProperty({ type: [DashboardTopLateRowResponse] })
-  items!: DashboardTopLateRowResponse[];
+  @ApiProperty({ type: [DashboardEmployeeRowResponse], description: "Work marks on weekends or company holidays." })
+  items!: DashboardEmployeeRowResponse[];
 }
 
 export class DashboardSummaryResponse {
@@ -330,27 +325,27 @@ export class DashboardSummaryResponse {
   @ApiProperty({ type: [DashboardSummaryCardResponse] })
   cards!: DashboardSummaryCardResponse[];
 
-  @ApiProperty({ nullable: true, type: Number, example: 88.5, description: "Marked weekday slots / expected slots." })
+  @ApiProperty({ nullable: true, type: Number, example: 88.5, description: "Marked expected-working-day slots / expected slots." })
   coveragePercent!: number | null;
 
   @ApiProperty({ nullable: true, type: Number, example: 74.2, description: "On-time check-ins / timed check-ins." })
   punctualityPercent!: number | null;
 
-  @ApiProperty({ nullable: true, type: Number, example: 81.0, description: "(Present + WFH) / expected weekday slots." })
+  @ApiProperty({ nullable: true, type: Number, example: 81.0, description: "(Present + WFH) / expected working-day slots." })
   healthPercent!: number | null;
 
   @ApiProperty({ type: [DashboardMixSliceResponse] })
   mix!: DashboardMixSliceResponse[];
 
-  @ApiProperty({ type: DashboardTopLateResponse, description: "Most late check-ins in the selected period." })
-  topLate!: DashboardTopLateResponse;
+  @ApiProperty({ type: DashboardExtraDaysResponse, description: "Extra Day marks (weekend/holiday work) in the selected period." })
+  extraDays!: DashboardExtraDaysResponse;
 }
 
 export class DashboardCardEmployeesResponse {
   @ApiProperty({ enum: ["today", "this_week", "this_month"] })
   period!: string;
 
-  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"] })
+  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"] })
   card!: string;
 
   @ApiProperty({ example: "2026-12-16" })

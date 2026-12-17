@@ -1,11 +1,13 @@
 // Purpose: Work out one employee's working days, payable days, unpaid days, and net amount for one month.
-// Boundary: Pure. Reads no database and no clock: today and the attendance marks come in.
-// Standard: unmarked weekdays do not deduct. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
-// Perfect-attendance bonus only when the month ended, fully employed, zero LEAVE, zero unmarked weekdays, and zero half-day statuses.
+// Boundary: Pure. Reads no database and no clock: today, holidays, and the attendance marks come in.
+// Standard: unmarked expected working days do not deduct. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
+// Perfect-attendance bonus only when the month ended, fully employed, zero LEAVE, zero unmarked expected days, and zero half-day statuses.
+// Extra Day: each work mark on a weekend or company holiday (while employed) adds policy.extraDayPayDays to payable.
 // leaveOnly (NO_ATTENDANCE): only LEAVE deducts (first free); unmarked/half ignored; bonus when month ended, fully employed, and zero LEAVE.
-import { eachDay, isWeekend, monthRange } from "../../../common/calendar";
+import { eachDay, isNonWorkingDay, monthRange } from "../../../common/calendar";
 import { DEFAULT_PAY_POLICY } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";
+import { isExtraDayWorkStatus } from "../../attendance/services/extra-day";
 import { PayInput, PayPolicy, PayResult } from "../types";
 
 export { DEFAULT_PAY_POLICY };
@@ -38,6 +40,7 @@ function roundedQuotient(numerator: number, denominator: number): number {
 
 export function calculatePay(input: PayInput): PayResult {
   const leaveOnly = input.mode === "leaveOnly";
+  const holidays = input.holidays ?? new Set<string>();
   const { first, last } = monthRange(input.year, input.month);
   const monthComplete = input.today > last;
   let workingDays = 0;
@@ -47,12 +50,20 @@ export function calculatePay(input: PayInput): PayResult {
   let hadLeave = false;
   let hadHalfDay = false;
   let hadUnmarked = false;
+  let extraDays = 0;
+
   for (const day of eachDay(first, last)) {
-    if (isWeekend(day)) {
+    const employed = day >= input.employedFrom && (input.employedUntil === null || day < input.employedUntil);
+    if (isNonWorkingDay(day, holidays)) {
+      if (employed) {
+        const status = input.marks.get(day);
+        if (status !== undefined && isExtraDayWorkStatus(status)) {
+          extraDays += 1;
+        }
+      }
       continue;
     }
     workingDays += 1;
-    const employed = day >= input.employedFrom && (input.employedUntil === null || day < input.employedUntil);
     if (!employed) {
       continue;
     }
@@ -80,9 +91,12 @@ export function calculatePay(input: PayInput): PayResult {
     ? monthComplete && fullyEmployed && !hadLeave
     : monthComplete && fullyEmployed && !hadLeave && !hadUnmarked && !hadHalfDay;
   const bonusDays = bonusEligible ? input.policy.perfectAttendanceBonusDays : 0;
-  const payableHalves = employedWeekdays * 2 - deductedHalves + bonusDays * 2;
+  const extraPayDays = extraDays * input.policy.extraDayPayDays;
+  const payableHalves = employedWeekdays * 2 - deductedHalves + bonusDays * 2 + extraPayDays * 2;
   const payableDays = payableHalves / 2;
   const unpaidDays = workingDays - payableDays;
   const netCents = workingDays === 0 ? 0 : roundedQuotient(input.baseCents * payableHalves, workingDays * 2);
-  return { workingDays, payableDays, unpaidDays, netCents };
+  return { workingDays, payableDays, unpaidDays, extraDays, netCents };
 }
+
+export type { PayPolicy };

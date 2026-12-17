@@ -1,4 +1,4 @@
-// Purpose: Cover pay arithmetic for v2 attendance statuses: first leave free, further leaves, half days, unmarked, bonus gates, joining/leaving, rounding.
+// Purpose: Cover pay arithmetic for v2 attendance statuses: first leave free, further leaves, half days, unmarked, bonus gates, Extra Days, joining/leaving, rounding.
 // Boundary: Pure function. November 2026 has 21 Monday-to-Friday days (2 to 30 November). No database and no HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,11 +29,23 @@ function input(overrides: Partial<PayInput>): PayInput {
 
 describe("calculatePay", () => {
   it("pays the full month plus one bonus day when the month ended with perfect attendance", () => {
-    assert.deepEqual(calculatePay(input({})), { workingDays: 21, payableDays: 22, unpaidDays: -1, netCents: 2_200_000 });
+    assert.deepEqual(calculatePay(input({})), {
+      workingDays: 21,
+      payableDays: 22,
+      unpaidDays: -1,
+      extraDays: 0,
+      netCents: 2_200_000,
+    });
   });
 
   it("skips the bonus while the month is still open", () => {
-    assert.deepEqual(calculatePay(input({ today: "2026-11-15" })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
+    assert.deepEqual(calculatePay(input({ today: "2026-11-15" })), {
+      workingDays: 21,
+      payableDays: 21,
+      unpaidDays: 0,
+      extraDays: 0,
+      netCents: 2_100_000,
+    });
   });
 
   it("counts full WFH and half-on-site/half-WFH as full days and still awards the bonus after month end", () => {
@@ -45,21 +57,45 @@ describe("calculatePay", () => {
 
   it("does not deduct an unmarked working day but skips the bonus after month end", () => {
     const marks = marksFor(WEEKDAYS.slice(1), "FULL_ONSITE");
-    assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
-    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
+    assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), {
+      workingDays: 21,
+      payableDays: 21,
+      unpaidDays: 0,
+      extraDays: 0,
+      netCents: 2_100_000,
+    });
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 21,
+      unpaidDays: 0,
+      extraDays: 0,
+      netCents: 2_100_000,
+    });
   });
 
   it("deducts half for HALF_ONSITE and HALF_WFH and skips the bonus", () => {
     const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
     marks.set(WEEKDAYS[0]!, "HALF_ONSITE");
     marks.set(WEEKDAYS[1]!, "HALF_WFH");
-    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 20, unpaidDays: 1, netCents: 2_000_000 });
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      extraDays: 0,
+      netCents: 2_000_000,
+    });
   });
 
   it("does not deduct the first LEAVE in the month but skips the bonus", () => {
     const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
     marks.set(WEEKDAYS[0]!, "LEAVE");
-    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 21, unpaidDays: 0, netCents: 2_100_000 });
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 21,
+      unpaidDays: 0,
+      extraDays: 0,
+      netCents: 2_100_000,
+    });
   });
 
   it("deducts a full day for each LEAVE after the first and skips the bonus", () => {
@@ -67,25 +103,73 @@ describe("calculatePay", () => {
     marks.set(WEEKDAYS[0]!, "LEAVE");
     marks.set(WEEKDAYS[1]!, "LEAVE");
     marks.set(WEEKDAYS[2]!, "LEAVE");
-    assert.deepEqual(calculatePay(input({ marks })), { workingDays: 21, payableDays: 19, unpaidDays: 2, netCents: 1_900_000 });
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 19,
+      unpaidDays: 2,
+      extraDays: 0,
+      netCents: 1_900_000,
+    });
   });
 
   it("leaves out the days before the joining date and skips the bonus for a mid-month joiner", () => {
     const result = calculatePay(input({ employedFrom: "2026-11-16" }));
-    assert.deepEqual(result, { workingDays: 21, payableDays: 11, unpaidDays: 10, netCents: 1_100_000 });
+    assert.deepEqual(result, {
+      workingDays: 21,
+      payableDays: 11,
+      unpaidDays: 10,
+      extraDays: 0,
+      netCents: 1_100_000,
+    });
   });
 
   it("leaves out the leaving day and every day after it and skips the bonus", () => {
     const result = calculatePay(input({ employedUntil: "2026-11-10" }));
     assert.equal(result.payableDays, 6);
+    assert.equal(result.extraDays, 0);
     assert.equal(result.netCents, 600_000);
   });
 
-  it("ignores marks on a weekend", () => {
+  it("ignores LEAVE marks on a weekend for deductions and Extra Days", () => {
     const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
     marks.set("2026-11-07", "LEAVE");
     marks.set("2026-11-08", "LEAVE");
-    assert.equal(calculatePay(input({ marks })).payableDays, 22);
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 22,
+      unpaidDays: -1,
+      extraDays: 0,
+      netCents: 2_200_000,
+    });
+  });
+
+  it("adds Extra Day pay for work marks on a weekend", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-07", "FULL_ONSITE");
+    marks.set("2026-11-08", "HALF_WFH");
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 24,
+      unpaidDays: -3,
+      extraDays: 2,
+      netCents: 2_400_000,
+    });
+  });
+
+  it("excludes company holidays from base working days and pays Extra Day for holiday work", () => {
+    const holidays = new Set(["2026-11-11"]);
+    const marks = marksFor(
+      WEEKDAYS.filter((day) => day !== "2026-11-11"),
+      "FULL_ONSITE",
+    );
+    marks.set("2026-11-11", "FULL_ONSITE");
+    assert.deepEqual(calculatePay(input({ marks, holidays })), {
+      workingDays: 20,
+      payableDays: 22,
+      unpaidDays: -2,
+      extraDays: 1,
+      netCents: 2_310_000,
+    });
   });
 
   it("rounds to the nearest cent, halves upward", () => {
@@ -104,6 +188,7 @@ describe("calculatePay", () => {
       workingDays: 21,
       payableDays: 22,
       unpaidDays: -1,
+      extraDays: 0,
       netCents: 2_200_000,
     });
   });
@@ -116,6 +201,7 @@ describe("calculatePay", () => {
       workingDays: 21,
       payableDays: 20,
       unpaidDays: 1,
+      extraDays: 0,
       netCents: 2_000_000,
     });
   });

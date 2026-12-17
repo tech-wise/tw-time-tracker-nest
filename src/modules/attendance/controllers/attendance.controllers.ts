@@ -78,7 +78,7 @@ export class AttendanceController {
   @Get("dashboard/summary")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "Dashboard attendance card counts for a period or custom from/to" })
-  @ApiDataResponse(200, DashboardSummaryResponse, "Card counts. Multi-day periods use distinct employees who matched on any weekday; unknown is unmarked as of the period end.")
+  @ApiDataResponse(200, DashboardSummaryResponse, "Mark-based card counts for the period. Coverage uses expected working days (weekends and holidays excluded). Extra days are weekend/holiday work marks.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardSummary(@Query() query: DashboardSummaryQueryDto): Promise<DashboardSummary> {
     return this.dashboard.summary(query.period, query.from, query.to);
@@ -113,11 +113,11 @@ export class AttendanceController {
 
   @Get("unmarked")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "List employees with unmarked weekdays in a date range (Admin/CEO)" })
+  @ApiOperation({ summary: "List employees with unmarked expected working days in a date range (Admin/CEO)" })
   @ApiDataResponse(
     200,
     UnmarkedAttendancePageResponse,
-    "Employees who have at least one weekday in range with no attendance row. Defaults to the current month (or previous month through the 2nd of this month). Dates past the edit deadline are omitted. Mark via PUT /employees/{id}/attendance/{date} while still within grace.",
+    "Employees who have at least one expected working day in range with no attendance row (weekends and company holidays excluded). Defaults to the current month (or previous month through the 2nd of this month). Dates past the edit deadline are omitted. Mark via PUT /employees/{id}/attendance/{date} while still within grace.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage")])
   listUnmarked(@Query() query: UnmarkedAttendanceQueryDto): Promise<UnmarkedAttendancePage> {

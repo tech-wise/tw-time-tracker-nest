@@ -3,6 +3,7 @@
 import { Module } from "@nestjs/common";
 import { CompanyCalendarModule } from "../../common/company-calendar";
 import { EmployeesModule } from "../employees/employees.module";
+import { HolidaysModule } from "../holidays/holidays.module";
 import { AttendanceController, EmployeeAttendanceController } from "./controllers/attendance.controllers";
 import { DeviceWebhookController } from "./controllers/device-webhook.controller";
 import { DeviceWebhookGuard } from "./guards/device-webhook.guard";
@@ -12,7 +13,7 @@ import { AttendanceService } from "./services/attendance.service";
 import { DashboardService } from "./services/dashboard.service";
 
 @Module({
-  imports: [EmployeesModule, CompanyCalendarModule],
+  imports: [EmployeesModule, CompanyCalendarModule, HolidaysModule],
   controllers: [AttendanceController, EmployeeAttendanceController, DeviceWebhookController],
   providers: [
     AttendanceService,

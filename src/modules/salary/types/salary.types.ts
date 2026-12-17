@@ -70,6 +70,8 @@ export type PayslipView = {
   workingDays: number;
   payableDays: number;
   unpaidDays: number;
+  /** Work marks on weekends/holidays that added payable days. */
+  extraDays: number;
   netAmount: string;
   calculatedAt: string;
 };
@@ -82,6 +84,7 @@ export type NewPayslip = {
   workingDays: number;
   payableDays: number;
   unpaidDays: number;
+  extraDays: number;
   netAmount: string;
 };
 
@@ -104,9 +107,11 @@ export type PayrollRun = PayrollPeriodDetail & {
   skipped: SkippedEmployee[];
 };
 
-// Perfect-attendance bonus days added when the month has ended, the employee worked the whole month, and there were no leaves or half days.
+// Perfect-attendance bonus + Extra Day pay multipliers from company policy.
 export type PayPolicy = {
   perfectAttendanceBonusDays: number;
+  /** Payable days added per Extra Day (work on weekend/holiday). Default 1. */
+  extraDayPayDays: number;
 };
 
 export type PayInput = {
@@ -121,11 +126,15 @@ export type PayInput = {
   policy: PayPolicy;
   // leaveOnly (NO_ATTENDANCE): ignore unmarked/half; only LEAVE deducts (first free); bonus if no leave.
   mode?: "standard" | "leaveOnly";
+  /** Company holiday dates (YYYY-MM-DD) in the month — excluded from base working days. */
+  holidays?: ReadonlySet<string>;
 };
 
 export type PayResult = {
   workingDays: number;
   payableDays: number;
   unpaidDays: number;
+  /** Count of Extra Days (work marks on weekends/holidays while employed). */
+  extraDays: number;
   netCents: number;
 };

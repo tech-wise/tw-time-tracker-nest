@@ -7,6 +7,7 @@ import { ConflictError, InvalidInputError, NotFoundError } from "../../../common
 import { AttendanceService } from "../../attendance/services/attendance.service";
 import { AttendanceStatus } from "../../attendance/types";
 import { EmployeesService } from "../../employees/services/employees.service";
+import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { SalaryRepository } from "../repositories/salary.repository";
 import { NewPayslip, PayrollPeriodDetail, PayrollPeriodView, PayrollRun, PayslipView, SkippedEmployee } from "../types";
@@ -23,6 +24,7 @@ export class PayrollService {
     private readonly employees: EmployeesService,
     private readonly attendance: AttendanceService,
     private readonly calendar: CompanyCalendar,
+    private readonly holidays: HolidaysService,
   ) {}
 
   // Newest month first.
@@ -114,6 +116,7 @@ export class PayrollService {
   // Employees with an overlapping SKIP_PAYROLL exception are skipped (e.g. CEO paid outside this system).
   private async calculate(year: number, month: number): Promise<Calculation> {
     const { first, last } = monthRange(year, month);
+    const holidaySet = await this.holidays.holidaySetInRange(first, last);
     const employed = await this.employedDuring(first, last);
     const excluded = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", first, last);
     const leaveOnlyIds = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", first, last);
@@ -144,6 +147,7 @@ export class PayrollService {
         today: this.calendar.today(),
         policy: DEFAULT_PAY_POLICY,
         mode: leaveOnlyIds.has(employee.id) ? "leaveOnly" : "standard",
+        holidays: holidaySet,
       });
       payslips.push({
         employeeId: employee.id,
@@ -153,6 +157,7 @@ export class PayrollService {
         workingDays: result.workingDays,
         payableDays: result.payableDays,
         unpaidDays: result.unpaidDays,
+        extraDays: result.extraDays,
         netAmount: formatMoney(result.netCents),
       });
     }
@@ -181,6 +186,7 @@ export class PayrollService {
     const days = await this.attendance.forEmployee(employee.id, true, first, last);
     const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
     const leaveOnlyIds = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", first, last);
+    const holidaySet = await this.holidays.holidaySetInRange(first, last);
     const result = calculatePay({
       year,
       month,
@@ -191,6 +197,7 @@ export class PayrollService {
       today: this.calendar.today(),
       policy: DEFAULT_PAY_POLICY,
       mode: leaveOnlyIds.has(employee.id) ? "leaveOnly" : "standard",
+      holidays: holidaySet,
     });
     return {
       employeeId: employee.id,
@@ -200,6 +207,7 @@ export class PayrollService {
       workingDays: result.workingDays,
       payableDays: result.payableDays,
       unpaidDays: result.unpaidDays,
+      extraDays: result.extraDays,
       netAmount: formatMoney(result.netCents),
     };
   }

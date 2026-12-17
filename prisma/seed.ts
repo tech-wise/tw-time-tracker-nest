@@ -8,6 +8,7 @@ import { seedEmployeeExceptions } from "./seeders/employee-exceptions.seeder";
 import { seedPermissions } from "./seeders/permissions.seeder";
 import { seedRolePermissions } from "./seeders/role-permissions.seeder";
 import { seedRoles } from "./seeders/roles.seeder";
+import { seedHolidays } from "./seeders/holidays.seeder";
 import { seedSalaryRates } from "./seeders/salary.seeder";
 import { seedUsers } from "./seeders/users.seeder";
 
@@ -26,6 +27,7 @@ async function main(): Promise<void> {
   await seedUsers(prisma);
   await seedEmployeeExceptions(prisma);
   await seedAttendance(prisma);
+  await seedHolidays(prisma);
   await seedSalaryRates(prisma);
 }
 

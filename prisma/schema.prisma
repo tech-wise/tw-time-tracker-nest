@@ -369,6 +369,16 @@ model PayrollPeriod {
   @@map("payroll_periods")
 }
 
+model CompanyHoliday {
+  id        String   @id @default(uuid()) @db.Uuid
+  date      DateTime @unique @db.Date
+  name      String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("company_holidays")
+}
+
 model Payslip {
   id              String   @id @default(uuid()) @db.Uuid
   employeeId      String   @map("employee_id") @db.Uuid
@@ -379,6 +389,7 @@ model Payslip {
   workingDays     Decimal  @map("working_days") @db.Decimal(4, 1)
   payableDays     Decimal  @map("payable_days") @db.Decimal(4, 1)
   unpaidDays      Decimal  @map("unpaid_days") @db.Decimal(4, 1)
+  extraDays       Decimal  @default(0) @map("extra_days") @db.Decimal(4, 1)
   netAmount       Decimal  @map("net_amount") @db.Decimal(12, 2)
   calculatedAt    DateTime @map("calculated_at") @db.Timestamptz(6)
 

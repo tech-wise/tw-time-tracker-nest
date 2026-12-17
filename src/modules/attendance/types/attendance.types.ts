@@ -131,7 +131,7 @@ export type AttendanceLogPage = {
   total: number;
 };
 
-export const DASHBOARD_CARD_KEYS = ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"] as const;
+export const DASHBOARD_CARD_KEYS = ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"] as const;
 export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
 
 export const DASHBOARD_PERIODS = [
@@ -191,18 +191,18 @@ export type DashboardSummary = {
   to: string;
   asOf: string;
   cards: DashboardSummaryCard[];
-  /** Marked weekday slots / expected weekday slots. */
+  /** Marked expected-working-day slots / expected slots (weekends and holidays excluded). */
   coveragePercent: number | null;
   /** On-time check-ins / timed check-ins. */
   punctualityPercent: number | null;
-  /** (Present + WFH) marks / expected weekday slots. */
+  /** (Present + WFH) marks / expected working-day slots. */
   healthPercent: number | null;
   mix: DashboardMixSlice[];
-  /** Employees with the most late check-ins in the selected period. */
-  topLate: {
+  /** Work marks on weekends or company holidays in the selected period. */
+  extraDays: {
     from: string;
     to: string;
-    items: Array<DashboardEmployeeRow & { lateCount: number }>;
+    items: DashboardEmployeeRow[];
   };
 };
 

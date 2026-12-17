@@ -3,9 +3,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
-import { addDays, daysBetween, eachDay, instantInZone, isWeekend, minutesInZone, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, eachExpectedWorkingDay, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { EmployeesService } from "../../employees/services/employees.service";
+import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { AttendanceRepository } from "../repositories/attendance.repository";
@@ -83,6 +84,7 @@ export class AttendanceService {
     private readonly attendance: AttendanceRepository,
     private readonly employees: EmployeesService,
     private readonly calendar: CompanyCalendar,
+    private readonly holidays: HolidaysService,
     @Inject(attendanceConfig.KEY) private readonly config: ConfigType<typeof attendanceConfig>,
   ) {}
 
@@ -291,17 +293,18 @@ export class AttendanceService {
     };
   }
 
-  // Weekdays in range with no attendance row, for employed (non-leaver) staff.
+  // Expected working days in range with no attendance row, for employed (non-leaver) staff.
   // Defaults: current month start..today; while still on/before the grace day of a new month, includes the previous month (e.g. Dec visible through 2 Jan).
-  // Dates past the edit deadline are omitted (locked).
+  // Dates past the edit deadline are omitted (locked). Weekends and company holidays are excluded.
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
     const today = this.calendar.today();
     const defaults = defaultUnmarkedRange(today);
     const end = query.to ?? defaults.to;
     const start = query.from ?? defaults.from;
     this.checkRange(start, end);
-    const weekdays = eachDay(start, end).filter(
-      (day) => !isWeekend(day) && !isPastUnmarkedEditDeadline(day, today),
+    const holidaySet = await this.holidays.holidaySetInRange(start, end);
+    const weekdays = eachExpectedWorkingDay(start, end, holidaySet).filter(
+      (day) => !isPastUnmarkedEditDeadline(day, today),
     );
     const skipPayroll = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", start, end);
     const noAttendance = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", start, end);

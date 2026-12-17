@@ -61,6 +61,21 @@ export function isWeekend(date: string): boolean {
   return weekday === 0 || weekday === 6;
 }
 
+/** True when `date` is in the holiday set (YYYY-MM-DD strings). */
+export function isHoliday(date: string, holidays: ReadonlySet<string>): boolean {
+  return holidays.has(date);
+}
+
+/** Weekend or company holiday — not an expected attendance day. */
+export function isNonWorkingDay(date: string, holidays: ReadonlySet<string> = new Set()): boolean {
+  return isWeekend(date) || isHoliday(date, holidays);
+}
+
+/** Mon–Fri dates in range that are not company holidays. */
+export function eachExpectedWorkingDay(from: string, to: string, holidays: ReadonlySet<string> = new Set()): string[] {
+  return eachDay(from, to).filter((day) => !isNonWorkingDay(day, holidays));
+}
+
 /** Monday = 0 … Sunday = 6 for a YYYY-MM-DD calendar date (UTC date parts). */
 export function mondayOffset(date: string): number {
   return (parse(date).getUTCDay() + 6) % 7;

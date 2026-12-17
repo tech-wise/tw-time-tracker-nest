@@ -250,7 +250,18 @@ class FakeAttendanceRepository extends AttendanceRepository {
 
 function service(rows: AttendanceRecordView[] = []): { service: AttendanceService; repository: FakeAttendanceRepository } {
   const repository = new FakeAttendanceRepository(rows);
-  return { service: new AttendanceService(repository, employees, new FixedCalendar(), deviceConfig), repository };
+  const holidays = {
+    holidaySetInRange: async () => new Set<string>(),
+    listInRange: async () => [],
+    upsert: async () => {
+      throw new Error("not used");
+    },
+    remove: async () => undefined,
+  };
+  return {
+    service: new AttendanceService(repository, employees, new FixedCalendar(), holidays as never, deviceConfig),
+    repository,
+  };
 }
 
 describe("attendance labels", () => {

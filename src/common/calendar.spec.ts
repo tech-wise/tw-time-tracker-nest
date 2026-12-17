@@ -2,7 +2,23 @@
 // Boundary: Pure functions. No clock, no database.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addDays, addMonths, daysBetween, eachDay, fromDbDate, instantAtLocalTime, minutesInZone, monthRange, isRealDate, isWeekend, toDbDate, todayIn } from "./calendar";
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  eachDay,
+  eachExpectedWorkingDay,
+  fromDbDate,
+  instantAtLocalTime,
+  isHoliday,
+  isNonWorkingDay,
+  minutesInZone,
+  monthRange,
+  isRealDate,
+  isWeekend,
+  toDbDate,
+  todayIn,
+} from "./calendar";
 
 describe("calendar", () => {
   it("accepts only real YYYY-MM-DD dates", () => {
@@ -32,6 +48,15 @@ describe("calendar", () => {
     assert.equal(isWeekend("2026-12-13"), true);
     assert.equal(isWeekend("2026-12-15"), false);
     assert.equal(fromDbDate(toDbDate("2026-12-15")), "2026-12-15");
+  });
+
+  it("treats weekends and company holidays as non-working days", () => {
+    const holidays = new Set(["2026-08-14"]);
+    assert.equal(isHoliday("2026-08-14", holidays), true);
+    assert.equal(isNonWorkingDay("2026-08-14", holidays), true);
+    assert.equal(isNonWorkingDay("2026-08-15", holidays), true);
+    assert.equal(isNonWorkingDay("2026-08-13", holidays), false);
+    assert.deepEqual(eachExpectedWorkingDay("2026-08-13", "2026-08-16", holidays), ["2026-08-13"]);
   });
 
   it("reads today in the company time zone, which can differ from UTC", () => {
