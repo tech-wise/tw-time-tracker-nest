@@ -130,7 +130,7 @@ export class AttendanceController {
   @ApiDataResponse(
     200,
     AttendanceLogPageResponse,
-    "Marked attendance rows newest-first. Filter with departmentIds, employeeIds, and search. Leavers are excluded.",
+    "Marked attendance rows newest-first. Filter with departmentIds, employeeIds, statuses, and search. Leavers are excluded.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   listLog(@Query() query: AttendanceLogQueryDto): Promise<AttendanceLogPage> {
