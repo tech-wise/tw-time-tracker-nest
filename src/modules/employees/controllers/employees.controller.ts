@@ -149,8 +149,8 @@ export class EmployeesController {
 
   @Get(":id/exceptions")
   @RequirePermissions("employees.read")
-  @ApiOperation({ summary: "List payroll and attendance exceptions for one employee" })
-  @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent.")
+  @ApiOperation({ summary: "List attendance exceptions for one employee (check-in/out optional)" })
+  @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent. Only ATTENDANCE_WITHOUT_TIMES.")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
   exceptions(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: EmployeeExceptionView[] }> {
     return this.employees.listExceptions(id).then((items) => ({ items }));
@@ -162,7 +162,7 @@ export class EmployeesController {
   @ApiDataResponse(
     201,
     EmployeeExceptionResponse,
-    "SKIP_PAYROLL excludes from payroll; ATTENDANCE_WITHOUT_TIMES allows marks without check-in/out; NO_ATTENDANCE means attendance is not recorded. Omit endsOn for permanent.",
+    "ATTENDANCE_WITHOUT_TIMES allows marks without check-in/out. Omit endsOn for permanent.",
   )
   @ApiErrorResponses([
     { status: 400, description: "A field failed validation, or endsOn is before startsOn." },

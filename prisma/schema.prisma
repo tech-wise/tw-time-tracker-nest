@@ -118,7 +118,7 @@ model Employee {
 }
 
 // Permanent when ends_on is null; temporary when ends_on is set.
-// Types: SKIP_PAYROLL, ATTENDANCE_WITHOUT_TIMES, NO_ATTENDANCE.
+// Type: ATTENDANCE_WITHOUT_TIMES (marks may omit check-in/out).
 model EmployeeException {
   id          String    @id @default(uuid()) @db.Uuid
   employeeId  String    @map("employee_id") @db.Uuid

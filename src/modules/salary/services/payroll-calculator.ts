@@ -3,7 +3,7 @@
 // Standard: unmarked expected working days do not deduct. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
 // Perfect-attendance bonus only when the month ended, fully employed, zero LEAVE, zero unmarked expected days, and zero half-day statuses.
 // Extra Day: each work mark on a weekend or company holiday (while employed) adds policy.extraDayPayDays to payable.
-// leaveOnly (NO_ATTENDANCE): only LEAVE deducts (first free); unmarked/half ignored; bonus when month ended, fully employed, and zero LEAVE.
+// leaveOnly: only LEAVE deducts (first free); unmarked/half ignored; bonus when month ended, fully employed, and zero LEAVE. Kept for calculator tests; payroll always uses standard.
 import { eachDay, isNonWorkingDay, monthRange } from "../../../common/calendar";
 import { DEFAULT_PAY_POLICY } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";

@@ -143,7 +143,7 @@ export class EmployeeExceptionResponse implements EmployeeExceptionView {
   @ApiProperty({ format: "uuid" })
   employeeId!: string;
 
-  @ApiProperty({ enum: EMPLOYEE_EXCEPTION_TYPES, example: "SKIP_PAYROLL" })
+  @ApiProperty({ enum: EMPLOYEE_EXCEPTION_TYPES, example: "ATTENDANCE_WITHOUT_TIMES" })
   type!: EmployeeExceptionType;
 
   @ApiProperty({ example: "2026-01-01" })

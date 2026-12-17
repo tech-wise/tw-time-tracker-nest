@@ -161,12 +161,6 @@ export class AttendanceService {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
     }
     const date = todayIn(this.config.timeZone, command.punchedAt);
-    if (await this.employees.hasActiveException(employee.id, "SKIP_PAYROLL", date)) {
-      throw new ConflictError("This employee is excluded from payroll and attendance, so punches are not recorded");
-    }
-    if (await this.employees.hasActiveException(employee.id, "NO_ATTENDANCE", date)) {
-      throw new ConflictError("Attendance is leave-only for this employee; device punches are not recorded");
-    }
     const existing = await this.attendance.findOnDate(employee.id, date);
     const punchMinutes = minutesInZone(command.punchedAt, this.config.timeZone);
     const rules = {
@@ -222,8 +216,6 @@ export class AttendanceService {
   // Filters: departmentIds / departmentId, employeeIds, statuses (AND). When statuses is set, only employees with a matching mark are returned.
   async onDate(query: DailyAttendanceQuery): Promise<DailyAttendancePage> {
     const date = query.date ?? this.calendar.today();
-    // SKIP_PAYROLL staff are omitted from attendance boards entirely. NO_ATTENDANCE staff stay visible for leave-only marking.
-    const skipped = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", date, date);
     const page = await this.employees.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -233,14 +225,13 @@ export class AttendanceService {
       search: query.search,
       excludeEmploymentStatuses: LEFT_STATUSES,
     });
-    const visible = page.items.filter((employee) => !skipped.has(employee.id));
     const records = await this.attendance.listOnDate(
-      visible.map((employee) => employee.id),
+      page.items.map((employee) => employee.id),
       date,
     );
     const byEmployee = new Map(records.map((record) => [record.employeeId, entry(record)]));
     const statusFilter = query.statuses && query.statuses.length > 0 ? new Set(query.statuses) : null;
-    const items = visible
+    const items = page.items
       .map((employee) => ({
         employee: {
           id: employee.id,
@@ -263,33 +254,28 @@ export class AttendanceService {
       items,
       page: page.page,
       pageSize: page.pageSize,
-      total: statusFilter ? items.length : Math.max(0, page.total - skipped.size),
+      total: statusFilter ? items.length : page.total,
     };
   }
 
-  // Paginated marked attendance rows. Leavers and SKIP_PAYROLL staff are excluded. NO_ATTENDANCE staff appear for LEAVE marks only.
+  // Paginated marked attendance rows. Leavers are excluded.
   async listLog(query: AttendanceLogQuery): Promise<AttendanceLogPage> {
     this.checkRange(query.from, query.to);
-    const excluded = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", query.from, query.to);
-    const leaveOnly = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", query.from, query.to);
     const result = await this.attendance.listLog({
       ...query,
       excludeEmploymentStatuses: LEFT_STATUSES,
-      excludeEmployeeIds: [...excluded],
     });
-    const items = result.items
-      .filter((item) => !(leaveOnly.has(item.employee.id) && item.record.status !== "LEAVE"))
-      .map((item) => ({
-        employee: item.employee,
-        attendance: entry(item.record),
-      }));
+    const items = result.items.map((item) => ({
+      employee: item.employee,
+      attendance: entry(item.record),
+    }));
     return {
       from: query.from,
       to: query.to,
       items,
       page: query.page,
       pageSize: query.pageSize,
-      total: leaveOnly.size === 0 ? result.total : items.length,
+      total: result.total,
     };
   }
 
@@ -306,8 +292,6 @@ export class AttendanceService {
     const weekdays = eachExpectedWorkingDay(start, end, holidaySet).filter(
       (day) => !isPastUnmarkedEditDeadline(day, today),
     );
-    const skipPayroll = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", start, end);
-    const noAttendance = await this.employees.employeeIdsWithExceptionOverlapping("NO_ATTENDANCE", start, end);
     const page = await this.employees.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -317,10 +301,6 @@ export class AttendanceService {
     });
     const items = [];
     for (const employee of page.items) {
-      // Excluded from payroll or leave-only staff are not chased for unmarked presence days.
-      if (skipPayroll.has(employee.id) || noAttendance.has(employee.id)) {
-        continue;
-      }
       const marked = new Set((await this.attendance.listForEmployee(employee.id, start, end)).map((row) => row.date));
       const unmarkedDates = weekdays.filter((day) => day >= employee.joiningDate && !marked.has(day));
       if (unmarkedDates.length === 0) {
@@ -358,21 +338,8 @@ export class AttendanceService {
     }
   }
 
-  // SKIP_PAYROLL: no attendance at all. NO_ATTENDANCE: only LEAVE may be marked (status null = unmark, still allowed).
-  private async requireAttendanceRecordable(
-    employeeId: string,
-    date: string,
-    status: AttendanceStatus | null,
-  ): Promise<void> {
+  private async requireAttendanceRecordable(employeeId: string, _date: string, _status: AttendanceStatus | null): Promise<void> {
     await this.requireActive(employeeId);
-    if (await this.employees.hasActiveException(employeeId, "SKIP_PAYROLL", date)) {
-      throw new ConflictError("This employee is excluded from payroll and attendance, so attendance is not recorded");
-    }
-    if (await this.employees.hasActiveException(employeeId, "NO_ATTENDANCE", date)) {
-      if (status !== null && status !== "LEAVE") {
-        throw new ConflictError("Only leave may be recorded for this employee (no attendance required)");
-      }
-    }
   }
 
   // Resolves the employee from employee code and/or email. At least one is required; both must name the same person when both are sent.

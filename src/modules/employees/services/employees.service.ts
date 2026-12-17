@@ -208,10 +208,10 @@ export class EmployeesService {
     return file;
   }
 
-  // Newest start first.
+  // Newest start first. Only ATTENDANCE_WITHOUT_TIMES is exposed (other legacy types are ignored).
   async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
     await this.get(employeeId);
-    return this.employees.listExceptions(employeeId);
+    return (await this.employees.listExceptions(employeeId)).filter((row) => row.type === "ATTENDANCE_WITHOUT_TIMES");
   }
 
   // Permanent when endsOn is omitted/null; temporary when endsOn is set. Same type cannot overlap an existing row.
@@ -264,7 +264,7 @@ export class EmployeesService {
     return rows.some((row) => row.type === type && isActiveOn(row, date));
   }
 
-  // Employee ids with a SKIP_PAYROLL (or other) exception overlapping [from, to].
+  // Employee ids with an exception of this type overlapping [from, to].
   async employeeIdsWithExceptionOverlapping(type: EmployeeExceptionType, from: string, to: string): Promise<Set<string>> {
     const rows = await this.employees.listExceptionsOverlapping(type, from, to);
     return new Set(rows.map((row) => row.employeeId));

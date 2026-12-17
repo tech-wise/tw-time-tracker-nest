@@ -130,10 +130,8 @@ export type EmployeePage = {
   total: number;
 };
 
-// SKIP_PAYROLL: left out of payroll and attendance boards (no marks).
 // ATTENDANCE_WITHOUT_TIMES: manual marks may omit check-in/out (stored as null instead of office hours).
-// NO_ATTENDANCE: only LEAVE may be marked; payroll uses leave-only deductions (first leave free) and +1 day when no leave.
-export const EMPLOYEE_EXCEPTION_TYPES = ["SKIP_PAYROLL", "ATTENDANCE_WITHOUT_TIMES", "NO_ATTENDANCE"] as const;
+export const EMPLOYEE_EXCEPTION_TYPES = ["ATTENDANCE_WITHOUT_TIMES"] as const;
 
 export type EmployeeExceptionType = (typeof EMPLOYEE_EXCEPTION_TYPES)[number];
 

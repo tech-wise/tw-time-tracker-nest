@@ -1,5 +1,5 @@
 // Purpose: Dashboard attendance cards and time insights for a selected period (presets or custom from/to).
-// Boundary: Uses EmployeesService + AttendanceRepository + HolidaysService. Skips leavers and SKIP_PAYROLL staff. Does not know HTTP.
+// Boundary: Uses EmployeesService + AttendanceRepository + HolidaysService. Skips leavers. Does not know HTTP.
 // Insights use median punch times (not mean) so one late outlier does not skew the CEO view.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
@@ -118,10 +118,14 @@ export class DashboardService {
     const current = this.computePeriodTotals(roster, byEmployee, range.from, range.to, holidays);
     const prior = this.computePeriodTotals(roster, byEmployee, previous.from, previous.to, holidays);
     const priorByKey = new Map(prior.cards.map((card) => [card.key, card.count]));
-    const cards = current.cards.map((card) => ({
-      ...card,
-      delta: card.count - (priorByKey.get(card.key) ?? 0),
-    }));
+    // Extra days = weekend/holiday work. Hide for a single normal working day (e.g. Today on a weekday).
+    const showExtraDays = range.from !== range.to || isNonWorkingDay(range.from, holidays);
+    const cards = current.cards
+      .filter((card) => showExtraDays || card.key !== "extra_days")
+      .map((card) => ({
+        ...card,
+        delta: card.count - (priorByKey.get(card.key) ?? 0),
+      }));
     return {
       period,
       from: range.from,
@@ -132,11 +136,13 @@ export class DashboardService {
       punctualityPercent: current.punctualityPercent,
       healthPercent: current.healthPercent,
       mix: current.mix,
-      extraDays: {
-        from: range.from,
-        to: range.to,
-        items: this.listExtraDays(roster, byEmployee, range.from, range.to, holidays, 12),
-      },
+      extraDays: showExtraDays
+        ? {
+            from: range.from,
+            to: range.to,
+            items: this.listExtraDays(roster, byEmployee, range.from, range.to, holidays, 12),
+          }
+        : null,
     };
   }
 
@@ -361,12 +367,10 @@ export class DashboardService {
     roster: EmployeeView[];
     byEmployee: Map<string, AttendanceRecordView[]>;
   }> {
-    const excluded = await this.employees.employeeIdsWithExceptionOverlapping("SKIP_PAYROLL", from, to);
     const roster = (await this.allEmployees()).filter(
-      (employee) => !(LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus) && !excluded.has(employee.id),
+      (employee) => !(LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus),
     );
     const rows = await this.attendance.listInRange(from, to, {
-      excludeEmployeeIds: [...excluded],
       excludeEmploymentStatuses: LEFT_STATUSES,
     });
     const byEmployee = new Map<string, AttendanceRecordView[]>();

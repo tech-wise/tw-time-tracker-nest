@@ -236,9 +236,8 @@ export class ListEmployeesQueryDto {
 export class CreateEmployeeExceptionDto {
   @ApiProperty({
     enum: EMPLOYEE_EXCEPTION_TYPES,
-    example: "SKIP_PAYROLL",
-    description:
-      "SKIP_PAYROLL excludes from payroll and attendance. ATTENDANCE_WITHOUT_TIMES allows marks with no check-in/out. NO_ATTENDANCE allows leave-only marks; payroll uses leave deductions and a no-leave bonus.",
+    example: "ATTENDANCE_WITHOUT_TIMES",
+    description: "ATTENDANCE_WITHOUT_TIMES allows marks with no check-in/out (stored as null instead of office hours).",
   })
   @IsIn(EMPLOYEE_EXCEPTION_TYPES)
   type!: EmployeeExceptionType;

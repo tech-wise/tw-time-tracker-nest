@@ -337,8 +337,12 @@ export class DashboardSummaryResponse {
   @ApiProperty({ type: [DashboardMixSliceResponse] })
   mix!: DashboardMixSliceResponse[];
 
-  @ApiProperty({ type: DashboardExtraDaysResponse, description: "Extra Day marks (weekend/holiday work) in the selected period." })
-  extraDays!: DashboardExtraDaysResponse;
+  @ApiProperty({
+    type: DashboardExtraDaysResponse,
+    nullable: true,
+    description: "Extra Day marks (weekend/holiday work). Null when the range is a single expected working day (e.g. Today on a weekday).",
+  })
+  extraDays!: DashboardExtraDaysResponse | null;
 }
 
 export class DashboardCardEmployeesResponse {

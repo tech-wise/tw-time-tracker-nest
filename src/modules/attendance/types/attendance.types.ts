@@ -198,12 +198,12 @@ export type DashboardSummary = {
   /** (Present + WFH) marks / expected working-day slots. */
   healthPercent: number | null;
   mix: DashboardMixSlice[];
-  /** Work marks on weekends or company holidays in the selected period. */
+  /** Work marks on weekends or company holidays. Null when the range is a single expected working day (e.g. Today on a weekday). */
   extraDays: {
     from: string;
     to: string;
     items: DashboardEmployeeRow[];
-  };
+  } | null;
 };
 
 export type DashboardCardEmployees = {
