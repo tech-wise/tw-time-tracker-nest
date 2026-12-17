@@ -36,5 +36,6 @@ describe("Messages catalog", () => {
 
   it("exposes the attendance marked success string", () => {
     assert.equal(Messages.attendance.marked, "Attendance marked successfully.");
+    assert.equal(Messages.attendance.bulkMarked, "Attendance marked for the selected employees.");
   });
 });

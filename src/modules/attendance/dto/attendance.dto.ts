@@ -2,7 +2,7 @@
 // Boundary: Shape checks only. Whether the employee exists and whether a range is allowed are decided in the service.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 import {
@@ -41,6 +41,52 @@ export class MarkAttendanceDto {
   @ApiPropertyOptional({
     example: "09:00",
     description: "Check-in as HH:MM in the company time zone. Send both times or neither. A non-leave mark with neither time uses 09:00–18:00. Leave stores no times unless both are sent.",
+  })
+  @IsOptional()
+  @Transform(clock)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "checkInTime must be HH:MM" })
+  checkInTime?: string;
+
+  @ApiPropertyOptional({
+    example: "18:00",
+    description: "Check-out as HH:MM in the company time zone. Send both times or neither.",
+  })
+  @IsOptional()
+  @Transform(clock)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "checkOutTime must be HH:MM" })
+  checkOutTime?: string;
+}
+
+export class BulkMarkAttendanceDto {
+  @ApiProperty({ example: "2026-12-15", description: "Company calendar day to mark for every listed employee." })
+  @IsIsoDate()
+  date!: string;
+
+  @ApiProperty({
+    type: [String],
+    format: "uuid",
+    description: "Employee ids to mark. Duplicates are ignored. At least one id; at most 100 distinct ids.",
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsUUID("4", { each: true })
+  employeeIds!: string[];
+
+  @ApiProperty({ enum: ATTENDANCE_STATUSES, example: "FULL_ONSITE", description: "Applied to every successfully marked employee." })
+  @IsIn(ATTENDANCE_STATUSES)
+  status!: AttendanceStatus;
+
+  @ApiPropertyOptional({ example: "Team offsite", nullable: true, description: "Up to 255 characters. Omitting it clears an earlier note." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(255)
+  note?: string | null;
+
+  @ApiPropertyOptional({
+    example: "09:00",
+    description: "Same check-in rules as single mark: both times or neither. Non-leave with neither uses 09:00–18:00.",
   })
   @IsOptional()
   @Transform(clock)

@@ -12,6 +12,8 @@ import {
   AttendanceStatus,
   AttendanceStatusOption,
   AttendanceSummary,
+  BulkMarkAttendanceResult,
+  BulkMarkSkipped,
   DailyAttendanceEmployee,
   DailyAttendancePage,
   DailyAttendanceRow,
@@ -73,6 +75,31 @@ export class DevicePunchResponse {
 
   @ApiProperty({ type: AttendanceEntryResponse })
   attendance!: AttendanceEntryResponse;
+}
+
+export class BulkMarkSkippedResponse implements BulkMarkSkipped {
+  @ApiProperty({ format: "uuid" })
+  employeeId!: string;
+
+  @ApiProperty({
+    example: "The employee has left, so their attendance is closed. Change the employee status first to reopen it",
+    description: "Why this employee was not marked (unknown, CEO, leaver, or locked date is refused for the whole request).",
+  })
+  reason!: string;
+}
+
+export class BulkMarkAttendanceResponse implements BulkMarkAttendanceResult {
+  @ApiProperty({ example: "2026-12-15" })
+  date!: string;
+
+  @ApiProperty({ type: [AttendanceEntryResponse], description: "Marks written for this request, in employeeIds order (duplicates collapsed)." })
+  items!: AttendanceEntryResponse[];
+
+  @ApiProperty({
+    type: [BulkMarkSkippedResponse],
+    description: "Employees that could not be marked. Other employees still succeed.",
+  })
+  skipped!: BulkMarkSkippedResponse[];
 }
 
 export class AttendanceSummaryResponse implements AttendanceSummary {
