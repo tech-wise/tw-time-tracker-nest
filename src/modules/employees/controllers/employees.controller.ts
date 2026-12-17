@@ -71,10 +71,10 @@ export class EmployeesController {
   @Get()
   @RequirePermissions("employees.read")
   @ApiOperation({ summary: "List employees, one page at a time" })
-  @ApiDataResponse(200, EmployeePageResponse, "Employees ordered by employee id, with the page and the total.")
+  @ApiDataResponse(200, EmployeePageResponse, "Employees ordered by employee id, with the page and the total. CEO employees are included only for a CEO login.")
   @ApiErrorResponses([{ status: 400, description: "A query value failed validation." }, signedIn, needsPermission("employees.read")])
-  list(@Query() query: ListEmployeesQueryDto): Promise<EmployeePage> {
-    return this.employees.list(query);
+  list(@Query() query: ListEmployeesQueryDto, @Req() req: AuthenticatedRequest): Promise<EmployeePage> {
+    return this.employees.list(query, req.auth.user.role.slug);
   }
 
   @Get(":id/avatar")
@@ -82,8 +82,12 @@ export class EmployeesController {
   @ApiOperation({ summary: "Download an employee's avatar image" })
   @ApiProduces("image/jpeg", "image/png", "image/webp")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee, { status: 404, description: "The employee has no avatar." }])
-  async avatar(@Param("id", ParseUUIDPipe) id: string, @Res({ passthrough: false }) res: Response): Promise<void> {
-    const file = await this.employees.readAvatar(id);
+  async avatar(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+    @Res({ passthrough: false }) res: Response,
+  ): Promise<void> {
+    const file = await this.employees.readAvatar(id, req.auth.user.role.slug);
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.send(file.buffer);
@@ -92,10 +96,10 @@ export class EmployeesController {
   @Get(":id")
   @RequirePermissions("employees.read")
   @ApiOperation({ summary: "Read one employee" })
-  @ApiDataResponse(200, EmployeeResponse, "The employee with its department.")
+  @ApiDataResponse(200, EmployeeResponse, "The employee with its department. CEO employees are visible only to a CEO login.")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
-  get(@Param("id", ParseUUIDPipe) id: string): Promise<EmployeeView> {
-    return this.employees.get(id);
+  get(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<EmployeeView> {
+    return this.employees.get(id, req.auth.user.role.slug);
   }
 
   @Post()
@@ -131,11 +135,12 @@ export class EmployeesController {
     type: UpdateEmployeeDto,
   })
   @ApiOperation({ summary: "Change an employee; optional avatar replace via multipart" })
-  @ApiDataResponse(200, EmployeeResponse, "The employee after the change. The employee id cannot change. An empty body changes nothing. Sending avatar replaces the previous file.")
+  @ApiDataResponse(200, EmployeeResponse, "The employee after the change. The employee id cannot change. An empty body changes nothing. Sending avatar replaces the previous file. CEO profiles are editable only by a CEO login.")
   @ApiErrorResponses([
     { status: 400, description: "The id is not a UUID, a field failed validation, departmentId matches no department, or the avatar is invalid." },
     signedIn,
     needsPermission("employees.manage"),
+    { status: 403, description: "Only a CEO user can edit the CEO employee profile." },
     noEmployee,
     duplicate,
   ])
@@ -143,8 +148,9 @@ export class EmployeesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateEmployeeDto,
     @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<EmployeeView>> {
-    return crudUpdated(await this.employees.update(id, body, toAvatarFile(file)));
+    return crudUpdated(await this.employees.update(id, body, toAvatarFile(file), req.auth.user.role.slug));
   }
 
   @Get(":id/exceptions")
@@ -152,8 +158,11 @@ export class EmployeesController {
   @ApiOperation({ summary: "List attendance exceptions for one employee (check-in/out optional)" })
   @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent. Only ATTENDANCE_WITHOUT_TIMES.")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
-  exceptions(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: EmployeeExceptionView[] }> {
-    return this.employees.listExceptions(id).then((items) => ({ items }));
+  exceptions(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<{ items: EmployeeExceptionView[] }> {
+    return this.employees.listExceptions(id, req.auth.user.role.slug).then((items) => ({ items }));
   }
 
   @Post(":id/exceptions")
@@ -169,14 +178,14 @@ export class EmployeesController {
     signedIn,
     needsPermission("employees.manage"),
     noEmployee,
-    { status: 409, description: "An overlapping exception of the same type already exists." },
+    { status: 409, description: "An overlapping exception of the same type already exists, or the employee is the CEO." },
   ])
   async createException(
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: CreateEmployeeExceptionDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<EmployeeExceptionView>> {
-    return recordAdded(await this.employees.createException(id, body, req.auth.user.id));
+    return recordAdded(await this.employees.createException(id, body, req.auth.user.id, req.auth.user.role.slug));
   }
 
   @Patch(":id/exceptions/:exceptionId")
@@ -189,14 +198,15 @@ export class EmployeesController {
     needsPermission("employees.manage"),
     noEmployee,
     { status: 404, description: "No exception has this id for the employee." },
-    { status: 409, description: "An overlapping exception of the same type already exists." },
+    { status: 409, description: "An overlapping exception of the same type already exists, or the employee is the CEO." },
   ])
   async updateException(
     @Param("id", ParseUUIDPipe) id: string,
     @Param("exceptionId", ParseUUIDPipe) exceptionId: string,
     @Body() body: UpdateEmployeeExceptionDto,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<EmployeeExceptionView>> {
-    return crudUpdated(await this.employees.updateException(id, exceptionId, body));
+    return crudUpdated(await this.employees.updateException(id, exceptionId, body, req.auth.user.role.slug));
   }
 
   @Delete(":id/exceptions/:exceptionId")
@@ -209,12 +219,14 @@ export class EmployeesController {
     needsPermission("employees.manage"),
     noEmployee,
     { status: 404, description: "No exception has this id for the employee." },
+    { status: 409, description: "The employee is the CEO." },
   ])
   async removeException(
     @Param("id", ParseUUIDPipe) id: string,
     @Param("exceptionId", ParseUUIDPipe) exceptionId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<Record<string, never>>> {
-    await this.employees.removeException(id, exceptionId);
+    await this.employees.removeException(id, exceptionId, req.auth.user.role.slug);
     return crudDeleted();
   }
 
@@ -223,8 +235,11 @@ export class EmployeesController {
   @ApiOperation({ summary: "Read the employment status history of one employee, oldest first" })
   @ApiDataResponse(200, EmployeeStatusHistoryResponse, "Every status the employee has had, starting with the opening row. The last item is the current status.")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
-  statusHistory(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: EmployeeStatusChange[] }> {
-    return this.employees.statusHistory(id).then((items) => ({ items }));
+  statusHistory(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<{ items: EmployeeStatusChange[] }> {
+    return this.employees.statusHistory(id, req.auth.user.role.slug).then((items) => ({ items }));
   }
 
   @Post(":id/status")
@@ -236,10 +251,10 @@ export class EmployeesController {
     signedIn,
     needsPermission("employees.manage"),
     noEmployee,
-    { status: 409, description: "The employee already has this status, or the status changed in the meantime." },
+    { status: 409, description: "The employee already has this status, the status changed in the meantime, or the employee is the CEO." },
   ])
   async changeStatus(@Param("id", ParseUUIDPipe) id: string, @Body() body: ChangeEmployeeStatusDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<EmployeeStatusChange>> {
-    return crudUpdated(await this.employees.changeStatus(id, body, req.auth.user.id));
+    return crudUpdated(await this.employees.changeStatus(id, body, req.auth.user.id, req.auth.user.role.slug));
   }
 
   @Delete(":id")
@@ -247,8 +262,8 @@ export class EmployeesController {
   @ApiOperation({ summary: "Delete an employee that has no user account. Its status history and avatar go with it" })
   @ApiEmptyDataResponse(200, "The employee is deleted.", Messages.common.deleted)
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.manage"), noEmployee, { status: 409, description: "The employee has a user account." }])
-  async remove(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<Record<string, never>>> {
-    await this.employees.remove(id);
+  async remove(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<ControllerResult<Record<string, never>>> {
+    await this.employees.remove(id, req.auth.user.role.slug);
     return crudDeleted();
   }
 }

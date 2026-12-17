@@ -3,6 +3,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { fromDbDate, toDbDate } from "../../../common/calendar";
+import { ROLES_RULES } from "../../../config/roles.rules";
 import { PrismaService } from "../../../database/prisma.service";
 import {
   AddAttendanceCommentCommand,
@@ -15,6 +16,11 @@ import {
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { AttendanceLogListResult, AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
+
+// CEO calculates payroll and is omitted from workforce attendance lists and dashboard marks.
+const notCeoEmployee: Prisma.EmployeeWhereInput = {
+  NOT: { user: { is: { role: { slug: ROLES_RULES.ceoRoleSlug } } } },
+};
 
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
 
@@ -147,6 +153,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       date: { gte: toDbDate(query.from), lte: toDbDate(query.to) },
       ...(query.statuses && query.statuses.length > 0 ? { status: { in: [...query.statuses] } } : {}),
       employee: {
+        ...notCeoEmployee,
         ...(query.departmentIds && query.departmentIds.length > 0 ? { departmentId: { in: query.departmentIds } } : {}),
         ...(includeIds || excludeIds
           ? {
@@ -261,6 +268,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     return {
       date: { gte: toDbDate(from), lte: toDbDate(to) },
       employee: {
+        ...notCeoEmployee,
         ...(options?.excludeEmploymentStatuses
           ? { employmentStatus: { notIn: [...options.excludeEmploymentStatuses] } }
           : {}),

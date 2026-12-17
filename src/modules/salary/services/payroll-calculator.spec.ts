@@ -55,8 +55,29 @@ describe("calculatePay", () => {
     assert.equal(calculatePay(input({ marks })).netCents, 2_200_000);
   });
 
-  it("does not deduct an unmarked working day but skips the bonus after month end", () => {
+  it("deducts unmarked working days on or before today and skips the bonus after month end", () => {
     const marks = marksFor(WEEKDAYS.slice(1), "FULL_ONSITE");
+    assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      extraDays: 0,
+      netCents: 2_000_000,
+    });
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      extraDays: 0,
+      netCents: 2_000_000,
+    });
+  });
+
+  it("does not deduct unmarked working days that are still in the future", () => {
+    const throughToday = WEEKDAYS.filter((day) => day <= "2026-11-15");
+    assert.equal(throughToday.length, 10);
+    const marks = marksFor(throughToday, "FULL_ONSITE");
+    // Future unmarked weekdays stay payable in a mid-month draft; they deduct only once today passes them.
     assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), {
       workingDays: 21,
       payableDays: 21,
@@ -64,6 +85,12 @@ describe("calculatePay", () => {
       extraDays: 0,
       netCents: 2_100_000,
     });
+  });
+
+  it("deducts half for one HALF_ONSITE and still awards half the perfect-attendance bonus", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set(WEEKDAYS[0]!, "HALF_ONSITE");
+    // 21 employed − 0.5 half + 0.5 bonus = 21
     assert.deepEqual(calculatePay(input({ marks })), {
       workingDays: 21,
       payableDays: 21,
@@ -73,7 +100,7 @@ describe("calculatePay", () => {
     });
   });
 
-  it("deducts half for HALF_ONSITE and HALF_WFH and skips the bonus", () => {
+  it("deducts for two half days and skips the bonus", () => {
     const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
     marks.set(WEEKDAYS[0]!, "HALF_ONSITE");
     marks.set(WEEKDAYS[1]!, "HALF_WFH");
@@ -246,8 +273,9 @@ describe("calculatePay", () => {
   });
 
   it("rounds to the nearest cent, halves upward", () => {
-    const marks = new Map<string, AttendanceStatus>();
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
     marks.set(WEEKDAYS[0]!, "HALF_ONSITE");
+    // Mid-month: 21 − 0.5 half, no bonus yet → 20.5 payable → 100000 * 20.5 / 21
     assert.equal(calculatePay(input({ baseCents: 100_000, marks, today: "2026-11-15" })).netCents, 97_619);
   });
 

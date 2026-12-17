@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CompanyCalendar } from "../../../common/company-calendar";
-import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
+import { ROLES_RULES } from "../../../config/roles.rules";
 import { PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
 import { DiskAvatarStorage } from "../adapters/avatar-storage";
@@ -59,6 +60,7 @@ class FakeEmployeesRepository extends EmployeesRepository {
   updated: UpdateEmployeeCommand[] = [];
   removed: string[] = [];
   history: EmployeeStatusChange[];
+  loginRoles = new Map<string, string>();
 
   constructor(readonly rows: EmployeeView[]) {
     super();
@@ -66,10 +68,18 @@ class FakeEmployeesRepository extends EmployeesRepository {
   }
 
   async list(query: EmployeeQuery): Promise<EmployeePage> {
-    return { items: this.rows, page: query.page, pageSize: query.pageSize, total: this.rows.length };
+    const exclude = new Set(query.excludeRoleSlugs ?? []);
+    const items = this.rows.filter((row) => {
+      const role = this.loginRoles.get(row.id);
+      return !(role && exclude.has(role));
+    });
+    return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   }
   async findById(id: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.id === id) ?? null;
+  }
+  async hasLoginRole(employeeId: string, roleSlug: string): Promise<boolean> {
+    return this.loginRoles.get(employeeId) === roleSlug;
   }
   async findByUserId(userId: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.userId === userId) ?? null;
@@ -340,6 +350,55 @@ describe("EmployeesService.remove", () => {
     await service.remove("e1");
     assert.deepEqual(repository.removed, ["e1"]);
     assert.deepEqual(avatars.removed, ["e1"]);
+  });
+});
+
+describe("EmployeesService CEO visibility", () => {
+  function setupWithCeo(): ReturnType<typeof setup> {
+    const ceo = { ...employee("ceo1", "u-ceo"), employeeId: "TE2501001", firstName: "Faisal", lastName: "CEO" };
+    const staff = employee("e1", null);
+    const ctx = setup([ceo, staff]);
+    ctx.repository.loginRoles.set("ceo1", ROLES_RULES.ceoRoleSlug);
+    return ctx;
+  }
+
+  it("hides CEO employees from non-CEO list and get callers", async () => {
+    const { service } = setupWithCeo();
+    const adminList = await service.list({ page: 1, pageSize: 20 }, "ADMINISTRATOR");
+    assert.deepEqual(
+      adminList.items.map((row) => row.id),
+      ["e1"],
+    );
+    await assert.rejects(service.get("ceo1", "ADMINISTRATOR"), NotFoundError);
+    await assert.rejects(service.getByEmployeeCode("TE2501001", "ADMINISTRATOR"), NotFoundError);
+  });
+
+  it("lets a CEO viewer see and edit CEO employees", async () => {
+    const { service, repository } = setupWithCeo();
+    const ceoList = await service.list({ page: 1, pageSize: 20 }, ROLES_RULES.ceoRoleSlug);
+    assert.deepEqual(
+      ceoList.items.map((row) => row.id).sort(),
+      ["ceo1", "e1"],
+    );
+    assert.equal((await service.get("ceo1", ROLES_RULES.ceoRoleSlug)).id, "ceo1");
+    await service.update("ceo1", { designation: "Chief Executive" }, undefined, ROLES_RULES.ceoRoleSlug);
+    assert.equal(repository.updated[0]?.designation, "Chief Executive");
+  });
+
+  it("keeps CEO out of internal roster lists that omit viewerRoleSlug", async () => {
+    const { service } = setupWithCeo();
+    const payrollList = await service.list({ page: 1, pageSize: 20 });
+    assert.deepEqual(
+      payrollList.items.map((row) => row.id),
+      ["e1"],
+    );
+  });
+
+  it("blocks CEO operational actions and non-CEO profile edits", async () => {
+    const { service } = setupWithCeo();
+    await assert.rejects(service.requireNotCeoOperational("ceo1", "blocked"), ConflictError);
+    await assert.rejects(service.changeStatus("ceo1", { status: "PERMANENT" }, "u1"), ConflictError);
+    await assert.rejects(service.update("ceo1", { designation: "X" }), PermissionDeniedError);
   });
 });
 

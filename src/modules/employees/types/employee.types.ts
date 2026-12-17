@@ -120,6 +120,8 @@ export type EmployeeQuery = {
   employmentStatus?: EmploymentStatus;
   // Leaves out employees with any of these statuses.
   excludeEmploymentStatuses?: readonly EmploymentStatus[];
+  // Leaves out employees whose linked login has any of these role slugs (e.g. CEO).
+  excludeRoleSlugs?: readonly string[];
   search?: string;
 };
 

@@ -15,6 +15,8 @@ import { DEFAULT_PAY_POLICY, SALARY_RULES } from "../../../config/salary.rules";
 import { formatMoney, parseMoney } from "./money";
 import { calculatePay } from "./payroll-calculator";
 
+const CEO_EXCLUDED = "The CEO is not included in payroll";
+
 type Calculation = { payslips: NewPayslip[]; skipped: SkippedEmployee[] };
 
 @Injectable()
@@ -39,8 +41,8 @@ export class PayrollService {
   }
 
   // Payslips of one employee, newest month first. Throws NotFoundError for an unknown employee.
-  async employeePayslips(employeeId: string): Promise<PayslipView[]> {
-    await this.employees.get(employeeId);
+  async employeePayslips(employeeId: string, viewerRoleSlug?: string): Promise<PayslipView[]> {
+    await this.requirePayrollEmployee(employeeId, viewerRoleSlug);
     return this.salary.listPayslipsForEmployee(employeeId);
   }
 
@@ -69,7 +71,7 @@ export class PayrollService {
   // Creates the month's DRAFT period when missing, then writes or replaces that one employee's payslip. Works mid-month and for mid-month leavers.
   async generateEmployeePayslip(employeeId: string, year: number, month: number): Promise<PayslipView> {
     this.requireMonthNotAfterToday(year, month);
-    const employee = await this.employees.get(employeeId);
+    const employee = await this.requirePayrollEmployee(employeeId);
     let period = await this.salary.findPeriodByMonth(year, month);
     if (!period) {
       period = await this.salary.createPeriod(year, month, [], new Date());
@@ -110,6 +112,14 @@ export class PayrollService {
       throw new NotFoundError("Payroll period");
     }
     return period;
+  }
+
+  private async requirePayrollEmployee(employeeId: string, viewerRoleSlug?: string): Promise<EmployeeView> {
+    const employee = await this.employees.get(employeeId, viewerRoleSlug);
+    if (await this.employees.isCeo(employeeId)) {
+      throw new ConflictError(CEO_EXCLUDED);
+    }
+    return employee;
   }
 
   // One payslip per employed employee that has a rate for the month. The rate is the one in effect on the month's last day.

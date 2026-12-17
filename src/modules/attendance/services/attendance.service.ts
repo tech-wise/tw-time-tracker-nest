@@ -5,6 +5,8 @@ import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { addDays, daysBetween, eachExpectedWorkingDay, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
+import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
+import { CEO_WORKFORCE_MESSAGES } from "../../../config/roles.rules";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
@@ -31,7 +33,6 @@ import {
   UnmarkedAttendanceQuery,
   UpdateAttendanceCommentCommand,
 } from "../types";
-import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { deriveDeviceStatus } from "./device-status";
 import { defaultUnmarkedRange, isPastUnmarkedEditDeadline, unmarkedEditDeadline } from "./unmarked-lock";
@@ -157,6 +158,7 @@ export class AttendanceService {
   // Status is derived from ATTENDANCE_RULES (late / early / min duration). Admin MANUAL marking does not use these rules.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
     const employee = await this.resolveDeviceEmployee(command);
+    await this.employees.requireNotCeoOperational(employee.id, CEO_WORKFORCE_MESSAGES.noAttendance);
     if (hasLeft(employee)) {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
     }
@@ -364,6 +366,7 @@ export class AttendanceService {
   }
 
   private async requireAttendanceRecordable(employeeId: string, _date: string, _status: AttendanceStatus | null): Promise<void> {
+    await this.employees.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noAttendance);
     await this.requireActive(employeeId);
   }
 

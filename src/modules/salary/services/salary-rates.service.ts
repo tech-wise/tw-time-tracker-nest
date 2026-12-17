@@ -3,6 +3,7 @@
 import { Injectable } from "@nestjs/common";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError } from "../../../common/domain-errors";
+import { CEO_WORKFORCE_MESSAGES } from "../../../config/roles.rules";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { SalaryRepository } from "../repositories/salary.repository";
 import { DEFAULT_CURRENCY, SalaryRateHistory, SalaryRateView, SetSalaryRateCommand } from "../types";
@@ -17,8 +18,8 @@ export class SalaryRatesService {
   ) {}
 
   // Every rate, newest first, and the one in effect today. Throws NotFoundError for an unknown employee.
-  async history(employeeId: string): Promise<SalaryRateHistory> {
-    await this.employees.get(employeeId);
+  async history(employeeId: string, viewerRoleSlug?: string): Promise<SalaryRateHistory> {
+    await this.employees.get(employeeId, viewerRoleSlug);
     const items = await this.salary.listRates(employeeId);
     const today = this.calendar.today();
     const current = items.find((rate) => rate.effectiveFrom <= today && (rate.effectiveTo === null || rate.effectiveTo >= today)) ?? null;
@@ -27,8 +28,9 @@ export class SalaryRatesService {
 
   // The new rate starts on effectiveFrom (default today) and the open rate ends the day before.
   // The start must be after the open rate's start, so earlier rows are never rewritten. The same amount and currency again is refused.
-  async set(employeeId: string, command: SetSalaryRateCommand, setByUserId: string): Promise<SalaryRateView> {
-    await this.employees.get(employeeId);
+  async set(employeeId: string, command: SetSalaryRateCommand, setByUserId: string, viewerRoleSlug?: string): Promise<SalaryRateView> {
+    await this.employees.get(employeeId, viewerRoleSlug);
+    await this.employees.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noSalary);
     const cents = parseMoney(command.amount);
     if (cents === null || cents <= 0) {
       throw new InvalidInputError([{ field: "amount", message: "amount must be greater than 0, with at most 10 whole digits and 2 decimals" }]);

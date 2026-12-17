@@ -65,6 +65,8 @@ const employees = {
     const items = known.map(employee).filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus));
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   },
+  isCeo: async () => false,
+  requireNotCeoOperational: async () => undefined,
   hasActiveException: async () => false,
   employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;

@@ -32,8 +32,8 @@ export class EmployeeSalaryController {
   @ApiOperation({ summary: "Read an employee's salary rate and its history" })
   @ApiDataResponse(200, SalaryRateHistoryResponse, "The rate in effect today and every rate, newest first.")
   @ApiErrorResponses([badId, signedIn, needsPermission("salary.read"), noEmployee])
-  history(@Param("id", ParseUUIDPipe) id: string): Promise<SalaryRateHistory> {
-    return this.rates.history(id);
+  history(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<SalaryRateHistory> {
+    return this.rates.history(id, req.auth.user.role.slug);
   }
 
   @Put("salary-rate")
@@ -45,10 +45,10 @@ export class EmployeeSalaryController {
     signedIn,
     needsPermission("salary.manage"),
     noEmployee,
-    { status: 409, description: "The employee already has this amount and currency, or the rate changed at the same moment." },
+    { status: 409, description: "The employee already has this amount and currency, the rate changed at the same moment, or the employee is the CEO." },
   ])
   async set(@Param("id", ParseUUIDPipe) id: string, @Body() body: SetSalaryRateDto, @Req() req: AuthenticatedRequest): Promise<ControllerResult<SalaryRateView>> {
-    return crudUpdated(await this.rates.set(id, body, req.auth.user.id));
+    return crudUpdated(await this.rates.set(id, body, req.auth.user.id, req.auth.user.role.slug));
   }
 
   @Get("payslips")
@@ -56,8 +56,8 @@ export class EmployeeSalaryController {
   @ApiOperation({ summary: "Read an employee's payslips, newest month first" })
   @ApiDataResponse(200, PayslipListResponse, "One payslip per payroll period the employee is in.")
   @ApiErrorResponses([badId, signedIn, needsPermission("salary.read"), noEmployee])
-  async payslips(@Param("id", ParseUUIDPipe) id: string): Promise<{ items: PayslipView[] }> {
-    return { items: await this.payroll.employeePayslips(id) };
+  async payslips(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<{ items: PayslipView[] }> {
+    return { items: await this.payroll.employeePayslips(id, req.auth.user.role.slug) };
   }
 
   @Post("payslips")
@@ -69,7 +69,7 @@ export class EmployeeSalaryController {
     signedIn,
     needsPermission("salary.manage"),
     noEmployee,
-    { status: 409, description: "The period is finalized, the employee has no rate, or they were not employed in that month." },
+    { status: 409, description: "The period is finalized, the employee has no rate, they were not employed in that month, or the employee is the CEO." },
   ])
   async generatePayslip(@Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateEmployeePayslipDto): Promise<ControllerResult<PayslipView>> {
     return recordAdded(await this.payroll.generateEmployeePayslip(id, body.year, body.month));
