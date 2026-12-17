@@ -29,8 +29,10 @@ import {
   DashboardInsightMetric,
   DashboardInsightPeriod,
   DashboardInsights,
+  DashboardMixSlice,
   DashboardPeriod,
   DashboardSummary,
+  DashboardSummaryCard,
 } from "../types";
 import { labelFor } from "./attendance-labels";
 
@@ -39,6 +41,14 @@ const MAX_DASHBOARD_RANGE_DAYS = ATTENDANCE_RULES.maxRangeDays;
 const PRESENT: ReadonlySet<AttendanceStatus> = new Set(["FULL_ONSITE", "HALF_ONSITE", "HALF_ONSITE_HALF_WFH"]);
 const WFH: ReadonlySet<AttendanceStatus> = new Set(["FULL_WFH", "HALF_WFH"]);
 
+type PeriodTotals = {
+  cards: Array<Omit<DashboardSummaryCard, "delta">>;
+  coveragePercent: number | null;
+  punctualityPercent: number | null;
+  healthPercent: number | null;
+  mix: DashboardMixSlice[];
+};
+
 function lateAfterMinutes(): number {
   const [h, m] = ATTENDANCE_RULES.lateAfter.split(":").map(Number);
   return h! * 60 + m!;
@@ -46,6 +56,18 @@ function lateAfterMinutes(): number {
 
 function minDate(a: string, b: string): string {
   return a <= b ? a : b;
+}
+
+function percent(part: number, whole: number): number | null {
+  if (whole <= 0) return null;
+  return Math.round((part / whole) * 1000) / 10;
+}
+
+/** Previous window of the same length ending the day before `from`. */
+function previousEqualRange(from: string, to: string): { from: string; to: string } {
+  const span = daysBetween(from, to);
+  const prevTo = addDays(from, -1);
+  return { from: addDays(prevTo, -span), to: prevTo };
 }
 
 function formatMinutes(total: number | null): string {
@@ -80,9 +102,32 @@ export class DashboardService {
 
   async summary(period: DashboardPeriod, from?: string, to?: string): Promise<DashboardSummary> {
     const range = this.resolveCardPeriod(period, from, to);
-    const { roster, byEmployee } = await this.load(range.from, range.to);
-    const cards = this.buildCards(roster, byEmployee, range.asOf, range.anyDay);
-    return { period, from: range.from, to: range.to, asOf: range.asOf, cards };
+    const previous = previousEqualRange(range.from, range.to);
+    const loadFrom = minDate(previous.from, range.from);
+    const { roster, byEmployee } = await this.load(loadFrom, range.to);
+    const current = this.computePeriodTotals(roster, byEmployee, range.from, range.to);
+    const prior = this.computePeriodTotals(roster, byEmployee, previous.from, previous.to);
+    const priorByKey = new Map(prior.cards.map((card) => [card.key, card.count]));
+    const cards = current.cards.map((card) => ({
+      ...card,
+      delta: card.count - (priorByKey.get(card.key) ?? 0),
+    }));
+    return {
+      period,
+      from: range.from,
+      to: range.to,
+      asOf: range.asOf,
+      cards,
+      coveragePercent: current.coveragePercent,
+      punctualityPercent: current.punctualityPercent,
+      healthPercent: current.healthPercent,
+      mix: current.mix,
+      topLate: {
+        from: range.from,
+        to: range.to,
+        items: this.listTopLate(roster, byEmployee, range.from, range.to, 8),
+      },
+    };
   }
 
   async cardEmployees(
@@ -93,11 +138,7 @@ export class DashboardService {
   ): Promise<DashboardCardEmployees> {
     const range = this.resolveCardPeriod(period, from, to);
     const { roster, byEmployee } = await this.load(range.from, range.to);
-    const items = roster
-      .filter((employee) => this.matchesCard(card, byEmployee.get(employee.id) ?? [], range.asOf, range.anyDay))
-      .map((employee) =>
-        this.toRow(employee, this.detailForCard(card, byEmployee.get(employee.id) ?? [], range.asOf, range.anyDay)),
-      );
+    const items = this.listCardRows(card, roster, byEmployee, range.from, range.to);
     return { period, card, from: range.from, to: range.to, asOf: range.asOf, items };
   }
 
@@ -325,94 +366,184 @@ export class DashboardService {
     return { roster, byEmployee };
   }
 
-  private buildCards(
+  // Mark counts + coverage / punctuality / health for from..to (not unique people).
+  private computePeriodTotals(
     roster: EmployeeView[],
     byEmployee: Map<string, AttendanceRecordView[]>,
-    asOf: string,
-    anyDay: boolean,
-  ): DashboardSummary["cards"] {
-    const counts: Record<DashboardCardKey, number> = {
-      total: roster.length,
-      present: 0,
-      on_leave: 0,
-      late: 0,
-      wfh: 0,
-      unknown: 0,
-    };
+    from: string,
+    to: string,
+  ): PeriodTotals {
+    const weekdays = eachDay(from, to).filter((day) => !isWeekend(day));
+    const lateThreshold = lateAfterMinutes();
+    const singleDay = from === to;
+    const expected = roster.length * weekdays.length;
+    let present = 0;
+    let onLeave = 0;
+    let late = 0;
+    let wfh = 0;
+    let unmarked = 0;
+    let timed = 0;
+    let onTime = 0;
+    const peoplePresent = new Set<string>();
+    const peopleLeave = new Set<string>();
+    const peopleLate = new Set<string>();
+    const peopleWfh = new Set<string>();
+    const peopleUnmarked = new Set<string>();
+
     for (const employee of roster) {
-      const records = byEmployee.get(employee.id) ?? [];
-      if (this.matchesCard("present", records, asOf, anyDay)) counts.present += 1;
-      if (this.matchesCard("on_leave", records, asOf, anyDay)) counts.on_leave += 1;
-      if (this.matchesCard("late", records, asOf, anyDay)) counts.late += 1;
-      if (this.matchesCard("wfh", records, asOf, anyDay)) counts.wfh += 1;
-      if (this.matchesCard("unknown", records, asOf, anyDay)) counts.unknown += 1;
+      const records = (byEmployee.get(employee.id) ?? []).filter((row) => row.date >= from && row.date <= to);
+      const byDate = new Map(records.map((row) => [row.date, row]));
+      for (const record of records) {
+        if (PRESENT.has(record.status)) {
+          present += 1;
+          peoplePresent.add(employee.id);
+        }
+        if (record.status === "LEAVE") {
+          onLeave += 1;
+          peopleLeave.add(employee.id);
+        }
+        if (WFH.has(record.status)) {
+          wfh += 1;
+          peopleWfh.add(employee.id);
+        }
+        if (record.checkInAt) {
+          timed += 1;
+          const arrival = minutesInZone(new Date(record.checkInAt), this.config.timeZone);
+          if (arrival > lateThreshold) {
+            late += 1;
+            peopleLate.add(employee.id);
+          } else {
+            onTime += 1;
+          }
+        }
+      }
+      for (const day of weekdays) {
+        if (!byDate.has(day)) {
+          unmarked += 1;
+          peopleUnmarked.add(employee.id);
+        }
+      }
     }
-    return [
-      { key: "total", label: "Total employees", count: counts.total },
-      { key: "present", label: "Present", count: counts.present },
-      { key: "on_leave", label: "On leave", count: counts.on_leave },
-      { key: "late", label: "Late", count: counts.late },
-      { key: "wfh", label: "WFH", count: counts.wfh },
-      { key: "unknown", label: "Unknown status", count: counts.unknown },
+
+    const marked = Math.max(0, expected - unmarked);
+    const unknownLabel = singleDay ? "Unknown status" : "Unmarked";
+    const mix: DashboardMixSlice[] = [
+      { key: "present", label: "Present", count: present, percent: percent(present, expected) },
+      { key: "wfh", label: "WFH", count: wfh, percent: percent(wfh, expected) },
+      { key: "on_leave", label: "On leave", count: onLeave, percent: percent(onLeave, expected) },
+      { key: "unknown", label: unknownLabel, count: unmarked, percent: percent(unmarked, expected) },
     ];
+
+    return {
+      cards: [
+        { key: "total", label: "Employees", count: roster.length, people: roster.length },
+        { key: "present", label: "Present", count: present, people: peoplePresent.size },
+        { key: "on_leave", label: "On leave", count: onLeave, people: peopleLeave.size },
+        { key: "late", label: "Late", count: late, people: peopleLate.size },
+        { key: "wfh", label: "WFH", count: wfh, people: peopleWfh.size },
+        { key: "unknown", label: unknownLabel, count: unmarked, people: peopleUnmarked.size },
+      ],
+      coveragePercent: percent(marked, expected),
+      punctualityPercent: percent(onTime, timed),
+      healthPercent: percent(present + wfh, expected),
+      mix,
+    };
   }
 
-  // today: match asOf. week/month: match if any weekday in range qualifies (unknown always uses asOf).
-  private matchesCard(card: DashboardCardKey, records: AttendanceRecordView[], asOf: string, anyDay: boolean): boolean {
-    if (card === "total") return true;
-    if (card === "unknown") return !records.some((row) => row.date === asOf);
-    const candidates = anyDay
-      ? records.filter((row) => !isWeekend(row.date))
-      : records.filter((row) => row.date === asOf);
-    if (card === "present") return candidates.some((row) => PRESENT.has(row.status));
-    if (card === "on_leave") return candidates.some((row) => row.status === "LEAVE");
-    if (card === "wfh") return candidates.some((row) => WFH.has(row.status));
-    if (card === "late") {
-      const threshold = lateAfterMinutes();
-      return candidates.some((row) => {
-        if (!row.checkInAt) return false;
-        return minutesInZone(new Date(row.checkInAt), this.config.timeZone) > threshold;
-      });
-    }
-    return false;
-  }
-
-  private detailForCard(
+  private listCardRows(
     card: DashboardCardKey,
-    records: AttendanceRecordView[],
-    asOf: string,
-    anyDay: boolean,
-  ): string | null {
-    if (card === "total") return null;
-    if (card === "unknown") return "Not marked";
-    const candidates = anyDay
-      ? records.filter((row) => !isWeekend(row.date))
-      : records.filter((row) => row.date === asOf);
-    if (card === "present") {
-      const match = candidates.find((row) => PRESENT.has(row.status));
-      return match ? labelFor(match.status) : null;
+    roster: EmployeeView[],
+    byEmployee: Map<string, AttendanceRecordView[]>,
+    from: string,
+    to: string,
+  ): DashboardEmployeeRow[] {
+    if (card === "total") {
+      return roster.map((employee) => this.toRow(employee, null));
     }
-    if (card === "on_leave") {
-      const days = candidates.filter((row) => row.status === "LEAVE").length;
-      return anyDay && days > 1 ? `${days} days` : "Leave";
+
+    const weekdays = eachDay(from, to).filter((day) => !isWeekend(day));
+    const lateThreshold = lateAfterMinutes();
+    const items: DashboardEmployeeRow[] = [];
+
+    for (const employee of roster) {
+      const records = (byEmployee.get(employee.id) ?? []).filter((row) => row.date >= from && row.date <= to);
+      const byDate = new Map(records.map((row) => [row.date, row]));
+
+      if (card === "unknown") {
+        for (const day of weekdays) {
+          if (!byDate.has(day)) {
+            items.push(this.toRow(employee, "Not marked", day));
+          }
+        }
+        continue;
+      }
+
+      for (const record of records) {
+        if (card === "marked") {
+          items.push(this.toRow(employee, labelFor(record.status), record.date));
+          continue;
+        }
+        if (card === "present" && PRESENT.has(record.status)) {
+          items.push(this.toRow(employee, labelFor(record.status), record.date));
+          continue;
+        }
+        if (card === "on_leave" && record.status === "LEAVE") {
+          items.push(this.toRow(employee, "Leave", record.date));
+          continue;
+        }
+        if (card === "wfh" && WFH.has(record.status)) {
+          items.push(this.toRow(employee, labelFor(record.status), record.date));
+          continue;
+        }
+        if (card === "late") {
+          if (!record.checkInAt) continue;
+          const arrival = minutesInZone(new Date(record.checkInAt), this.config.timeZone);
+          if (arrival > lateThreshold) {
+            items.push(this.toRow(employee, `In ${formatMinutes(arrival)}`, record.date));
+          }
+        }
+      }
     }
-    if (card === "wfh") {
-      const match = candidates.find((row) => WFH.has(row.status));
-      return match ? labelFor(match.status) : null;
-    }
-    if (card === "late") {
-      const threshold = lateAfterMinutes();
-      const match = candidates.find((row) => {
-        if (!row.checkInAt) return false;
-        return minutesInZone(new Date(row.checkInAt), this.config.timeZone) > threshold;
-      });
-      if (!match?.checkInAt) return null;
-      return `In ${formatMinutes(minutesInZone(new Date(match.checkInAt), this.config.timeZone))}`;
-    }
-    return null;
+
+    items.sort((left, right) => {
+      const byDate = (right.date ?? "").localeCompare(left.date ?? "");
+      if (byDate !== 0) return byDate;
+      return left.employeeId.localeCompare(right.employeeId);
+    });
+    return items;
   }
 
-  private toRow(employee: EmployeeView, detail: string | null): DashboardEmployeeRow {
+  private listTopLate(
+    roster: EmployeeView[],
+    byEmployee: Map<string, AttendanceRecordView[]>,
+    from: string,
+    to: string,
+    limit: number,
+  ): Array<DashboardEmployeeRow & { lateCount: number }> {
+    const lateThreshold = lateAfterMinutes();
+    const ranked: Array<DashboardEmployeeRow & { lateCount: number }> = [];
+    for (const employee of roster) {
+      const lateArrivals: number[] = [];
+      for (const record of byEmployee.get(employee.id) ?? []) {
+        if (record.date < from || record.date > to || !record.checkInAt) continue;
+        const arrival = minutesInZone(new Date(record.checkInAt), this.config.timeZone);
+        if (arrival > lateThreshold) lateArrivals.push(arrival);
+      }
+      if (lateArrivals.length === 0) continue;
+      const averageArrival = lateArrivals.reduce((sum, value) => sum + value, 0) / lateArrivals.length;
+      ranked.push({
+        ...this.toRow(employee, `Avg in ${formatMinutes(averageArrival)}`),
+        lateCount: lateArrivals.length,
+      });
+    }
+    ranked.sort((left, right) => {
+      if (right.lateCount !== left.lateCount) return right.lateCount - left.lateCount;
+      return left.employeeId.localeCompare(right.employeeId);
+    });
+    return ranked.slice(0, limit);
+  }
+
+  private toRow(employee: EmployeeView, detail: string | null, date?: string | null): DashboardEmployeeRow {
     return {
       id: employee.id,
       employeeId: employee.employeeId,
@@ -420,6 +551,7 @@ export class DashboardService {
       lastName: employee.lastName,
       designation: employee.designation,
       departmentName: employee.department?.name ?? null,
+      date: date ?? null,
       detail,
     };
   }

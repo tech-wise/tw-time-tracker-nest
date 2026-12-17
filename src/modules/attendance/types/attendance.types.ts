@@ -131,7 +131,7 @@ export type AttendanceLogPage = {
   total: number;
 };
 
-export const DASHBOARD_CARD_KEYS = ["total", "present", "on_leave", "late", "wfh", "unknown"] as const;
+export const DASHBOARD_CARD_KEYS = ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"] as const;
 export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
 
 export const DASHBOARD_PERIODS = [
@@ -162,13 +162,27 @@ export type DashboardEmployeeRow = {
   lastName: string;
   designation: string;
   departmentName: string | null;
+  /** ISO date when the row is a specific attendance mark or unmarked day. */
+  date?: string | null;
   detail?: string | null;
 };
 
 export type DashboardSummaryCard = {
   key: DashboardCardKey;
   label: string;
+  /** Mark count (or employee count for `total`). */
   count: number;
+  /** Unique employees contributing to `count` (same as count for `total`). */
+  people: number;
+  /** Absolute change vs the previous equal-length period (`current - prior`). */
+  delta: number;
+};
+
+export type DashboardMixSlice = {
+  key: "present" | "wfh" | "on_leave" | "unknown";
+  label: string;
+  count: number;
+  percent: number | null;
 };
 
 export type DashboardSummary = {
@@ -177,6 +191,19 @@ export type DashboardSummary = {
   to: string;
   asOf: string;
   cards: DashboardSummaryCard[];
+  /** Marked weekday slots / expected weekday slots. */
+  coveragePercent: number | null;
+  /** On-time check-ins / timed check-ins. */
+  punctualityPercent: number | null;
+  /** (Present + WFH) marks / expected weekday slots. */
+  healthPercent: number | null;
+  mix: DashboardMixSlice[];
+  /** Employees with the most late check-ins in the selected period. */
+  topLate: {
+    from: string;
+    to: string;
+    items: Array<DashboardEmployeeRow & { lateCount: number }>;
+  };
 };
 
 export type DashboardCardEmployees = {

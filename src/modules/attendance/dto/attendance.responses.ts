@@ -242,7 +242,24 @@ export class AttendanceCommentListResponse {
 }
 
 export class DashboardSummaryCardResponse {
-  @ApiProperty({ enum: ["total", "present", "on_leave", "late", "wfh", "unknown"], example: "present" })
+  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"], example: "present" })
+  key!: string;
+
+  @ApiProperty({ example: "Present" })
+  label!: string;
+
+  @ApiProperty({ example: 42, description: "Mark count in the period (employee count for total)." })
+  count!: number;
+
+  @ApiProperty({ example: 18, description: "Unique employees contributing to count." })
+  people!: number;
+
+  @ApiProperty({ example: 12, description: "Absolute change vs the previous equal-length period (current - prior)." })
+  delta!: number;
+}
+
+export class DashboardMixSliceResponse {
+  @ApiProperty({ enum: ["present", "wfh", "on_leave", "unknown"], example: "present" })
   key!: string;
 
   @ApiProperty({ example: "Present" })
@@ -250,23 +267,9 @@ export class DashboardSummaryCardResponse {
 
   @ApiProperty({ example: 42 })
   count!: number;
-}
 
-export class DashboardSummaryResponse {
-  @ApiProperty({ enum: ["today", "this_week", "this_month"], example: "today" })
-  period!: string;
-
-  @ApiProperty({ example: "2026-12-16" })
-  from!: string;
-
-  @ApiProperty({ example: "2026-12-16" })
-  to!: string;
-
-  @ApiProperty({ example: "2026-12-16" })
-  asOf!: string;
-
-  @ApiProperty({ type: [DashboardSummaryCardResponse] })
-  cards!: DashboardSummaryCardResponse[];
+  @ApiProperty({ nullable: true, type: Number, example: 62.5 })
+  percent!: number | null;
 }
 
 export class DashboardEmployeeRowResponse {
@@ -288,15 +291,66 @@ export class DashboardEmployeeRowResponse {
   @ApiProperty({ nullable: true, type: String, example: "Engineering" })
   departmentName!: string | null;
 
+  @ApiProperty({ nullable: true, type: String, example: "2026-12-16", description: "Date of the mark or unmarked day." })
+  date?: string | null;
+
   @ApiProperty({ nullable: true, type: String, example: "Full on-site" })
   detail?: string | null;
+}
+
+export class DashboardTopLateRowResponse extends DashboardEmployeeRowResponse {
+  @ApiProperty({ example: 4, description: "Late check-ins in the selected period." })
+  lateCount!: number;
+}
+
+export class DashboardTopLateResponse {
+  @ApiProperty({ example: "2026-12-01" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-17" })
+  to!: string;
+
+  @ApiProperty({ type: [DashboardTopLateRowResponse] })
+  items!: DashboardTopLateRowResponse[];
+}
+
+export class DashboardSummaryResponse {
+  @ApiProperty({ enum: ["today", "this_week", "this_month"], example: "today" })
+  period!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  from!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  to!: string;
+
+  @ApiProperty({ example: "2026-12-16" })
+  asOf!: string;
+
+  @ApiProperty({ type: [DashboardSummaryCardResponse] })
+  cards!: DashboardSummaryCardResponse[];
+
+  @ApiProperty({ nullable: true, type: Number, example: 88.5, description: "Marked weekday slots / expected slots." })
+  coveragePercent!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number, example: 74.2, description: "On-time check-ins / timed check-ins." })
+  punctualityPercent!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number, example: 81.0, description: "(Present + WFH) / expected weekday slots." })
+  healthPercent!: number | null;
+
+  @ApiProperty({ type: [DashboardMixSliceResponse] })
+  mix!: DashboardMixSliceResponse[];
+
+  @ApiProperty({ type: DashboardTopLateResponse, description: "Most late check-ins in the selected period." })
+  topLate!: DashboardTopLateResponse;
 }
 
 export class DashboardCardEmployeesResponse {
   @ApiProperty({ enum: ["today", "this_week", "this_month"] })
   period!: string;
 
-  @ApiProperty({ enum: ["total", "present", "on_leave", "late", "wfh", "unknown"] })
+  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown"] })
   card!: string;
 
   @ApiProperty({ example: "2026-12-16" })
