@@ -28,7 +28,7 @@ export class OtpService {
     await this.repository.consumeOtp(otp.id, now);
     const issued = await this.sessions.issue(otp.userId, command.meta, this.deviceToTrust(command));
     this.recordVerification(otp.userId, command);
-    return { session: await this.repository.findProfile(otp.userId), ...issued };
+    return { session: await this.repository.findProfile(otp.userId), ...issued, deviceId: command.deviceId };
   }
 
   // Missing, expired, and already-used codes all fail the same way, with no user id in the log.
@@ -64,12 +64,12 @@ export class OtpService {
     throw new InvalidOtpError();
   }
 
-  // No device cookie unless the caller asked to trust this browser. The label was derived from its User-Agent.
-  private deviceToTrust(command: VerifyLoginCode): { label: string } | undefined {
+  // No device vault update unless the caller asked to trust this browser. The label was derived from its User-Agent.
+  private deviceToTrust(command: VerifyLoginCode): { label: string; deviceId: string; existingVault: Record<string, string> } | undefined {
     if (!command.trustDevice) {
       return undefined;
     }
-    return { label: command.deviceLabel };
+    return { label: command.deviceLabel, deviceId: command.deviceId, existingVault: command.deviceVault };
   }
 
   // Trusting the browser is its own event. A code used without trust is just a successful check.

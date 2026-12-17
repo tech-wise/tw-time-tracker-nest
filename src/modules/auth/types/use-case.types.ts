@@ -6,15 +6,18 @@ import { SessionTokens } from "./session.types";
 export type LoginCommand = {
   email: string;
   password: string;
+  // Raw tw_device cookie (vault or legacy single token).
   deviceToken: string | null;
+  // Raw tw_device_id cookie (stable browser id).
+  deviceId: string | null;
   meta: RequestMeta;
 };
 
 export type LoginContext = LoginCommand & { now: Date };
 
 export type LoginResult =
-  | ({ kind: "session"; session: SessionView } & SessionTokens)
-  | { kind: "otp_required"; oneTimePassword: OneTimePasswordView };
+  | ({ kind: "session"; session: SessionView } & SessionTokens & { deviceToken?: string; deviceId?: string })
+  | ({ kind: "otp_required"; oneTimePassword: OneTimePasswordView } & { deviceId: string });
 
 export type SignInRefusal =
   | { kind: "blocked" }
@@ -31,6 +34,10 @@ export type VerifyLoginCode = {
   code: string;
   trustDevice: boolean;
   deviceLabel: string;
+  // Existing tw_device_id when present; minted by the controller when missing.
+  deviceId: string;
+  // Existing tw_device vault (may be empty).
+  deviceVault: Record<string, string>;
   meta: RequestMeta;
 };
 

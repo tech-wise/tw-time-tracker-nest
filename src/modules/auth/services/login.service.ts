@@ -9,6 +9,8 @@ import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapt
 import { loginCodeEmail, PublicLinks } from "../../../mail/transactional-email";
 import { securityEvent } from "./security-event";
 import { SessionIssuer } from "./session-issuer";
+import { isBrowserDeviceId, legacyDeviceToken, parseDeviceVault, putDeviceToken, serializeDeviceVault } from "./device-vault";
+import { randomUUID } from "node:crypto";
 
 const FAILURE_WINDOW_MS = 5 * 60 * 1000;
 // Equality, not a greater-than check: the alert fires once, on the count that crosses the threshold.
@@ -30,12 +32,17 @@ export class LoginService {
   ) {}
 
   // Password first. A trusted device returns a session; anything else emails a code.
+  // otp_required always includes a browser deviceId so OTP+trust can upsert the same binding.
   async login(command: LoginCommand): Promise<LoginResult> {
     const context = this.context(command);
     const user = await this.accountAllowedToSignIn(context);
     await this.requirePassword(user, context);
     await this.recordSuccessfulPassword(user, context);
     return (await this.sessionForTrustedDevice(user, context)) ?? (await this.sendSignInCode(user, context));
+  }
+
+  private browserDeviceId(command: LoginCommand): string {
+    return isBrowserDeviceId(command.deviceId) ? command.deviceId!.trim() : randomUUID();
   }
 
   // One clock reading for the whole attempt, and the email compared in one form.
@@ -120,12 +127,25 @@ export class LoginService {
     this.security.write(securityEvent("login_succeeded", "success", user.id, context.meta));
   }
 
-  // A matching device cookie skips the code and slides that device's expiry forward.
+  // A matching vault (or legacy) secret for this user skips the code and slides that binding's expiry forward.
   private async sessionForTrustedDevice(user: AuthUser, context: LoginContext): Promise<LoginResult | null> {
     if (!context.deviceToken) {
       return null;
     }
-    const device = await this.repository.findActiveDevice(user.id, this.crypto.sha256(context.deviceToken), context.now);
+    const vault = parseDeviceVault(context.deviceToken);
+    const vaultToken = vault[user.id];
+    const legacy = vaultToken ? null : legacyDeviceToken(context.deviceToken);
+    const secret = vaultToken ?? legacy;
+    if (!secret) {
+      return null;
+    }
+    const browserId = isBrowserDeviceId(context.deviceId) ? context.deviceId!.trim() : undefined;
+    const device = await this.repository.findActiveDevice(
+      user.id,
+      this.crypto.sha256(secret),
+      context.now,
+      browserId,
+    );
     if (!device) {
       return null;
     }
@@ -133,7 +153,14 @@ export class LoginService {
     await this.repository.touchDevice(device.id, context.now, expiresAt);
     const issued = await this.sessions.issue(user.id, context.meta);
     const session = await this.repository.findProfile(user.id);
-    return { kind: "session", session, ...issued };
+    const nextVault = vaultToken ? vault : putDeviceToken(vault, user.id, secret);
+    return {
+      kind: "session",
+      session,
+      ...issued,
+      deviceToken: serializeDeviceVault(nextVault),
+      deviceId: device.deviceId,
+    };
   }
 
   // The code goes out by email. Only the HMAC is stored, and it replaces any login code still open.
@@ -153,7 +180,11 @@ export class LoginService {
       ...loginCodeEmail({ code, minutes, verifyUrl: this.links.verifyPage() }),
     });
     this.security.write(securityEvent("otp_sent", "success", user.id, context.meta));
-    return { kind: "otp_required", oneTimePassword: { id, purpose: "login", expiresAt: expiresAt.toISOString() } };
+    return {
+      kind: "otp_required",
+      oneTimePassword: { id, purpose: "login", expiresAt: expiresAt.toISOString() },
+      deviceId: this.browserDeviceId(context),
+    };
   }
 
   // Stores the failed attempt, then raises an alert if this IP or account just crossed the burst count.

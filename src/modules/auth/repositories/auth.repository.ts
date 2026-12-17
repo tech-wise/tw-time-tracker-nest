@@ -20,10 +20,17 @@ export abstract class AuthRepository {
   abstract registerWrongOtp(otpId: string): Promise<number>;
   abstract cancelLoginOtp(otpId: string, now: Date): Promise<void>;
   abstract consumeOtp(otpId: string, now: Date): Promise<void>;
-  abstract findActiveDevice(userId: string, tokenHash: string, now: Date): Promise<{ id: string } | null>;
+  // Matches user + token hash. When browserDeviceId is set, also requires that stable browser id.
+  abstract findActiveDevice(
+    userId: string,
+    tokenHash: string,
+    now: Date,
+    browserDeviceId?: string,
+  ): Promise<{ id: string; deviceId: string } | null>;
   abstract touchDevice(id: string, now: Date, expiresAt: Date): Promise<void>;
   abstract createRefreshToken(input: CreateRefreshTokenInput): Promise<void>;
-  abstract createTrustedDevice(input: CreateTrustedDeviceInput): Promise<void>;
+  // Inserts or refreshes the active (userId, deviceId) binding; rotates token_hash.
+  abstract upsertTrustedDevice(input: CreateTrustedDeviceInput): Promise<void>;
   abstract findRefreshByHash(tokenHash: string): Promise<RefreshRecord | null>;
   abstract rotateRefresh(input: RotateRefreshInput): Promise<void>;
   abstract revokeFamily(familyId: string, now: Date): Promise<void>;

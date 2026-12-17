@@ -6,5 +6,8 @@ export type SessionTokens = {
 };
 
 export type IssuedSession = SessionTokens & {
+  // Serialized multi-account vault for the tw_device cookie.
   deviceToken?: string;
+  // Stable browser id for the tw_device_id cookie.
+  deviceId?: string;
 };
