@@ -6,8 +6,9 @@ export const ATTENDANCE_RULES = {
   // Company office day in APP_TIMEZONE (used as default check-in/out for non-LEAVE manual marks).
   officeStart: "09:00",
   officeEnd: "18:00",
-  // DEVICE only: in after this wall-clock time counts as half day until other rules apply.
-  lateAfter: "09:00",
+  // DEVICE only: in after this wall-clock time counts as late / half day until other rules apply.
+  // Dashboard "Late" uses the same cutoff (check-in past 09:15).
+  lateAfter: "09:15",
   // DEVICE only: out before this wall-clock time counts as half day unless the span is leave.
   earlyLeaveBefore: "18:00",
   // DEVICE only: in/out span at most this many minutes counts as leave for the day.

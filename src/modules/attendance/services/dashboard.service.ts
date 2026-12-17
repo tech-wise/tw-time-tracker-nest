@@ -430,7 +430,7 @@ export class DashboardService {
     const mix: DashboardMixSlice[] = [
       { key: "present", label: "Present", count: present, percent: percent(present, expected) },
       { key: "wfh", label: "WFH", count: wfh, percent: percent(wfh, expected) },
-      { key: "on_leave", label: "On leave", count: onLeave, percent: percent(onLeave, expected) },
+      { key: "on_leave", label: "Leave", count: onLeave, percent: percent(onLeave, expected) },
       { key: "unknown", label: unknownLabel, count: unmarked, percent: percent(unmarked, expected) },
     ];
 
@@ -438,7 +438,7 @@ export class DashboardService {
       cards: [
         { key: "total", label: "Employees", count: roster.length, people: roster.length },
         { key: "present", label: "Present", count: present, people: peoplePresent.size },
-        { key: "on_leave", label: "On leave", count: onLeave, people: peopleLeave.size },
+        { key: "on_leave", label: "Leave", count: onLeave, people: peopleLeave.size },
         { key: "late", label: "Late", count: late, people: peopleLate.size },
         { key: "wfh", label: "WFH", count: wfh, people: peopleWfh.size },
         { key: "unknown", label: unknownLabel, count: unmarked, people: peopleUnmarked.size },

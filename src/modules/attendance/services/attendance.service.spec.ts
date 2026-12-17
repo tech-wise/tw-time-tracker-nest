@@ -79,7 +79,7 @@ const deviceConfig = {
   timeZone: "UTC",
   officeStartMinutes: 9 * 60,
   officeEndMinutes: 18 * 60,
-  lateAfterMinutes: 9 * 60,
+  lateAfterMinutes: 9 * 60 + 15,
   earlyLeaveBeforeMinutes: 18 * 60,
   minDurationMinutes: 120,
   defaultRangeDays: 30,

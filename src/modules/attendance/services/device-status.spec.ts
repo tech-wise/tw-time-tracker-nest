@@ -5,19 +5,19 @@ import { describe, it } from "node:test";
 import { deriveDeviceStatus, DeviceAttendanceRules } from "./device-status";
 
 const rules: DeviceAttendanceRules = {
-  lateAfterMinutes: 9 * 60,
+  lateAfterMinutes: 9 * 60 + 15,
   earlyLeaveBeforeMinutes: 18 * 60,
   minDurationMinutes: 120,
 };
 
 describe("deriveDeviceStatus", () => {
   it("marks a timely check-in as full on-site until checkout", () => {
-    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "FULL_ONSITE");
+    assert.equal(deriveDeviceStatus(9 * 60 + 15, null, rules), "FULL_ONSITE");
   });
 
-  it("marks a check-in after 09:00 as half on-site until checkout", () => {
-    assert.equal(deriveDeviceStatus(9 * 60 + 1, null, rules), "HALF_ONSITE");
-    assert.equal(deriveDeviceStatus(9 * 60, null, rules), "FULL_ONSITE");
+  it("marks a check-in after 09:15 as half on-site until checkout", () => {
+    assert.equal(deriveDeviceStatus(9 * 60 + 16, null, rules), "HALF_ONSITE");
+    assert.equal(deriveDeviceStatus(9 * 60 + 15, null, rules), "FULL_ONSITE");
   });
 
   it("marks a span of at most two hours as leave", () => {
