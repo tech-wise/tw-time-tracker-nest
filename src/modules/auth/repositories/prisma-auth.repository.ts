@@ -215,10 +215,21 @@ export class PrismaAuthRepository extends AuthRepository {
     await this.prisma.otp.update({ where: { id: otpId }, data: { consumedAt: now } });
   }
 
-  async findActiveDevice(userId: string, tokenHash: string, now: Date): Promise<{ id: string } | null> {
+  async findActiveDevice(
+    userId: string,
+    tokenHash: string,
+    now: Date,
+    browserDeviceId?: string,
+  ): Promise<{ id: string; deviceId: string } | null> {
     return this.prisma.trustedDevice.findFirst({
-      where: { userId, tokenHash, revokedAt: null, expiresAt: { gt: now } },
-      select: { id: true },
+      where: {
+        userId,
+        tokenHash,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        ...(browserDeviceId ? { deviceId: browserDeviceId } : {}),
+      },
+      select: { id: true, deviceId: true },
     });
   }
 
@@ -242,10 +253,51 @@ export class PrismaAuthRepository extends AuthRepository {
     });
   }
 
-  async createTrustedDevice(input: CreateTrustedDeviceInput): Promise<void> {
+  async upsertTrustedDevice(input: CreateTrustedDeviceInput): Promise<void> {
+    const active = await this.prisma.trustedDevice.findFirst({
+      where: { userId: input.userId, deviceId: input.deviceId, revokedAt: null },
+      select: { id: true },
+    });
+    if (active) {
+      await this.prisma.trustedDevice.update({
+        where: { id: active.id },
+        data: {
+          tokenHash: input.tokenHash,
+          label: input.label,
+          userAgent: input.meta.userAgent,
+          ipAddress: input.meta.ipAddress,
+          lastSeenAt: input.now,
+          expiresAt: input.expiresAt,
+        },
+      });
+      return;
+    }
+    // Re-trust after revoke: clear the revoked row for this pair, or insert fresh.
+    const revoked = await this.prisma.trustedDevice.findFirst({
+      where: { userId: input.userId, deviceId: input.deviceId, revokedAt: { not: null } },
+      select: { id: true },
+      orderBy: { revokedAt: "desc" },
+    });
+    if (revoked) {
+      await this.prisma.trustedDevice.update({
+        where: { id: revoked.id },
+        data: {
+          tokenHash: input.tokenHash,
+          label: input.label,
+          userAgent: input.meta.userAgent,
+          ipAddress: input.meta.ipAddress,
+          trustedAt: input.now,
+          lastSeenAt: input.now,
+          expiresAt: input.expiresAt,
+          revokedAt: null,
+        },
+      });
+      return;
+    }
     await this.prisma.trustedDevice.create({
       data: {
         userId: input.userId,
+        deviceId: input.deviceId,
         tokenHash: input.tokenHash,
         label: input.label,
         userAgent: input.meta.userAgent,

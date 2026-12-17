@@ -9,11 +9,24 @@ export class CookieSettings {
   constructor(readonly secure: boolean) {}
 }
 
+/** tw_device_id outlives a single trust window so account-switch re-trust upserts the same browser. */
+export const BROWSER_DEVICE_ID_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+/** tw_device vault slides with device trust (30 days). */
+export const DEVICE_VAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 function sessionCookieBase(secure: boolean) {
   return { httpOnly: true, secure, sameSite: "lax" as const };
 }
 
-export function setSessionCookies(res: Response, tokens: SessionTokens & Pick<IssuedSession, "deviceToken">, secure: boolean): void {
+export function setBrowserDeviceIdCookie(res: Response, deviceId: string, secure: boolean): void {
+  res.cookie("tw_device_id", deviceId, {
+    ...sessionCookieBase(secure),
+    path: "/",
+    maxAge: BROWSER_DEVICE_ID_MAX_AGE_MS,
+  });
+}
+
+export function setSessionCookies(res: Response, tokens: SessionTokens & Pick<IssuedSession, "deviceToken" | "deviceId">, secure: boolean): void {
   const base = sessionCookieBase(secure);
   res.cookie("tw_access", tokens.accessToken, { ...base, path: "/", maxAge: 15 * 60 * 1000 });
   // Refresh and device cookies use path / so every client, Postman included, sends them to /api/v1 calls. Login needs the device cookie, and refresh and logout need the refresh cookie.
@@ -22,17 +35,26 @@ export function setSessionCookies(res: Response, tokens: SessionTokens & Pick<Is
     path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
+  if (tokens.deviceId) {
+    setBrowserDeviceIdCookie(res, tokens.deviceId, secure);
+  }
   if (tokens.deviceToken) {
     res.cookie("tw_device", tokens.deviceToken, {
       ...base,
       path: "/",
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+      maxAge: DEVICE_VAULT_MAX_AGE_MS,
     });
   }
 }
 
-// 202 with Location pointing at the login code.
-export function acceptedSignIn(res: Response, oneTimePassword: OneTimePasswordView): ControllerResult<PendingSignIn> {
+// 202 with Location pointing at the login code. Always stamps tw_device_id for a stable browser binding.
+export function acceptedSignIn(
+  res: Response,
+  oneTimePassword: OneTimePasswordView,
+  secure: boolean,
+  deviceId: string,
+): ControllerResult<PendingSignIn> {
+  setBrowserDeviceIdCookie(res, deviceId, secure);
   res.status(202);
   res.setHeader("Location", `/api/v1/login/otp/${oneTimePassword.id}`);
   return accepted(Messages.auth.loginCodeSent, { oneTimePassword });
@@ -46,7 +68,8 @@ export function createdSession(res: Response, session: SessionView, tokens: Issu
   return created(Messages.auth.sessionCreated, session);
 }
 
-// Same path, httpOnly, sameSite, and secure values as when the cookies were set, so browsers and Postman match and delete them. tw_device stays: it is the browser's proof of trust and ends only by revoking the device.
+// Same path, httpOnly, sameSite, and secure values as when the cookies were set, so browsers and Postman match and delete them.
+// tw_device and tw_device_id stay: browser trust ends only by revoking the device (or clearing cookies).
 export function clearSessionCookies(res: Response, secure: boolean): void {
   const base = sessionCookieBase(secure);
   res.clearCookie("tw_access", { ...base, path: "/" });

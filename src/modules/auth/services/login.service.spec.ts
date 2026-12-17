@@ -34,8 +34,9 @@ class FakeRepo extends AuthRepository {
   cooldown: Date | null = null;
   otpId: string | null = null;
   found: AuthUser | null = null;
-  device: { id: string } | null = null;
+  device: { id: string; deviceId: string } | null = null;
   families: string[] = [];
+  upserts: Array<{ userId: string; deviceId: string; label: string }> = [];
 
   findUserByEmail(): Promise<AuthUser | null> {
     return Promise.resolve(this.found);
@@ -103,7 +104,7 @@ class FakeRepo extends AuthRepository {
   consumeOtp(): Promise<void> {
     return Promise.resolve();
   }
-  findActiveDevice(): Promise<{ id: string } | null> {
+  findActiveDevice(): Promise<{ id: string; deviceId: string } | null> {
     return Promise.resolve(this.device);
   }
   touchDevice(): Promise<void> {
@@ -113,7 +114,8 @@ class FakeRepo extends AuthRepository {
     this.families.push(input.familyId);
     return Promise.resolve();
   }
-  createTrustedDevice(): Promise<void> {
+  upsertTrustedDevice(input: { userId: string; deviceId: string; label: string }): Promise<void> {
+    this.upserts.push({ userId: input.userId, deviceId: input.deviceId, label: input.label });
     return Promise.resolve();
   }
   findRefreshByHash(): Promise<null> {
@@ -226,17 +228,17 @@ describe("LoginService", () => {
     const unknown = new FakeRepo();
     const wrong = new FakeRepo();
     wrong.found = user();
-    await assert.rejects(() => service(unknown).login.login({ email: "missing@tw.local", password: "x", deviceToken: null, meta }), InvalidCredentialsError);
-    await assert.rejects(() => service(wrong).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: null, meta }), InvalidCredentialsError);
+    await assert.rejects(() => service(unknown).login.login({ email: "missing@tw.local", password: "x", deviceToken: null, deviceId: null, meta }), InvalidCredentialsError);
+    await assert.rejects(() => service(wrong).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: null, deviceId: null, meta }), InvalidCredentialsError);
   });
 
   it("starts a cooldown on the third wrong password and does not check the password during it", async () => {
     const repo = new FakeRepo();
     repo.found = user({ failedLoginCount: 2 });
-    await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: null, meta }), LoginCooldownError);
+    await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: null, deviceId: null, meta }), LoginCooldownError);
     assert.equal(repo.failedCount, 3);
     repo.found = user({ failedLoginCount: 3, cooldownUntil: new Date(now.getTime() + 60_000) });
-    await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, meta }), LoginCooldownError);
+    await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, deviceId: null, meta }), LoginCooldownError);
     assert.equal(repo.attempts.at(-1), "cooldown");
   });
 
@@ -244,7 +246,7 @@ describe("LoginService", () => {
     const repo = new FakeRepo();
     repo.found = user();
     const { login, mail } = service(repo);
-    const result = await login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, meta });
+    const result = await login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, deviceId: null, meta });
     assert.equal(result.kind, "otp_required");
     assert.equal(mail.sent, 1);
   });
@@ -252,32 +254,55 @@ describe("LoginService", () => {
   it("creates a session when the device cookie matches", async () => {
     const repo = new FakeRepo();
     repo.found = user();
-    repo.device = { id: "device-1" };
-    const result = await service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: "device", meta });
+    repo.device = { id: "device-1", deviceId: "browser-1" };
+    const result = await service(repo).login.login({
+      email: "ceo@tw.local",
+      password: "correct-password",
+      deviceToken: "device",
+      deviceId: null,
+      meta,
+    });
     assert.equal(result.kind, "session");
+    assert.ok(result.kind === "session" && result.deviceId === "browser-1" && result.deviceToken);
   });
 
   it("still requires the password when the device cookie matches", async () => {
     const repo = new FakeRepo();
     repo.found = user();
-    repo.device = { id: "device-1" };
-    await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: "device", meta }), InvalidCredentialsError);
+    repo.device = { id: "device-1", deviceId: "browser-1" };
+    await assert.rejects(
+      () => service(repo).login.login({ email: "ceo@tw.local", password: "bad", deviceToken: "device", deviceId: null, meta }),
+      InvalidCredentialsError,
+    );
   });
 
   it("asks for a code when the device cookie matches no active device", async () => {
     const repo = new FakeRepo();
     repo.found = user();
     const { login, mail } = service(repo);
-    const result = await login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: "revoked-or-unknown", meta });
+    const result = await login.login({
+      email: "ceo@tw.local",
+      password: "correct-password",
+      deviceToken: "revoked-or-unknown",
+      deviceId: null,
+      meta,
+    });
     assert.equal(result.kind, "otp_required");
+    assert.ok(result.kind === "otp_required" && result.deviceId);
     assert.equal(mail.sent, 1);
   });
 
   it("binds the access token to the refresh family it created", async () => {
     const repo = new FakeRepo();
     repo.found = user();
-    repo.device = { id: "device-1" };
-    const result = await service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: "device", meta });
+    repo.device = { id: "device-1", deviceId: "browser-1" };
+    const result = await service(repo).login.login({
+      email: "ceo@tw.local",
+      password: "correct-password",
+      deviceToken: "device",
+      deviceId: null,
+      meta,
+    });
     assert.equal(result.kind, "session");
     assert.equal(repo.families.length, 1);
     assert.ok(result.kind === "session" && result.accessToken === `access:user-1:${repo.families[0]}`);

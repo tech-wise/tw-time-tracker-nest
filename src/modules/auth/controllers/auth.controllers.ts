@@ -18,6 +18,8 @@ import { CookieSettings, acceptedSignIn, clearSessionCookies, createdSession, se
 import { Public } from "../guards/auth.decorators";
 import { AuthenticatedRequest, accessTokenFrom, readCookie, requestMeta } from "../guards/request";
 import { PendingSignInResponse, SessionResponse, TrustedDeviceResponse } from "../dto/auth.responses";
+import { isBrowserDeviceId, parseDeviceVault } from "../services/device-vault";
+import { randomUUID } from "node:crypto";
 
 @ApiTags("login")
 @Controller("login")
@@ -31,8 +33,12 @@ export class SessionsController {
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: "Log in with email and password" })
-  @ApiDataResponse(201, SessionResponse, "A valid tw_device cookie skips the code. Sets tw_access and tw_refresh and renews tw_device for 30 days. data is the session.")
-  @ApiDataResponse(202, PendingSignInResponse, "Password accepted and no valid tw_device cookie was sent. A login code was emailed. Location points at that code.")
+  @ApiDataResponse(
+    201,
+    SessionResponse,
+    "A valid tw_device vault entry for this user (with tw_device_id) skips the code. Sets tw_access, tw_refresh, renews tw_device / tw_device_id. data is the session.",
+  )
+  @ApiDataResponse(202, PendingSignInResponse, "Password accepted and this browser is not trusted for this user. A login code was emailed. Sets tw_device_id. Location points at that code.")
   @ApiErrorResponses([
     { status: 400, description: "Email or password failed validation." },
     { status: 401, description: "Unknown email or wrong password. The response is the same for both." },
@@ -45,18 +51,18 @@ export class SessionsController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ControllerResult<SessionView | PendingSignIn>> {
-    const deviceToken = readCookie(req, "tw_device");
     const result = await this.login.login({
       email: body.email,
       password: body.password,
-      deviceToken: deviceToken ?? null,
+      deviceToken: readCookie(req, "tw_device") ?? null,
+      deviceId: readCookie(req, "tw_device_id") ?? null,
       meta: requestMeta(req),
     });
     if (result.kind === "otp_required") {
-      return acceptedSignIn(res, result.oneTimePassword);
+      return acceptedSignIn(res, result.oneTimePassword, this.cookies.secure, result.deviceId);
     }
-    // A session here means the device matched, so the cookie is re-sent to renew its 30 days along with the database expiry.
-    return createdSession(res, result.session, { ...result, deviceToken }, this.cookies.secure);
+    // Device matched: renew tw_device vault + tw_device_id alongside session cookies.
+    return createdSession(res, result.session, result, this.cookies.secure);
   }
 }
 
@@ -116,12 +122,12 @@ export class LogoutController {
   @ApiOperation({ summary: "Log out and end the whole session" })
   @ApiNoContentResponse({
     description:
-      "Every refresh token in the session is revoked, so the access token stops working at once, and tw_access and tw_refresh are cleared. tw_device stays, so a trusted device keeps skipping the code. Missing or stale cookies still return 204. HTTP 204 has no body; the client treats 204 as success. Messages.auth.loggedOut exists for a local UI fallback only.",
+      "Every refresh token in the session is revoked, so the access token stops working at once, and tw_access and tw_refresh are cleared. tw_device and tw_device_id stay, so trusted browsers keep skipping the code per account. Missing or stale cookies still return 204. HTTP 204 has no body; the client treats 204 as success. Messages.auth.loggedOut exists for a local UI fallback only.",
   })
   @ApiErrorResponses([
     { status: 429, description: "Too many requests." },
   ])
-  // 204 with no body. Clears tw_access and tw_refresh, never tw_device, even when the refresh cookie is missing, stale, or already revoked.
+  // 204 with no body. Clears tw_access and tw_refresh, never tw_device / tw_device_id, even when the refresh cookie is missing, stale, or already revoked.
   async remove(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.sessions.logout(readCookie(req, "tw_refresh"), accessTokenFrom(req), requestMeta(req));
     clearSessionCookies(res, this.cookies.secure);
@@ -140,24 +146,32 @@ export class OneTimePasswordsController {
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: "Check a login code and open a session" })
-  @ApiDataResponse(201, SessionResponse, "Code accepted. Sets tw_access and tw_refresh. trustDevice also sets tw_device for 30 days.")
+  @ApiDataResponse(
+    201,
+    SessionResponse,
+    "Code accepted. Sets tw_access and tw_refresh. trustDevice upserts this browser for the user and updates tw_device / tw_device_id (keeps other users' vault entries).",
+  )
   @ApiErrorResponses([
     { status: 400, description: "The id is not a UUID, or the body failed validation." },
     { status: 401, description: "The code is wrong, expired, or already used. Five wrong attempts cancel it." },
     { status: 429, description: "Too many requests." },
   ])
-  // 201 and session cookies. trustDevice also sets tw_device, labelled from the User-Agent header.
+  // 201 and session cookies. trustDevice also sets tw_device vault + tw_device_id, labelled from the User-Agent header.
   async verify(
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: VerifyOneTimePasswordDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ControllerResult<SessionView>> {
+    const existingId = readCookie(req, "tw_device_id");
+    const deviceId = isBrowserDeviceId(existingId) ? existingId!.trim() : randomUUID();
     const result = await this.otps.verify({
       oneTimePasswordId: id,
       code: body.code,
       trustDevice: body.trustDevice ?? false,
       deviceLabel: deviceLabelFromUserAgent(req.headers["user-agent"]),
+      deviceId,
+      deviceVault: parseDeviceVault(readCookie(req, "tw_device")),
       meta: requestMeta(req),
     });
     return createdSession(res, result.session, result, this.cookies.secure);
@@ -227,19 +241,16 @@ export class TrustedDevicesController {
   }
 
   @Delete(":id")
-  @HttpCode(204)
+  @HttpCode(200)
   @ApiOperation({ summary: "Revoke one trusted device" })
-  @ApiNoContentResponse({
-    description:
-      "The device is revoked. An unknown id still returns 204. HTTP 204 has no body; the client treats 204 as success. Messages.auth.deviceRemoved exists for a local UI fallback only.",
-  })
+  @ApiEmptyDataResponse(200, "The device is revoked. An unknown id is still success. data is an empty object.", Messages.auth.deviceRemoved)
   @ApiErrorResponses([
     { status: 400, description: "The id is not a UUID." },
     { status: 401, description: "The access cookie is missing or expired." },
     { status: 403, description: "A password change is required before this route can be used." },
   ])
-  // 204 with no body when the device is already gone.
-  remove(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<void> {
-    return this.sessions.revokeDevice(req.auth.user.id, id, requestMeta(req));
+  async remove(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<ControllerResult<Record<string, never>>> {
+    await this.sessions.revokeDevice(req.auth.user.id, id, requestMeta(req));
+    return ok(Messages.auth.deviceRemoved, {});
   }
 }

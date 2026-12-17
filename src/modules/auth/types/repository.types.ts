@@ -32,6 +32,8 @@ export type CreateRefreshTokenInput = {
 
 export type CreateTrustedDeviceInput = {
   userId: string;
+  // Stable browser id from tw_device_id (not the trusted_devices row id).
+  deviceId: string;
   tokenHash: string;
   label: string;
   expiresAt: Date;

@@ -51,7 +51,11 @@ export class VerifyOneTimePasswordDto {
   @Matches(/^[A-Z0-9]{6}$/, { message: "code must be 6 letters or digits" })
   code!: string;
 
-  @ApiPropertyOptional({ example: true, default: false, description: "true also sets tw_device for 30 days. The device label comes from the User-Agent header." })
+  @ApiPropertyOptional({
+    example: true,
+    default: false,
+    description: "true upserts trust for this browser (tw_device_id) for the signed-in user and merges into the tw_device vault. Label comes from the User-Agent header.",
+  })
   @IsOptional()
   @IsBoolean()
   trustDevice?: boolean;
