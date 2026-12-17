@@ -217,6 +217,7 @@ export type DashboardCardEmployees = {
 
 export type DashboardInsightPoint = {
   date: string;
+  /** Median punch minutes from midnight (company TZ). Field name kept for API stability. */
   averageArrivalMinutes: number | null;
   averageDepartureMinutes: number | null;
   averageDurationMinutes: number | null;
@@ -227,6 +228,7 @@ export type DashboardInsights = {
   period: DashboardInsightPeriod;
   from: string;
   to: string;
+  /** Median across punches in range (not mean) — resists outlier late punches. */
   averageArrivalMinutes: number | null;
   averageDepartureMinutes: number | null;
   averageDurationMinutes: number | null;

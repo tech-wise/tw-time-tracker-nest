@@ -365,13 +365,13 @@ export class DashboardInsightPointResponse {
   @ApiProperty({ example: "2026-12-15" })
   date!: string;
 
-  @ApiProperty({ nullable: true, type: Number, example: 555, description: "Minutes from midnight in company TZ." })
+  @ApiProperty({ nullable: true, type: Number, example: 555, description: "Median minutes from midnight in company TZ." })
   averageArrivalMinutes!: number | null;
 
-  @ApiProperty({ nullable: true, type: Number, example: 1080 })
+  @ApiProperty({ nullable: true, type: Number, example: 1080, description: "Median departure minutes from midnight." })
   averageDepartureMinutes!: number | null;
 
-  @ApiProperty({ nullable: true, type: Number, example: 525 })
+  @ApiProperty({ nullable: true, type: Number, example: 525, description: "Median office duration in minutes." })
   averageDurationMinutes!: number | null;
 
   @ApiProperty({ example: 12 })
@@ -388,13 +388,13 @@ export class DashboardInsightsResponse {
   @ApiProperty({ example: "2026-12-16" })
   to!: string;
 
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({ nullable: true, type: Number, description: "Median arrival minutes from midnight (company TZ)." })
   averageArrivalMinutes!: number | null;
 
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({ nullable: true, type: Number, description: "Median departure minutes from midnight." })
   averageDepartureMinutes!: number | null;
 
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({ nullable: true, type: Number, description: "Median office duration in minutes." })
   averageDurationMinutes!: number | null;
 
   @ApiProperty({ type: [DashboardInsightPointResponse] })

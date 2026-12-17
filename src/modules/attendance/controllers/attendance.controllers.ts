@@ -95,7 +95,7 @@ export class AttendanceController {
 
   @Get("dashboard/insights")
   @RequirePermissions("attendance.read")
-  @ApiOperation({ summary: "Average arrival, departure, and office duration for a period or custom from/to" })
+  @ApiOperation({ summary: "Median arrival, departure, and office duration for a period or custom from/to" })
   @ApiDataResponse(200, DashboardInsightsResponse, "Period averages plus a series for graphs (daily, or weekly/monthly buckets for long ranges).")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardInsights(@Query() query: DashboardInsightsQueryDto): Promise<DashboardInsights> {

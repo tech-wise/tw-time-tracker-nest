@@ -1,5 +1,6 @@
 // Purpose: Dashboard attendance cards and time insights for a selected period (presets or custom from/to).
 // Boundary: Uses EmployeesService + AttendanceRepository + HolidaysService. Skips leavers and SKIP_PAYROLL staff. Does not know HTTP.
+// Insights use median punch times (not mean) so one late outlier does not skew the CEO view.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import {
@@ -89,9 +90,13 @@ function formatDuration(total: number | null): string {
   return `${hour}h ${String(minute).padStart(2, "0")}m`;
 }
 
-function average(values: number[]): number | null {
+/** Midpoint of sorted samples — resists one late/outlier punch pulling the CEO metric. */
+function median(values: number[]): number | null {
   if (values.length === 0) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  const sorted = [...values].sort((left, right) => left - right);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid]!;
+  return (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 @Injectable()
@@ -178,9 +183,9 @@ export class DashboardService {
       }
       daily.push({
         date: day,
-        averageArrivalMinutes: average(arrivals),
-        averageDepartureMinutes: average(departures),
-        averageDurationMinutes: average(durations),
+        averageArrivalMinutes: median(arrivals),
+        averageDepartureMinutes: median(departures),
+        averageDurationMinutes: median(durations),
         sampleSize: arrivals.length,
       });
     }
@@ -188,9 +193,9 @@ export class DashboardService {
       period,
       from: range.from,
       to: range.to,
-      averageArrivalMinutes: average(allArrivals),
-      averageDepartureMinutes: average(allDepartures),
-      averageDurationMinutes: average(allDurations),
+      averageArrivalMinutes: median(allArrivals),
+      averageDepartureMinutes: median(allDepartures),
+      averageDurationMinutes: median(allDurations),
       series: this.bucketInsightSeries(daily, range.from, range.to),
     };
   }
@@ -219,9 +224,9 @@ export class DashboardService {
         }
       }
       let valueMinutes: number | null = null;
-      if (metric === "arrival") valueMinutes = average(arrivals);
-      if (metric === "departure") valueMinutes = average(departures);
-      if (metric === "duration") valueMinutes = average(durations);
+      if (metric === "arrival") valueMinutes = median(arrivals);
+      if (metric === "departure") valueMinutes = median(departures);
+      if (metric === "duration") valueMinutes = median(durations);
       if (valueMinutes === null) continue;
       items.push({
         ...this.toRow(employee, null),
@@ -345,9 +350,9 @@ export class DashboardService {
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([date, bucket]) => ({
         date,
-        averageArrivalMinutes: average(bucket.arrivals),
-        averageDepartureMinutes: average(bucket.departures),
-        averageDurationMinutes: average(bucket.durations),
+        averageArrivalMinutes: median(bucket.arrivals),
+        averageDepartureMinutes: median(bucket.departures),
+        averageDurationMinutes: median(bucket.durations),
         sampleSize: bucket.sampleSize,
       }));
   }

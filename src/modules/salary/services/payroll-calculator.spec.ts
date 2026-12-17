@@ -156,6 +156,62 @@ describe("calculatePay", () => {
     });
   });
 
+  it("stacks Extra Day pay with the perfect-attendance bonus", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-07", "FULL_ONSITE");
+    // 21 employed + 1 bonus + 1 extra = 23
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 23,
+      unpaidDays: -2,
+      extraDays: 1,
+      netCents: 2_300_000,
+    });
+  });
+
+  it("pays Extra Days even when leave blocks the perfect-attendance bonus", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set(WEEKDAYS[0]!, "LEAVE");
+    marks.set("2026-11-07", "FULL_WFH");
+    marks.set("2026-11-08", "FULL_ONSITE");
+    // first leave free → 21 payable base, no bonus, +2 extra = 23
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 23,
+      unpaidDays: -2,
+      extraDays: 2,
+      netCents: 2_300_000,
+    });
+  });
+
+  it("pays Extra Days mid-month without awarding the bonus yet", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-07", "FULL_ONSITE");
+    assert.deepEqual(calculatePay(input({ marks, today: "2026-11-15" })), {
+      workingDays: 21,
+      payableDays: 22,
+      unpaidDays: -1,
+      extraDays: 1,
+      netCents: 2_200_000,
+    });
+  });
+
+  it("does not count LEAVE or missing marks on holidays as Extra Days", () => {
+    const holidays = new Set(["2026-11-11"]);
+    const marks = marksFor(
+      WEEKDAYS.filter((day) => day !== "2026-11-11"),
+      "FULL_ONSITE",
+    );
+    marks.set("2026-11-11", "LEAVE");
+    assert.deepEqual(calculatePay(input({ marks, holidays })), {
+      workingDays: 20,
+      payableDays: 21,
+      unpaidDays: -1,
+      extraDays: 0,
+      netCents: 2_205_000,
+    });
+  });
+
   it("excludes company holidays from base working days and pays Extra Day for holiday work", () => {
     const holidays = new Set(["2026-11-11"]);
     const marks = marksFor(
@@ -163,6 +219,23 @@ describe("calculatePay", () => {
       "FULL_ONSITE",
     );
     marks.set("2026-11-11", "FULL_ONSITE");
+    assert.deepEqual(calculatePay(input({ marks, holidays })), {
+      workingDays: 20,
+      payableDays: 22,
+      unpaidDays: -2,
+      extraDays: 1,
+      netCents: 2_310_000,
+    });
+  });
+
+  it("holiday Extra Day stacks with bonus when expected days are fully marked", () => {
+    const holidays = new Set(["2026-11-11"]);
+    const marks = marksFor(
+      WEEKDAYS.filter((day) => day !== "2026-11-11"),
+      "FULL_ONSITE",
+    );
+    marks.set("2026-11-11", "HALF_ONSITE");
+    // 20 expected + 1 bonus + 1 extra (half still counts as Extra Day) = 22
     assert.deepEqual(calculatePay(input({ marks, holidays })), {
       workingDays: 20,
       payableDays: 22,
