@@ -49,6 +49,7 @@ const employees = {
     return found;
   },
   list: async (query: { page: number; pageSize: number }) => ({ items: people, page: query.page, pageSize: query.pageSize, total: people.length }),
+  isCeo: async () => false,
   statusHistory: async (id: string): Promise<EmployeeStatusChange[]> => [
     { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
   ],

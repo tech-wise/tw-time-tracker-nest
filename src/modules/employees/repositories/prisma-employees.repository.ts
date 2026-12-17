@@ -103,6 +103,7 @@ function listFilter(query: EmployeeQuery): Prisma.EmployeeWhereInput {
     ...(query.departmentId ? [query.departmentId] : []),
   ];
   const uniqueDepartments = [...new Set(departmentIds)];
+  const excludeRoles = query.excludeRoleSlugs?.filter((slug) => slug.length > 0) ?? [];
   return {
     ...(uniqueDepartments.length === 1 ? { departmentId: uniqueDepartments[0] } : {}),
     ...(uniqueDepartments.length > 1 ? { departmentId: { in: uniqueDepartments } } : {}),
@@ -112,6 +113,13 @@ function listFilter(query: EmployeeQuery): Prisma.EmployeeWhereInput {
           employmentStatus: {
             ...(query.employmentStatus ? { equals: query.employmentStatus } : {}),
             ...(query.excludeEmploymentStatuses ? { notIn: [...query.excludeEmploymentStatuses] } : {}),
+          },
+        }
+      : {}),
+    ...(excludeRoles.length > 0
+      ? {
+          NOT: {
+            user: { is: { role: { slug: { in: [...excludeRoles] } } } },
           },
         }
       : {}),
@@ -150,6 +158,14 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
   async findById(id: string): Promise<EmployeeView | null> {
     const row = await this.prisma.employee.findUnique({ where: { id }, include: withRelations });
     return row ? employeeView(row) : null;
+  }
+
+  async hasLoginRole(employeeId: string, roleSlug: string): Promise<boolean> {
+    const row = await this.prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { user: { select: { role: { select: { slug: true } } } } },
+    });
+    return row?.user?.role.slug === roleSlug;
   }
 
   // Resolves the employee linked to this login via matching email.

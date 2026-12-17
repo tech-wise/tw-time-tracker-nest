@@ -23,6 +23,7 @@ const employees = {
     }
     return { id };
   },
+  requireNotCeoOperational: async () => undefined,
 } as unknown as EmployeesService;
 
 class FakeSalaryRepository extends SalaryRepository {

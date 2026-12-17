@@ -17,6 +17,8 @@ import {
 export abstract class EmployeesRepository {
   abstract list(query: EmployeeQuery): Promise<EmployeePage>;
   abstract findById(id: string): Promise<EmployeeView | null>;
+  // True when the employee has a login whose role slug matches.
+  abstract hasLoginRole(employeeId: string, roleSlug: string): Promise<boolean>;
   // Null when no employee is linked to this user account.
   abstract findByUserId(userId: string): Promise<EmployeeView | null>;
   // Null when the business employee id is unknown. Match is case-insensitive.

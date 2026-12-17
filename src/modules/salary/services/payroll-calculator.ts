@@ -1,7 +1,9 @@
 // Purpose: Work out one employee's working days, payable days, unpaid days, and net amount for one month.
 // Boundary: Pure. Reads no database and no clock: today, holidays, and the attendance marks come in.
-// Standard: unmarked expected working days do not deduct. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
-// Perfect-attendance bonus only when the month ended, fully employed, zero LEAVE, zero unmarked expected days, and zero half-day statuses.
+// Standard: unmarked expected working days on or before today deduct 1 full day. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
+// Future unmarked days (after today) in an open month do not deduct yet.
+// Perfect-attendance bonus when the month ended, fully employed, zero LEAVE, and zero unmarked expected days:
+//   0 half days → full bonus; exactly 1 half day → half bonus; 2+ half days → no bonus.
 // Extra Day: each work mark on a weekend or company holiday (while employed) adds policy.extraDayPayDays to payable.
 // leaveOnly: only LEAVE deducts (first free); unmarked/half ignored; bonus when month ended, fully employed, and zero LEAVE. Kept for calculator tests; payroll always uses standard.
 import { eachDay, isNonWorkingDay, monthRange } from "../../../common/calendar";
@@ -33,6 +35,31 @@ function isHalfDay(status: AttendanceStatus | undefined): boolean {
   return status === "HALF_ONSITE" || status === "HALF_WFH";
 }
 
+// Full bonus with zero half days; half bonus with exactly one; none otherwise (leave/unmarked/open month also block).
+function attendanceBonusDays(input: {
+  leaveOnly: boolean;
+  monthComplete: boolean;
+  fullyEmployed: boolean;
+  hadLeave: boolean;
+  hadUnmarked: boolean;
+  halfDayCount: number;
+  fullBonusDays: number;
+}): number {
+  if (!input.monthComplete || !input.fullyEmployed || input.hadLeave) {
+    return 0;
+  }
+  if (input.leaveOnly) {
+    return input.fullBonusDays;
+  }
+  if (input.hadUnmarked || input.halfDayCount > 1) {
+    return 0;
+  }
+  if (input.halfDayCount === 1) {
+    return input.fullBonusDays / 2;
+  }
+  return input.fullBonusDays;
+}
+
 // Rounds a whole-number fraction to the nearest whole number, halves upward, with no float division.
 function roundedQuotient(numerator: number, denominator: number): number {
   return Math.floor((2 * numerator + denominator) / (2 * denominator));
@@ -48,7 +75,7 @@ export function calculatePay(input: PayInput): PayResult {
   let deductedHalves = 0;
   let leaveCount = 0;
   let hadLeave = false;
-  let hadHalfDay = false;
+  let halfDayCount = 0;
   let hadUnmarked = false;
   let extraDays = 0;
 
@@ -72,6 +99,10 @@ export function calculatePay(input: PayInput): PayResult {
     if (status === undefined) {
       if (!leaveOnly) {
         hadUnmarked = true;
+        // Past/today unmarked absences are unpaid; days after today wait until they arrive (or the month ends).
+        if (day <= input.today) {
+          deductedHalves += 2;
+        }
       }
       continue;
     }
@@ -81,16 +112,21 @@ export function calculatePay(input: PayInput): PayResult {
       hadLeave = true;
     }
     if (!leaveOnly && isHalfDay(status)) {
-      hadHalfDay = true;
+      halfDayCount += 1;
     }
     deductedHalves += deductionHalves(status, leaveIndex, leaveOnly);
   }
 
   const fullyEmployed = input.employedFrom <= first && (input.employedUntil === null || input.employedUntil > last);
-  const bonusEligible = leaveOnly
-    ? monthComplete && fullyEmployed && !hadLeave
-    : monthComplete && fullyEmployed && !hadLeave && !hadUnmarked && !hadHalfDay;
-  const bonusDays = bonusEligible ? input.policy.perfectAttendanceBonusDays : 0;
+  const bonusDays = attendanceBonusDays({
+    leaveOnly,
+    monthComplete,
+    fullyEmployed,
+    hadLeave,
+    hadUnmarked,
+    halfDayCount,
+    fullBonusDays: input.policy.perfectAttendanceBonusDays,
+  });
   const extraPayDays = extraDays * input.policy.extraDayPayDays;
   const payableHalves = employedWeekdays * 2 - deductedHalves + bonusDays * 2 + extraPayDays * 2;
   const payableDays = payableHalves / 2;

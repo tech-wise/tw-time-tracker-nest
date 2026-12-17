@@ -123,7 +123,11 @@ export class PayslipResponse implements PayslipView {
   @ApiProperty({ example: 21, description: "Expected working days of the month (Mon–Fri excluding company holidays)." })
   workingDays!: number;
 
-  @ApiProperty({ example: 20.5, description: "Employed expected days minus leave/half-day deductions, plus perfect-attendance bonus and Extra Day pay after eligible marks." })
+  @ApiProperty({
+    example: 20.5,
+    description:
+      "Employed expected days minus leave/half-day deductions, plus perfect-attendance bonus (full with zero half days, half with exactly one half day) and Extra Day pay after eligible marks.",
+  })
   payableDays!: number;
 
   @ApiProperty({ example: 0.5, description: "workingDays minus payableDays. Can be negative when the perfect-attendance bonus or Extra Days apply." })

@@ -5,8 +5,9 @@
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { CompanyCalendar } from "../../../common/company-calendar";
-import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { EMPLOYEES_RULES } from "../../../config/employees.rules";
+import { CEO_WORKFORCE_MESSAGES, ROLES_RULES } from "../../../config/roles.rules";
 import { accountWelcomeEmail, PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
 import { DiskAvatarStorage } from "../adapters/avatar-storage";
@@ -48,26 +49,56 @@ export class EmployeesService {
   ) {}
 
   // One page of employees with the filters applied.
-  async list(query: EmployeeQuery): Promise<EmployeePage> {
-    const page = await this.employees.list(query);
+  // CEO employee rows are visible only when viewerRoleSlug is CEO. Payroll/dashboard omit viewerRoleSlug so CEO stays out.
+  async list(query: EmployeeQuery, viewerRoleSlug?: string): Promise<EmployeePage> {
+    const viewerIsCeo = viewerRoleSlug === ROLES_RULES.ceoRoleSlug;
+    const excludeRoleSlugs = viewerIsCeo
+      ? [...(query.excludeRoleSlugs ?? [])]
+      : [...new Set([...(query.excludeRoleSlugs ?? []), ROLES_RULES.ceoRoleSlug])];
+    const page = await this.employees.list({ ...query, excludeRoleSlugs });
     return { ...page, items: await Promise.all(page.items.map((item) => this.withAvatar(item))) };
   }
 
-  // Throws NotFoundError for an unknown id.
-  async get(id: string): Promise<EmployeeView> {
+  // True when this employee row is the CEO login (excluded from payroll and workforce lists).
+  async isCeo(employeeId: string): Promise<boolean> {
+    return this.employees.hasLoginRole(employeeId, ROLES_RULES.ceoRoleSlug);
+  }
+
+  // Attendance, salary ops, status, and exceptions are closed for the CEO employee row.
+  async requireNotCeoOperational(employeeId: string, message: string): Promise<void> {
+    if (await this.isCeo(employeeId)) {
+      throw new ConflictError(message);
+    }
+  }
+
+  // Non-CEO viewers get NotFound for CEO employees (do not reveal that the row exists).
+  // Omit viewerRoleSlug for trusted internal callers that must resolve the CEO row.
+  private async assertCeoVisible(employeeId: string, viewerRoleSlug?: string): Promise<void> {
+    if (viewerRoleSlug === undefined) {
+      return;
+    }
+    if ((await this.isCeo(employeeId)) && viewerRoleSlug !== ROLES_RULES.ceoRoleSlug) {
+      throw new NotFoundError("Employee");
+    }
+  }
+
+  // Throws NotFoundError for an unknown id (or a CEO row hidden from this viewer).
+  async get(id: string, viewerRoleSlug?: string): Promise<EmployeeView> {
     const employee = await this.employees.findById(id);
     if (!employee) {
       throw new NotFoundError("Employee");
     }
+    await this.assertCeoVisible(id, viewerRoleSlug);
     return this.withAvatar(employee);
   }
 
   // Looks up by business employee id (code). Throws NotFoundError when unknown.
-  async getByEmployeeCode(employeeId: string): Promise<EmployeeView> {
+  async getByEmployeeCode(employeeId: string, viewerRoleSlug?: string): Promise<EmployeeView> {
     const employee = await this.employees.findByEmployeeCode(employeeId);
     if (!employee) {
       throw new NotFoundError("Employee");
     }
+    await this.assertCeoVisible(employee.id, viewerRoleSlug);
     return this.withAvatar(employee);
   }
 
@@ -134,8 +165,17 @@ export class EmployeesService {
   }
 
   // An empty change returns the employee as it is. Optional avatar replaces any previous file.
-  async update(id: string, command: UpdateEmployeeCommand, avatar?: AvatarFile | null): Promise<EmployeeView> {
-    const current = await this.get(id);
+  // CEO employee profiles are editable only by a caller whose login role is CEO.
+  async update(
+    id: string,
+    command: UpdateEmployeeCommand,
+    avatar?: AvatarFile | null,
+    actorRoleSlug?: string,
+  ): Promise<EmployeeView> {
+    const current = await this.get(id, actorRoleSlug);
+    if (await this.isCeo(id) && actorRoleSlug !== ROLES_RULES.ceoRoleSlug) {
+      throw new PermissionDeniedError(CEO_WORKFORCE_MESSAGES.profileViewOnly);
+    }
     const hasFields = Object.values(command).some((value) => value !== undefined);
     if (!hasFields && !avatar) {
       return current;
@@ -154,8 +194,8 @@ export class EmployeesService {
   }
 
   // The status history of one employee, oldest first. Throws NotFoundError for an unknown id.
-  async statusHistory(id: string): Promise<EmployeeStatusChange[]> {
-    await this.get(id);
+  async statusHistory(id: string, viewerRoleSlug?: string): Promise<EmployeeStatusChange[]> {
+    await this.get(id, viewerRoleSlug);
     return this.employees.listStatusHistory(id);
   }
 
@@ -175,8 +215,14 @@ export class EmployeesService {
 
   // Moves the employee to a new status as of a date (default today). The date cannot be in the future,
   // before the joining date, or before the previous change. The same status twice is refused.
-  async changeStatus(id: string, command: ChangeStatusCommand, actorId: string | null): Promise<EmployeeStatusChange> {
-    const employee = await this.get(id);
+  async changeStatus(
+    id: string,
+    command: ChangeStatusCommand,
+    actorId: string | null,
+    viewerRoleSlug?: string,
+  ): Promise<EmployeeStatusChange> {
+    const employee = await this.get(id, viewerRoleSlug);
+    await this.requireNotCeoOperational(id, CEO_WORKFORCE_MESSAGES.noStatus);
     if (command.status === employee.employmentStatus) {
       throw new ConflictError(`The employee already has the status ${command.status}`);
     }
@@ -203,8 +249,8 @@ export class EmployeesService {
   }
 
   // An employee with a user account stays. Deactivate the account instead. Removes any avatar file.
-  async remove(id: string): Promise<void> {
-    const employee = await this.get(id);
+  async remove(id: string, viewerRoleSlug?: string): Promise<void> {
+    const employee = await this.get(id, viewerRoleSlug);
     if (employee.userId) {
       throw new ConflictError("Employee has a user account and cannot be deleted");
     }
@@ -213,8 +259,8 @@ export class EmployeesService {
   }
 
   // Bytes and content type for GET /employees/{id}/avatar. Throws NotFoundError when the employee or file is missing.
-  async readAvatar(id: string): Promise<{ buffer: Buffer; mimeType: string }> {
-    await this.get(id);
+  async readAvatar(id: string, viewerRoleSlug?: string): Promise<{ buffer: Buffer; mimeType: string }> {
+    await this.get(id, viewerRoleSlug);
     const file = await this.avatars.read(id);
     if (!file) {
       throw new NotFoundError("Employee avatar");
@@ -223,8 +269,8 @@ export class EmployeesService {
   }
 
   // Newest start first. Only ATTENDANCE_WITHOUT_TIMES is exposed (other legacy types are ignored).
-  async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
-    await this.get(employeeId);
+  async listExceptions(employeeId: string, viewerRoleSlug?: string): Promise<EmployeeExceptionView[]> {
+    await this.get(employeeId, viewerRoleSlug);
     return (await this.employees.listExceptions(employeeId)).filter((row) => row.type === "ATTENDANCE_WITHOUT_TIMES");
   }
 
@@ -233,8 +279,10 @@ export class EmployeesService {
     employeeId: string,
     input: Omit<CreateEmployeeExceptionCommand, "employeeId" | "createdById">,
     actorId: string | null,
+    viewerRoleSlug?: string,
   ): Promise<EmployeeExceptionView> {
-    await this.get(employeeId);
+    await this.get(employeeId, viewerRoleSlug);
+    await this.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noExceptions);
     const endsOn = input.endsOn ?? null;
     this.requireExceptionRange(input.startsOn, endsOn);
     await this.requireNoOverlap(employeeId, input.type, input.startsOn, endsOn, null);
@@ -252,8 +300,10 @@ export class EmployeesService {
     employeeId: string,
     exceptionId: string,
     command: UpdateEmployeeExceptionCommand,
+    viewerRoleSlug?: string,
   ): Promise<EmployeeExceptionView> {
-    await this.get(employeeId);
+    await this.get(employeeId, viewerRoleSlug);
+    await this.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noExceptions);
     const current = await this.requireExceptionForEmployee(employeeId, exceptionId);
     const startsOn = command.startsOn ?? current.startsOn;
     const endsOn = command.endsOn !== undefined ? command.endsOn : current.endsOn;
@@ -266,8 +316,9 @@ export class EmployeesService {
     });
   }
 
-  async removeException(employeeId: string, exceptionId: string): Promise<void> {
-    await this.get(employeeId);
+  async removeException(employeeId: string, exceptionId: string, viewerRoleSlug?: string): Promise<void> {
+    await this.get(employeeId, viewerRoleSlug);
+    await this.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noExceptions);
     await this.requireExceptionForEmployee(employeeId, exceptionId);
     await this.employees.removeException(exceptionId);
   }

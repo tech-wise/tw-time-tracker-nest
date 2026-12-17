@@ -124,7 +124,8 @@ export type PayInput = {
   marks: ReadonlyMap<string, AttendanceStatus>;
   today: string;
   policy: PayPolicy;
-  // leaveOnly: ignore unmarked/half; only LEAVE deducts (first free); bonus if no leave. Payroll always uses standard.
+  // leaveOnly: ignore unmarked/half; only LEAVE deducts (first free); bonus if no leave. Payroll always uses standard
+  // (unmarked weekdays on or before today deduct a full day).
   mode?: "standard" | "leaveOnly";
   /** Company holiday dates (YYYY-MM-DD) in the month — excluded from base working days. */
   holidays?: ReadonlySet<string>;
