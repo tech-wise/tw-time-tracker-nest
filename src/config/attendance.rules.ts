@@ -20,6 +20,8 @@ export const ATTENDANCE_RULES = {
   // Manual mark/unmark for a calendar day stays open through this day-of-month in the following month
   // (December days editable through 2 January; locked from 3 January).
   unmarkedEditGraceDay: 2,
+  // PUT /attendance/bulk: max distinct employee ids in one request (matches list pageSize max).
+  maxBulkMarkEmployees: 100,
 } satisfies {
   officeStart: string;
   officeEnd: string;
@@ -29,4 +31,5 @@ export const ATTENDANCE_RULES = {
   defaultRangeDays: number;
   maxRangeDays: number;
   unmarkedEditGraceDay: number;
+  maxBulkMarkEmployees: number;
 };

@@ -23,6 +23,8 @@ import {
   AttendanceStatus,
   AttendanceStatusOption,
   AttendanceSummary,
+  BulkMarkAttendanceCommand,
+  BulkMarkAttendanceResult,
   DailyAttendancePage,
   DailyAttendanceQuery,
   DevicePunchCommand,
@@ -105,6 +107,49 @@ export class AttendanceService {
       (await this.employees.hasActiveException(command.employeeId, "ATTENDANCE_WITHOUT_TIMES", command.date));
     const times = manualTimes(command, this.config.timeZone, { allowEmptyTimes });
     return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
+  }
+
+  // Day-grid bulk mark: one status (and optional times/note) for many employees on the same date.
+  // Unknown, CEO, and leaver ids are skipped; a locked date or bad times refuse the whole request.
+  async markMany(command: BulkMarkAttendanceCommand): Promise<BulkMarkAttendanceResult> {
+    this.requireEditableDate(command.date);
+    const employeeIds = [...new Set(command.employeeIds.map((id) => id.trim()).filter((id) => id.length > 0))];
+    if (employeeIds.length === 0) {
+      throw new InvalidInputError([{ field: "employeeIds", message: "Select at least one employee" }]);
+    }
+    if (employeeIds.length > ATTENDANCE_RULES.maxBulkMarkEmployees) {
+      throw new InvalidInputError([
+        {
+          field: "employeeIds",
+          message: `Mark at most ${ATTENDANCE_RULES.maxBulkMarkEmployees} employees at a time`,
+        },
+      ]);
+    }
+
+    const items: AttendanceEntry[] = [];
+    const skipped: BulkMarkAttendanceResult["skipped"] = [];
+    for (const employeeId of employeeIds) {
+      try {
+        items.push(
+          await this.mark({
+            employeeId,
+            date: command.date,
+            status: command.status,
+            note: command.note,
+            checkInTime: command.checkInTime,
+            checkOutTime: command.checkOutTime,
+            markedById: command.markedById,
+          }),
+        );
+      } catch (error) {
+        if (error instanceof NotFoundError || error instanceof ConflictError) {
+          skipped.push({ employeeId, reason: error.message });
+          continue;
+        }
+        throw error;
+      }
+    }
+    return { date: command.date, items, skipped };
   }
 
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.

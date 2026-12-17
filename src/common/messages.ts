@@ -28,6 +28,7 @@ export const Messages = {
   },
   attendance: {
     marked: "Attendance marked successfully.",
+    bulkMarked: "Attendance marked for the selected employees.",
   },
   errors: {
     invalidCredentials: "Invalid email or password",

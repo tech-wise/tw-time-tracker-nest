@@ -10,6 +10,7 @@ import { AuthenticatedRequest } from "../../auth/guards/request";
 import {
   AddAttendanceCommentDto,
   AttendanceLogQueryDto,
+  BulkMarkAttendanceDto,
   DailyAttendanceQueryDto,
   DashboardCardEmployeesQueryDto,
   DashboardInsightEmployeesQueryDto,
@@ -26,6 +27,7 @@ import {
   AttendanceEntryResponse,
   AttendanceLogPageResponse,
   AttendanceStatusOptionResponse,
+  BulkMarkAttendanceResponse,
   DailyAttendancePageResponse,
   DashboardCardEmployeesResponse,
   DashboardInsightEmployeesResponse,
@@ -41,6 +43,7 @@ import {
   AttendanceEntry,
   AttendanceLogPage,
   AttendanceStatusOption,
+  BulkMarkAttendanceResult,
   DailyAttendancePage,
   DashboardCardEmployees,
   DashboardInsightEmployees,
@@ -148,6 +151,38 @@ export class AttendanceController {
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   onDate(@Query() query: DailyAttendanceQueryDto): Promise<DailyAttendancePage> {
     return this.attendance.onDate(query);
+  }
+
+  @Put("bulk")
+  @RequirePermissions("attendance.manage")
+  @ApiOperation({ summary: "Mark the same attendance status for many employees on one day" })
+  @ApiDataResponse(
+    200,
+    BulkMarkAttendanceResponse,
+    "Marked employees in items. Unknown, CEO, and leaver ids appear in skipped; other employees still succeed. Same date again replaces earlier marks.",
+  )
+  @ApiErrorResponses([
+    badInput,
+    signedIn,
+    needsPermission("attendance.manage"),
+    { status: 409, description: "The date is past the unmarked edit grace window." },
+  ])
+  async markMany(
+    @Body() body: BulkMarkAttendanceDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<BulkMarkAttendanceResult>> {
+    return ok(
+      Messages.attendance.bulkMarked,
+      await this.attendance.markMany({
+        date: body.date,
+        employeeIds: body.employeeIds,
+        status: body.status,
+        note: body.note,
+        checkInTime: body.checkInTime,
+        checkOutTime: body.checkOutTime,
+        markedById: req.auth.user.id,
+      }),
+    );
   }
 }
 

@@ -18,7 +18,7 @@ import {
 import { labelFor, statusOptions } from "./attendance-labels";
 import { AttendanceService } from "./attendance.service";
 
-const known = ["e1", "e2", "e3"];
+const known = ["e1", "e2", "e3", "ceo1"];
 
 function employee(id: string): EmployeeView {
   return {
@@ -32,7 +32,7 @@ function employee(id: string): EmployeeView {
     joiningDate: "2026-01-05",
     employmentStatus: id === "e3" ? "RESIGNED" : "PERMANENT",
     department: { id: "d1", code: "TE", name: "Engineering" },
-    userId: null,
+    userId: id === "ceo1" ? "u-ceo" : null,
     emergencyContact: null,
     avatarUrl: null,
     createdAt: "2026-12-15T00:00:00.000Z",
@@ -61,12 +61,20 @@ const employees = {
     }
     return row;
   },
-  list: async (query: EmployeeQuery): Promise<EmployeePage> => {
-    const items = known.map(employee).filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus));
+  list: async (query: EmployeeQuery, viewerRoleSlug?: string): Promise<EmployeePage> => {
+    const items = known
+      .map(employee)
+      .filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus))
+      // Match EmployeesService: CEO rows stay out of roster lists unless the viewer is CEO.
+      .filter((row) => row.id !== "ceo1" || viewerRoleSlug === "CEO");
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   },
-  isCeo: async () => false,
-  requireNotCeoOperational: async () => undefined,
+  isCeo: async (id: string) => id === "ceo1",
+  requireNotCeoOperational: async (id: string, message: string) => {
+    if (id === "ceo1") {
+      throw new ConflictError(message);
+    }
+  },
   hasActiveException: async () => false,
   employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;
@@ -353,6 +361,50 @@ describe("AttendanceService.mark and unmark", () => {
     const { service: attendance } = service([record("e1", "2026-12-14", "FULL_ONSITE")]);
     await attendance.unmark("e1", "2026-12-14");
     await assert.rejects(attendance.unmark("e1", "2026-12-13"), NotFoundError);
+  });
+});
+
+describe("AttendanceService.markMany", () => {
+  it("marks several employees on one day and deduplicates ids", async () => {
+    const { service: attendance } = service();
+    const result = await attendance.markMany({
+      date: "2026-12-14",
+      employeeIds: ["e1", "e2", "e1"],
+      status: "FULL_ONSITE",
+      markedById: "u1",
+    });
+    assert.equal(result.date, "2026-12-14");
+    assert.deepEqual(
+      result.items.map((row) => row.employeeId),
+      ["e1", "e2"],
+    );
+    assert.equal(result.skipped.length, 0);
+    assert.equal(result.items[0]?.status, "FULL_ONSITE");
+  });
+
+  it("skips leavers, CEO, and unknown ids while marking the rest", async () => {
+    const { service: attendance } = service();
+    const result = await attendance.markMany({
+      date: "2026-12-14",
+      employeeIds: ["e1", "e3", "ceo1", "missing"],
+      status: "LEAVE",
+      markedById: "u1",
+    });
+    assert.deepEqual(
+      result.items.map((row) => row.employeeId),
+      ["e1"],
+    );
+    assert.equal(result.skipped.length, 3);
+    assert.ok(result.skipped.some((row) => row.employeeId === "e3"));
+    assert.ok(result.skipped.some((row) => row.employeeId === "ceo1"));
+    assert.ok(result.skipped.some((row) => row.employeeId === "missing"));
+  });
+
+  it("refuses an empty employee list", async () => {
+    await assert.rejects(
+      service().service.markMany({ date: "2026-12-14", employeeIds: [], status: "FULL_ONSITE", markedById: "u1" }),
+      InvalidInputError,
+    );
   });
 });
 

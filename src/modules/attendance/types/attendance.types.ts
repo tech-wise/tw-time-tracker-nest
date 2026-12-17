@@ -55,6 +55,28 @@ export type MarkAttendanceCommand = {
   markedById: string;
 };
 
+// Same status/times for many employees on one calendar day (admin day grid).
+export type BulkMarkAttendanceCommand = {
+  date: string;
+  employeeIds: readonly string[];
+  status: AttendanceStatus;
+  note?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  markedById: string;
+};
+
+export type BulkMarkSkipped = {
+  employeeId: string;
+  reason: string;
+};
+
+export type BulkMarkAttendanceResult = {
+  date: string;
+  items: AttendanceEntry[];
+  skipped: BulkMarkSkipped[];
+};
+
 export type MarkAttendanceWrite = {
   employeeId: string;
   date: string;
