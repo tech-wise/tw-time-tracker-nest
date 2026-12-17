@@ -169,7 +169,6 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
           ...employeeCreateData(account, department.id),
           user: {
             create: {
-              email: account.email,
               passwordHash,
               roleId: role.id,
             },
