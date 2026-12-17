@@ -418,7 +418,7 @@ export class DashboardService {
       employeeId: employee.employeeId,
       firstName: employee.firstName,
       lastName: employee.lastName,
-      designation: employee.designation ?? null,
+      designation: employee.designation,
       departmentName: employee.department?.name ?? null,
       detail,
     };

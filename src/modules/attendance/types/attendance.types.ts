@@ -160,7 +160,7 @@ export type DashboardEmployeeRow = {
   employeeId: string;
   firstName: string;
   lastName: string;
-  designation: string | null;
+  designation: string;
   departmentName: string | null;
   detail?: string | null;
 };

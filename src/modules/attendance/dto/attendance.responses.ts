@@ -114,8 +114,8 @@ export class DailyAttendanceEmployeeResponse implements DailyAttendanceEmployee 
   @ApiProperty({ example: "Khan" })
   lastName!: string;
 
-  @ApiProperty({ nullable: true, type: String, example: "Software Engineer" })
-  designation!: string | null;
+  @ApiProperty({ example: "Software Engineer" })
+  designation!: string;
 
   @ApiProperty({ type: EmployeeDepartmentResponse })
   department!: EmployeeDepartmentResponse;
@@ -282,8 +282,8 @@ export class DashboardEmployeeRowResponse {
   @ApiProperty({ example: "Khan" })
   lastName!: string;
 
-  @ApiProperty({ nullable: true, type: String, example: "Software Engineer" })
-  designation!: string | null;
+  @ApiProperty({ example: "Software Engineer" })
+  designation!: string;
 
   @ApiProperty({ nullable: true, type: String, example: "Engineering" })
   departmentName!: string | null;

@@ -98,7 +98,7 @@ model Employee {
   lastName         String   @map("last_name") @db.VarChar(100)
   email            String   @unique @db.VarChar(254)
   phoneNumber      String?  @map("phone_number") @db.VarChar(20)
-  designation      String?  @db.VarChar(100)
+  designation      String   @db.VarChar(100)
   joiningDate      DateTime @map("joining_date") @db.Date
   employmentStatus String   @map("employment_status") @db.VarChar(20)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

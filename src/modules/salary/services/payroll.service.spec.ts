@@ -26,7 +26,7 @@ function employee(id: string, joiningDate: string, status: EmployeeView["employm
     lastName: "Last",
     email: `${id}@tw.local`,
     phoneNumber: null,
-    designation: null,
+    designation: "Software Engineer",
     joiningDate,
     employmentStatus: status,
     department: { id: "d1", code: "TE", name: "Engineering" },

@@ -30,7 +30,7 @@ export type EmployeeView = {
   lastName: string;
   email: string;
   phoneNumber: string | null;
-  designation: string | null;
+  designation: string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
   department: EmployeeDepartment;

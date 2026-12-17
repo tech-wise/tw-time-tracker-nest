@@ -59,7 +59,7 @@ export class EmployeeResponse implements EmployeeView {
   phoneNumber!: string | null;
 
   @ApiProperty({ nullable: true, type: String, example: "Software Engineer" })
-  designation!: string | null;
+  designation!: string;
 
   @ApiProperty({ example: "2026-12-01", description: "First working day, YYYY-MM-DD." })
   joiningDate!: string;
