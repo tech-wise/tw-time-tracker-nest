@@ -117,7 +117,9 @@ export class PayrollService {
     const { first, last } = monthRange(year, month);
     const holidaySet = await this.holidays.holidaySetInRange(first, last);
     const employed = await this.employedDuring(first, last);
-    const rates = new Map((await this.salary.findRatesOn(employed.map((entry) => entry.employee.id), last)).map((rate) => [rate.employeeId, rate]));
+    const employeeIds = employed.map((entry) => entry.employee.id);
+    const rates = new Map((await this.salary.findRatesOn(employeeIds, last)).map((rate) => [rate.employeeId, rate]));
+    const marksByEmployee = await this.attendance.marksByEmployee(employeeIds, first, last);
     const payslips: NewPayslip[] = [];
     const skipped: SkippedEmployee[] = [];
     for (const { employee, employedUntil } of employed) {
@@ -128,8 +130,7 @@ export class PayrollService {
         skipped.push({ employee: owner, reason: "NO_SALARY_RATE" });
         continue;
       }
-      const days = await this.attendance.forEmployee(employee.id, true, first, last);
-      const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
+      const marks = marksByEmployee.get(employee.id) ?? new Map<string, AttendanceStatus>();
       const result = calculatePay({
         year,
         month,
@@ -163,7 +164,10 @@ export class PayrollService {
     if (employee.joiningDate > last) {
       throw new ConflictError("The employee had not joined by the end of this month");
     }
-    const employedUntil = await this.leavingDay(employee);
+    const history = (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus)
+      ? ((await this.employees.statusHistoryFor([employee.id])).get(employee.id) ?? [])
+      : [];
+    const employedUntil = this.leavingDay(employee, history);
     if (employedUntil !== null && employedUntil <= first) {
       throw new ConflictError("The employee had already left before this month");
     }
@@ -172,8 +176,7 @@ export class PayrollService {
     if (!rate || baseCents === null) {
       return null;
     }
-    const days = await this.attendance.forEmployee(employee.id, true, first, last);
-    const marks = new Map<string, AttendanceStatus>(days.items.map((item) => [item.date, item.status]));
+    const marks = (await this.attendance.marksByEmployee([employee.id], first, last)).get(employee.id) ?? new Map<string, AttendanceStatus>();
     const holidaySet = await this.holidays.holidaySetInRange(first, last);
     const result = calculatePay({
       year,
@@ -202,12 +205,14 @@ export class PayrollService {
 
   // Employees who joined by the month's last day and had not left before its first day, with the day they left, if they did.
   private async employedDuring(first: string, last: string): Promise<{ employee: EmployeeView; employedUntil: string | null }[]> {
+    const candidates = (await this.allEmployees()).filter((employee) => employee.joiningDate <= last);
+    const leftIds = candidates
+      .filter((employee) => (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus))
+      .map((employee) => employee.id);
+    const histories = await this.employees.statusHistoryFor(leftIds);
     const employed: { employee: EmployeeView; employedUntil: string | null }[] = [];
-    for (const employee of await this.allEmployees()) {
-      if (employee.joiningDate > last) {
-        continue;
-      }
-      const employedUntil = await this.leavingDay(employee);
+    for (const employee of candidates) {
+      const employedUntil = this.leavingDay(employee, histories.get(employee.id) ?? []);
       if (employedUntil !== null && employedUntil <= first) {
         continue;
       }
@@ -217,11 +222,10 @@ export class PayrollService {
   }
 
   // The effective date of the leaving status, which is the first day the employee is no longer employed. Null while employed.
-  private async leavingDay(employee: EmployeeView): Promise<string | null> {
+  private leavingDay(employee: EmployeeView, history: { effectiveDate: string }[]): string | null {
     if (!(LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus)) {
       return null;
     }
-    const history = await this.employees.statusHistory(employee.id);
     return history[history.length - 1]?.effectiveDate ?? null;
   }
 

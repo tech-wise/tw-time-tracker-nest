@@ -50,7 +50,7 @@ export class EmployeesService {
   // One page of employees with the filters applied.
   async list(query: EmployeeQuery): Promise<EmployeePage> {
     const page = await this.employees.list(query);
-    return { ...page, items: page.items.map((item) => this.withAvatar(item)) };
+    return { ...page, items: await Promise.all(page.items.map((item) => this.withAvatar(item))) };
   }
 
   // Throws NotFoundError for an unknown id.
@@ -114,7 +114,7 @@ export class EmployeesService {
       if (avatar) {
         await this.avatars.save(employee.id, avatar);
       }
-      return this.withAvatar(employee);
+      return await this.withAvatar(employee);
     }
 
     const roleId = await this.requireAdministratorRole();
@@ -130,7 +130,7 @@ export class EmployeesService {
       to: employee.email,
       ...accountWelcomeEmail({ firstName: employee.firstName, temporaryPassword: plainPassword, loginUrl: this.links.loginPage() }),
     });
-    return this.withAvatar(employee);
+    return await this.withAvatar(employee);
   }
 
   // An empty change returns the employee as it is. Optional avatar replaces any previous file.
@@ -157,6 +157,20 @@ export class EmployeesService {
   async statusHistory(id: string): Promise<EmployeeStatusChange[]> {
     await this.get(id);
     return this.employees.listStatusHistory(id);
+  }
+
+  // Bulk status history for payroll and similar batch use cases. Missing ids simply omit a key.
+  async statusHistoryFor(employeeIds: string[]): Promise<Map<string, EmployeeStatusChange[]>> {
+    const grouped = new Map<string, EmployeeStatusChange[]>();
+    if (employeeIds.length === 0) {
+      return grouped;
+    }
+    for (const row of await this.employees.listStatusHistoryForEmployees(employeeIds)) {
+      const list = grouped.get(row.employeeId) ?? [];
+      list.push(row);
+      grouped.set(row.employeeId, list);
+    }
+    return grouped;
   }
 
   // Moves the employee to a new status as of a date (default today). The date cannot be in the future,
@@ -302,10 +316,10 @@ export class EmployeesService {
     return row;
   }
 
-  private withAvatar(employee: EmployeeView): EmployeeView {
+  private async withAvatar(employee: EmployeeView): Promise<EmployeeView> {
     return {
       ...employee,
-      avatarUrl: this.avatars.exists(employee.id) ? this.avatars.publicPath(employee.id) : null,
+      avatarUrl: (await this.avatars.exists(employee.id)) ? this.avatars.publicPath(employee.id) : null,
     };
   }
 

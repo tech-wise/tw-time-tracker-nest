@@ -56,6 +56,9 @@ class FakeRepo extends AuthRepository {
       },
     });
   }
+  findLiveProfile(userId: string): Promise<SessionView | null> {
+    return this.findProfile().then((session) => (session.user.id === userId ? session : null));
+  }
   writeAttempt(input: { reason: string }): Promise<void> {
     this.attempts.push(input.reason);
     return Promise.resolve();

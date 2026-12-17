@@ -163,6 +163,15 @@ export class DashboardService {
     const range = this.resolveInsightPeriod(period, from, to);
     const holidays = await this.holidays.holidaySetInRange(range.from, range.to);
     const { byEmployee } = await this.load(range.from, range.to);
+    const byDate = new Map<string, AttendanceRecordView[]>();
+    for (const records of byEmployee.values()) {
+      for (const record of records) {
+        if (isNonWorkingDay(record.date, holidays)) continue;
+        const list = byDate.get(record.date) ?? [];
+        list.push(record);
+        byDate.set(record.date, list);
+      }
+    }
     const daily = [];
     const allArrivals: number[] = [];
     const allDepartures: number[] = [];
@@ -172,9 +181,8 @@ export class DashboardService {
       const arrivals: number[] = [];
       const departures: number[] = [];
       const durations: number[] = [];
-      for (const records of byEmployee.values()) {
-        const record = records.find((row) => row.date === day);
-        if (!record?.checkInAt) continue;
+      for (const record of byDate.get(day) ?? []) {
+        if (!record.checkInAt) continue;
         const arrival = minutesInZone(new Date(record.checkInAt), this.config.timeZone);
         arrivals.push(arrival);
         allArrivals.push(arrival);
@@ -370,14 +378,14 @@ export class DashboardService {
     const roster = (await this.allEmployees()).filter(
       (employee) => !(LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus),
     );
-    const rows = await this.attendance.listInRange(from, to, {
+    const rows = await this.attendance.listMarksInRange(from, to, {
       excludeEmploymentStatuses: LEFT_STATUSES,
     });
     const byEmployee = new Map<string, AttendanceRecordView[]>();
     for (const row of rows) {
-      const list = byEmployee.get(row.employee.id) ?? [];
-      list.push(row.record);
-      byEmployee.set(row.employee.id, list);
+      const list = byEmployee.get(row.employeeId) ?? [];
+      list.push(row);
+      byEmployee.set(row.employeeId, list);
     }
     return { roster, byEmployee };
   }

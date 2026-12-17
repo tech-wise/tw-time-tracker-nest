@@ -114,6 +114,18 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     return rows.map(recordView);
   }
 
+  async listForEmployees(employeeIds: string[], from: string, to: string): Promise<AttendanceRecordView[]> {
+    if (employeeIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.attendanceRecord.findMany({
+      where: { employeeId: { in: employeeIds }, date: { gte: toDbDate(from), lte: toDbDate(to) } },
+      include: withMarker,
+      orderBy: [{ employeeId: "asc" }, { date: "asc" }],
+    });
+    return rows.map(recordView);
+  }
+
   async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
     const rows = await this.prisma.attendanceRecord.findMany({
       where: { employeeId: { in: employeeIds }, date: toDbDate(date) },
@@ -188,16 +200,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     to: string,
     options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
   ): Promise<AttendanceLogListResult["items"]> {
-    const excludeIds = options?.excludeEmployeeIds && options.excludeEmployeeIds.length > 0 ? options.excludeEmployeeIds : null;
-    const where: Prisma.AttendanceRecordWhereInput = {
-      date: { gte: toDbDate(from), lte: toDbDate(to) },
-      employee: {
-        ...(options?.excludeEmploymentStatuses
-          ? { employmentStatus: { notIn: [...options.excludeEmploymentStatuses] } }
-          : {}),
-        ...(excludeIds ? { id: { notIn: [...excludeIds] } } : {}),
-      },
-    };
+    const where = this.rangeEmployeeWhere(from, to, options);
     const rows = await this.prisma.attendanceRecord.findMany({
       where,
       include: withLogEmployee,
@@ -214,6 +217,56 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         department: row.employee.department,
       },
     }));
+  }
+
+  async listMarksInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceRecordView[]> {
+    const where = this.rangeEmployeeWhere(from, to, options);
+    const rows = await this.prisma.attendanceRecord.findMany({
+      where,
+      select: {
+        employeeId: true,
+        date: true,
+        status: true,
+        note: true,
+        source: true,
+        checkInAt: true,
+        checkOutAt: true,
+        updatedAt: true,
+      },
+      orderBy: [{ employeeId: "asc" }, { date: "asc" }],
+    });
+    return rows.map((row) => ({
+      employeeId: row.employeeId,
+      date: fromDbDate(row.date),
+      status: row.status as AttendanceStatus,
+      note: row.note,
+      source: row.source as AttendanceSource,
+      checkInAt: row.checkInAt ? row.checkInAt.toISOString() : null,
+      checkOutAt: row.checkOutAt ? row.checkOutAt.toISOString() : null,
+      markedBy: null,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  private rangeEmployeeWhere(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Prisma.AttendanceRecordWhereInput {
+    const excludeIds = options?.excludeEmployeeIds && options.excludeEmployeeIds.length > 0 ? options.excludeEmployeeIds : null;
+    return {
+      date: { gte: toDbDate(from), lte: toDbDate(to) },
+      employee: {
+        ...(options?.excludeEmploymentStatuses
+          ? { employmentStatus: { notIn: [...options.excludeEmploymentStatuses] } }
+          : {}),
+        ...(excludeIds ? { id: { notIn: [...excludeIds] } } : {}),
+      },
+    };
   }
 
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {

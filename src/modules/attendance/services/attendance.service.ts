@@ -299,9 +299,19 @@ export class AttendanceService {
       employeeIds: query.employeeIds,
       excludeEmploymentStatuses: LEFT_STATUSES,
     });
+    const markedByEmployee = new Map<string, Set<string>>();
+    for (const row of await this.attendance.listForEmployees(
+      page.items.map((employee) => employee.id),
+      start,
+      end,
+    )) {
+      const dates = markedByEmployee.get(row.employeeId) ?? new Set<string>();
+      dates.add(row.date);
+      markedByEmployee.set(row.employeeId, dates);
+    }
     const items = [];
     for (const employee of page.items) {
-      const marked = new Set((await this.attendance.listForEmployee(employee.id, start, end)).map((row) => row.date));
+      const marked = markedByEmployee.get(employee.id) ?? new Set<string>();
       const unmarkedDates = weekdays.filter((day) => day >= employee.joiningDate && !marked.has(day));
       if (unmarkedDates.length === 0) {
         continue;
@@ -319,6 +329,21 @@ export class AttendanceService {
       });
     }
     return { from: start, to: end, items, page: page.page, pageSize: page.pageSize, total: items.length };
+  }
+
+  // Status marks keyed by employee then date. Used by payroll so one month run is not N range queries.
+  async marksByEmployee(employeeIds: string[], from: string, to: string): Promise<Map<string, Map<string, AttendanceStatus>>> {
+    this.checkRange(from, to);
+    const byEmployee = new Map<string, Map<string, AttendanceStatus>>();
+    if (employeeIds.length === 0) {
+      return byEmployee;
+    }
+    for (const row of await this.attendance.listForEmployees(employeeIds, from, to)) {
+      const marks = byEmployee.get(row.employeeId) ?? new Map<string, AttendanceStatus>();
+      marks.set(row.date, row.status);
+      byEmployee.set(row.employeeId, marks);
+    }
+    return byEmployee;
   }
 
   // Refuses manual mark/unmark after the unmarked grace window for that calendar day.

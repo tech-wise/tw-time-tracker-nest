@@ -141,6 +141,13 @@ class FakeAttendanceRepository extends AttendanceRepository {
     this.ranges.push({ from, to });
     return this.rows.filter((row) => row.employeeId === employeeId && row.date >= from && row.date <= to).sort((left, right) => left.date.localeCompare(right.date));
   }
+  async listForEmployees(employeeIds: string[], from: string, to: string): Promise<AttendanceRecordView[]> {
+    this.ranges.push({ from, to });
+    const allowed = new Set(employeeIds);
+    return this.rows
+      .filter((row) => allowed.has(row.employeeId) && row.date >= from && row.date <= to)
+      .sort((left, right) => left.employeeId.localeCompare(right.employeeId) || left.date.localeCompare(right.date));
+  }
   async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
     return this.rows.filter((row) => employeeIds.includes(row.employeeId) && row.date === date);
   }
@@ -198,6 +205,17 @@ class FakeAttendanceRepository extends AttendanceRepository {
           department: { id: "d1", code: "TE", name: "Engineering" },
         },
       }));
+  }
+  async listMarksInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceRecordView[]> {
+    const excluded = new Set(options?.excludeEmployeeIds ?? []);
+    return this.rows
+      .filter((row) => row.date >= from && row.date <= to)
+      .filter((row) => !excluded.has(row.employeeId))
+      .sort((left, right) => left.employeeId.localeCompare(right.employeeId) || left.date.localeCompare(right.date));
   }
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
     return this.rows.find((row) => row.employeeId === employeeId && row.date === date) ?? null;

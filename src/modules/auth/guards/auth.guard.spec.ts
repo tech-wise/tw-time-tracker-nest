@@ -14,15 +14,13 @@ const now = new Date("2026-12-15T00:00:00.000Z");
 type Profile = { mustChangePassword: boolean; user: { id: string } };
 
 function repository(options: { live: boolean; active?: boolean }): AuthRepository {
-  const calls: string[] = [];
   const fake = {
-    calls,
-    sessionIsLive: (familyId: string, userId: string) => {
-      calls.push(`live:${familyId}:${userId}`);
-      return Promise.resolve(options.live);
+    findLiveProfile: (userId: string, familyId: string): Promise<Profile | null> => {
+      if (!options.live || options.active === false) {
+        return Promise.resolve(null);
+      }
+      return Promise.resolve({ mustChangePassword: false, user: { id: userId, familyId } });
     },
-    userCanUseSession: () => Promise.resolve(options.active ?? true),
-    findProfile: (userId: string): Promise<Profile> => Promise.resolve({ mustChangePassword: false, user: { id: userId } }),
   };
   return fake as unknown as AuthRepository;
 }

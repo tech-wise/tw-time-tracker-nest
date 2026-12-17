@@ -298,6 +298,17 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     return rows.map(statusChangeView);
   }
 
+  async listStatusHistoryForEmployees(employeeIds: string[]): Promise<EmployeeStatusChange[]> {
+    if (employeeIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.employeeStatusChange.findMany({
+      where: { employeeId: { in: employeeIds } },
+      orderBy: [{ employeeId: "asc" }, { effectiveDate: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map(statusChangeView);
+  }
+
   async recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange> {
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.employee.updateMany({ where: { id: command.employeeId, employmentStatus: command.fromStatus }, data: { employmentStatus: command.status } });

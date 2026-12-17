@@ -28,6 +28,8 @@ export abstract class AttendanceRepository {
   abstract upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView>;
   abstract remove(employeeId: string, date: string): Promise<boolean>;
   abstract listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]>;
+  // Marks for many employees in one range query (empty ids → empty result).
+  abstract listForEmployees(employeeIds: string[], from: string, to: string): Promise<AttendanceRecordView[]>;
   abstract listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]>;
   // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
   abstract listLog(
@@ -42,6 +44,12 @@ export abstract class AttendanceRepository {
     to: string,
     options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
   ): Promise<AttendanceLogListResult["items"]>;
+  // Lean range load for dashboard cards/insights: no marker join and no employee payload.
+  abstract listMarksInRange(
+    from: string,
+    to: string,
+    options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
+  ): Promise<AttendanceRecordView[]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
   // Creates or replaces the device mark for the day (in only, or in and out).

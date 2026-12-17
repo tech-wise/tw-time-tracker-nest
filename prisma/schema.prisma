@@ -114,6 +114,7 @@ model Employee {
   exceptions       EmployeeException[]
 
   @@index([departmentId])
+  @@index([employmentStatus])
   @@map("employees")
 }
 
@@ -221,6 +222,7 @@ model LoginAttempt {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([createdAt])
   @@map("login_attempts")
 }
 
@@ -242,6 +244,7 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -331,6 +334,8 @@ model JobRun {
   startedAt   DateTime? @map("started_at") @db.Timestamptz(6)
   finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
 
+  @@index([queue, status, nextRetryAt])
+  @@index([finishedAt])
   @@map("job_runs")
 }
 
