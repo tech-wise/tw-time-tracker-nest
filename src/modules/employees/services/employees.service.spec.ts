@@ -121,6 +121,10 @@ class FakeEmployeesRepository extends EmployeesRepository {
   async listStatusHistory(employeeId: string): Promise<EmployeeStatusChange[]> {
     return this.history.filter((row) => row.employeeId === employeeId);
   }
+  async listStatusHistoryForEmployees(employeeIds: string[]): Promise<EmployeeStatusChange[]> {
+    const allowed = new Set(employeeIds);
+    return this.history.filter((row) => allowed.has(row.employeeId));
+  }
   async recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange> {
     const row: EmployeeStatusChange = { id: `h${this.history.length}`, ...command, effectiveDate: command.effectiveDate, createdAt: "2026-12-15T00:00:00.000Z" };
     this.history.push(row);
@@ -194,7 +198,7 @@ class FakeAvatars {
   publicPath(employeeId: string): string {
     return `/api/v1/employees/${employeeId}/avatar`;
   }
-  exists(employeeId: string): boolean {
+  async exists(employeeId: string): Promise<boolean> {
     return this.files.has(employeeId);
   }
   async save(employeeId: string, file: { buffer: Buffer; mimeType: string }): Promise<void> {

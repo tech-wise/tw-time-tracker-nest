@@ -66,6 +66,29 @@ export class PrismaAuthRepository extends AuthRepository {
     return sessionView(user);
   }
 
+  // AuthGuard used to call sessionIsLive, userCanUseSession, and findProfile separately.
+  async findLiveProfile(userId: string, familyId: string, now: Date): Promise<SessionView | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        ...profileInclude,
+        refreshTokens: {
+          where: { familyId, userId, revokedAt: null, expiresAt: { gt: now } },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    if (!user?.isActive || user.blockedAt) {
+      return null;
+    }
+    if (user.refreshTokens.length === 0) {
+      return null;
+    }
+    const { refreshTokens: _live, ...profile } = user;
+    return sessionView(profile);
+  }
+
   async writeAttempt(input: AttemptWrite): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.loginAttempt.create({

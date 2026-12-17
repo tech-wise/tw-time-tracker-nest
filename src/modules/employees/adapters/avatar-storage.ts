@@ -2,7 +2,8 @@
 // Boundary: Validates mime and size against EMPLOYEES_RULES. Does not touch Prisma.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { createReadStream } from "node:fs";
+import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { employeesConfig } from "../../../config/employees.config";
@@ -31,6 +32,8 @@ const MIME_BY_EXT: Record<string, string> = {
   webp: "image/webp",
 };
 
+const AVATAR_EXTS = ["jpg", "png", "webp"] as const;
+
 @Injectable()
 export class DiskAvatarStorage {
   constructor(@Inject(employeesConfig.KEY) private readonly config: ConfigType<typeof employeesConfig>) {}
@@ -39,46 +42,36 @@ export class DiskAvatarStorage {
     return `/api/v1/employees/${employeeId}/avatar`;
   }
 
-  exists(employeeId: string): boolean {
-    return this.findPath(employeeId) !== null;
+  async exists(employeeId: string): Promise<boolean> {
+    return (await this.findPath(employeeId)) !== null;
   }
 
   async save(employeeId: string, file: AvatarUpload): Promise<void> {
     this.requireAllowed(file);
-    this.ensureDir();
-    this.removeFilesFor(employeeId);
+    await this.ensureDir();
+    await this.removeFilesFor(employeeId);
     const ext = EXT_BY_MIME[file.mimeType];
-    writeFileSync(join(this.config.avatarUploadDir, `${employeeId}.${ext}`), file.buffer);
+    await writeFile(join(this.config.avatarUploadDir, `${employeeId}.${ext}`), file.buffer);
   }
 
   async remove(employeeId: string): Promise<void> {
-    this.removeFilesFor(employeeId);
+    await this.removeFilesFor(employeeId);
   }
 
   async read(employeeId: string): Promise<StoredAvatar | null> {
-    const path = this.findPath(employeeId);
-    if (!path) {
+    const found = await this.findPath(employeeId);
+    if (!found) {
       return null;
     }
-    const ext = path.split(".").pop()?.toLowerCase() ?? "";
-    const mimeType = MIME_BY_EXT[ext];
-    if (!mimeType) {
-      return null;
-    }
-    return { buffer: readFileSync(path), mimeType };
+    return { buffer: await readFile(found.path), mimeType: found.mimeType };
   }
 
-  openReadStream(employeeId: string): { stream: ReturnType<typeof createReadStream>; mimeType: string } | null {
-    const path = this.findPath(employeeId);
-    if (!path) {
+  async openReadStream(employeeId: string): Promise<{ stream: ReturnType<typeof createReadStream>; mimeType: string } | null> {
+    const found = await this.findPath(employeeId);
+    if (!found) {
       return null;
     }
-    const ext = path.split(".").pop()?.toLowerCase() ?? "";
-    const mimeType = MIME_BY_EXT[ext];
-    if (!mimeType) {
-      return null;
-    }
-    return { stream: createReadStream(path), mimeType };
+    return { stream: createReadStream(found.path), mimeType: found.mimeType };
   }
 
   private requireAllowed(file: AvatarUpload): void {
@@ -93,30 +86,37 @@ export class DiskAvatarStorage {
     }
   }
 
-  private ensureDir(): void {
-    if (!existsSync(this.config.avatarUploadDir)) {
-      mkdirSync(this.config.avatarUploadDir, { recursive: true });
-    }
+  private async ensureDir(): Promise<void> {
+    await mkdir(this.config.avatarUploadDir, { recursive: true });
   }
 
-  private findPath(employeeId: string): string | null {
-    if (!existsSync(this.config.avatarUploadDir)) {
-      return null;
-    }
-    const prefix = `${employeeId}.`;
-    const match = readdirSync(this.config.avatarUploadDir).find((name) => name.startsWith(prefix));
-    return match ? join(this.config.avatarUploadDir, match) : null;
-  }
-
-  private removeFilesFor(employeeId: string): void {
-    if (!existsSync(this.config.avatarUploadDir)) {
-      return;
-    }
-    const prefix = `${employeeId}.`;
-    for (const name of readdirSync(this.config.avatarUploadDir)) {
-      if (name.startsWith(prefix)) {
-        unlinkSync(join(this.config.avatarUploadDir, name));
+  // Probe known extensions instead of scanning the upload directory on every request.
+  private async findPath(employeeId: string): Promise<{ path: string; mimeType: string } | null> {
+    for (const ext of AVATAR_EXTS) {
+      const path = join(this.config.avatarUploadDir, `${employeeId}.${ext}`);
+      try {
+        await access(path);
+        const mimeType = MIME_BY_EXT[ext];
+        if (!mimeType) {
+          continue;
+        }
+        return { path, mimeType };
+      } catch {
+        // try next extension
       }
     }
+    return null;
+  }
+
+  private async removeFilesFor(employeeId: string): Promise<void> {
+    await Promise.all(
+      AVATAR_EXTS.map(async (ext) => {
+        try {
+          await unlink(join(this.config.avatarUploadDir, `${employeeId}.${ext}`));
+        } catch {
+          // missing file is fine
+        }
+      }),
+    );
   }
 }

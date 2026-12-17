@@ -52,6 +52,15 @@ const employees = {
   statusHistory: async (id: string): Promise<EmployeeStatusChange[]> => [
     { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
   ],
+  statusHistoryFor: async (ids: string[]): Promise<Map<string, EmployeeStatusChange[]>> => {
+    const map = new Map<string, EmployeeStatusChange[]>();
+    for (const id of ids) {
+      map.set(id, [
+        { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
+      ]);
+    }
+    return map;
+  },
   hasActiveException: async () => false,
   employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;
@@ -69,6 +78,17 @@ const attendance = {
       items: days.map((date) => ({ date, status: id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE" })),
       summary: {},
     };
+  },
+  marksByEmployee: async (ids: string[], from: string, to: string) => {
+    const days = eachDay(from, to).filter((day) => !isWeekend(day));
+    const byEmployee = new Map<string, Map<string, string>>();
+    for (const id of ids) {
+      byEmployee.set(
+        id,
+        new Map(days.map((date) => [date, id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE"])),
+      );
+    }
+    return byEmployee;
   },
 } as unknown as AttendanceService;
 
@@ -155,6 +175,7 @@ function setup(): { service: PayrollService; repository: FakeSalaryRepository } 
   const holidays = {
     holidaySetInRange: async () => new Set<string>(),
     listInRange: async () => [],
+    listMarksInRange: async () => [],
     upsert: async () => {
       throw new Error("not used");
     },

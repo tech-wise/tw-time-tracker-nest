@@ -43,13 +43,11 @@ export class AuthGuard implements CanActivate {
     if (!payload) {
       throw new UnauthenticatedError();
     }
-    if (!(await this.repository.sessionIsLive(payload.sessionId, payload.userId, this.clock.now()))) {
+    const session = await this.repository.findLiveProfile(payload.userId, payload.sessionId, this.clock.now());
+    if (!session) {
       throw new UnauthenticatedError();
     }
-    if (!(await this.repository.userCanUseSession(payload.userId))) {
-      throw new UnauthenticatedError();
-    }
-    return this.repository.findProfile(payload.userId);
+    return session;
   }
 
   // Only the three password-change paths stay open while the flag is set.

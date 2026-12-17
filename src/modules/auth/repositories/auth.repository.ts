@@ -6,6 +6,8 @@ export abstract class AuthRepository {
   abstract findUserByEmail(email: string): Promise<AuthUser | null>;
   abstract findUserById(id: string): Promise<AuthUser | null>;
   abstract findProfile(userId: string): Promise<SessionView>;
+  // One round-trip for the request guard: live refresh family + active account + profile/permissions.
+  abstract findLiveProfile(userId: string, familyId: string, now: Date): Promise<SessionView | null>;
   abstract writeAttempt(input: AttemptWrite): Promise<void>;
   abstract setFailedCount(userId: string, count: number): Promise<void>;
   abstract startCooldown(userId: string, count: number, until: Date): Promise<void>;

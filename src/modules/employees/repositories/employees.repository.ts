@@ -34,6 +34,8 @@ export abstract class EmployeesRepository {
   abstract remove(id: string): Promise<void>;
   // Oldest first.
   abstract listStatusHistory(employeeId: string): Promise<EmployeeStatusChange[]>;
+  // Status history for many employees, oldest first per employee (empty ids → empty result).
+  abstract listStatusHistoryForEmployees(employeeIds: string[]): Promise<EmployeeStatusChange[]>;
   // Writes the new status on the employee and one history row in one transaction.
   abstract recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange>;
   // Newest start first.

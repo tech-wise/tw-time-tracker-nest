@@ -1,5 +1,6 @@
 // Purpose: Queue and retry mail inside this process.
 // Boundary: No Redis and no second worker. A restart drops a send that has not finished.
+// Concurrency is capped so a burst of OTP/welcome emails cannot open unbounded SMTP work.
 import { randomUUID } from "node:crypto";
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
 import { Mailer } from "../modules/auth/adapters/ports";
@@ -16,6 +17,11 @@ function wait(ms: number): Promise<void> {
   });
 }
 
+function maxInflight(): number {
+  const parsed = Number(process.env.MAIL_MAX_INFLIGHT ?? 8);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 8;
+}
+
 // A 4xx from the mail server will not succeed on a later attempt.
 function permanentMailError(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("responseCode" in error)) {
@@ -28,6 +34,8 @@ function permanentMailError(error: unknown): boolean {
 @Injectable()
 export class InProcessMailer extends Mailer implements OnModuleDestroy {
   private readonly inflight = new Set<Promise<void>>();
+  private readonly waiting: Array<() => void> = [];
+  private active = 0;
   private stopped = false;
 
   constructor(
@@ -50,7 +58,7 @@ export class InProcessMailer extends Mailer implements OnModuleDestroy {
         maxAttempts: MAX_ATTEMPTS,
       },
     });
-    const task = this.deliver(externalId, message, 1);
+    const task = this.runQueued(externalId, message);
     this.inflight.add(task);
     void task.finally(() => {
       this.inflight.delete(task);
@@ -59,7 +67,40 @@ export class InProcessMailer extends Mailer implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.stopped = true;
+    for (const resume of this.waiting.splice(0)) {
+      resume();
+    }
     await Promise.allSettled([...this.inflight]);
+  }
+
+  private async runQueued(externalId: string, message: EmailMessage): Promise<void> {
+    await this.acquireSlot();
+    try {
+      if (!this.stopped) {
+        await this.deliver(externalId, message, 1);
+      }
+    } finally {
+      this.releaseSlot();
+    }
+  }
+
+  private async acquireSlot(): Promise<void> {
+    if (this.active < maxInflight()) {
+      this.active += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.waiting.push(resolve);
+    });
+    this.active += 1;
+  }
+
+  private releaseSlot(): void {
+    this.active = Math.max(0, this.active - 1);
+    const next = this.waiting.shift();
+    if (next) {
+      next();
+    }
   }
 
   private async deliver(externalId: string, message: EmailMessage, attempt: number): Promise<void> {
