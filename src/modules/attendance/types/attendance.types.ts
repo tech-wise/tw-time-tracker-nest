@@ -114,6 +114,7 @@ export type AttendanceLogQuery = {
   pageSize: number;
   departmentIds?: string[];
   employeeIds?: string[];
+  statuses?: AttendanceStatus[];
   search?: string;
 };
 

@@ -133,6 +133,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     const excludeIds = query.excludeEmployeeIds && query.excludeEmployeeIds.length > 0 ? query.excludeEmployeeIds : null;
     const where: Prisma.AttendanceRecordWhereInput = {
       date: { gte: toDbDate(query.from), lte: toDbDate(query.to) },
+      ...(query.statuses && query.statuses.length > 0 ? { status: { in: [...query.statuses] } } : {}),
       employee: {
         ...(query.departmentIds && query.departmentIds.length > 0 ? { departmentId: { in: query.departmentIds } } : {}),
         ...(includeIds || excludeIds

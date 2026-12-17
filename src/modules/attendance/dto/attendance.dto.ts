@@ -300,6 +300,17 @@ export class AttendanceLogQueryDto {
   @IsUUID("4", { each: true })
   employeeIds?: string[];
 
+  @ApiPropertyOptional({
+    enum: ATTENDANCE_STATUSES,
+    isArray: true,
+    description: "Only rows marked with these statuses. Repeat or comma-separated.",
+  })
+  @IsOptional()
+  @Transform(({ value }) => toStringList(value))
+  @IsArray()
+  @IsIn(ATTENDANCE_STATUSES, { each: true })
+  statuses?: AttendanceStatus[];
+
   @ApiPropertyOptional({ example: "sara", description: "Matched against employee id, name, and email." })
   @IsOptional()
   @Transform(trimmed)
