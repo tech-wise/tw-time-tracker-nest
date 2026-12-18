@@ -127,6 +127,7 @@ export type UnmarkedAttendanceQuery = {
   pageSize: number;
   departmentIds?: string[];
   employeeIds?: string[];
+  search?: string;
 };
 
 export type AttendanceLogQuery = {

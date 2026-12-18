@@ -225,6 +225,13 @@ export class UnmarkedAttendanceQueryDto {
   @IsUUID("4", { each: true })
   employeeIds?: string[];
 
+  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, name, and email. Every word must match." })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()
   @Type(() => Number)

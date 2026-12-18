@@ -1,5 +1,5 @@
 // Purpose: List the database operations attendance services may call.
-// Boundary: No SQL. PrismaAttendanceRepository is the only implementation. It reads no employee tables: services pass employee ids in.
+// Boundary: No SQL. PrismaAttendanceRepository is the only implementation. Day-board, unmarked, dashboard card, and insight paths join employees in SQL so filters/aggregates stay in the database.
 import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
@@ -16,6 +16,57 @@ export type AttendanceLogListResult = {
   total: number;
 };
 
+/** Pre-aggregated dashboard card counts for one from..to window (SQL-side). */
+export type DashboardPeriodAggregate = {
+  rosterCount: number;
+  presentCount: number;
+  presentPeople: number;
+  onLeaveCount: number;
+  onLeavePeople: number;
+  wfhCount: number;
+  wfhPeople: number;
+  lateCount: number;
+  latePeople: number;
+  timedCount: number;
+  onTimeCount: number;
+  /** Attendance rows whose date is an expected working day in the window. */
+  markedOnExpectedDays: number;
+  unmarkedPeople: number;
+  extraDaysCount: number;
+  extraDaysPeople: number;
+};
+
+export type LeanAttendanceMark = {
+  employeeId: string;
+  date: string;
+  status: AttendanceStatus;
+};
+
+export type UnmarkedEmployeeListResult = {
+  items: Array<{ employee: DailyAttendanceEmployee; unmarkedDates: string[] }>;
+  total: number;
+};
+
+export type DashboardInsightDailyRow = {
+  date: string;
+  averageArrivalMinutes: number | null;
+  averageDepartureMinutes: number | null;
+  averageDurationMinutes: number | null;
+  sampleSize: number;
+};
+
+export type DashboardInsightAggregate = {
+  averageArrivalMinutes: number | null;
+  averageDepartureMinutes: number | null;
+  averageDurationMinutes: number | null;
+  daily: DashboardInsightDailyRow[];
+};
+
+export type DashboardInsightEmployeeRow = {
+  employee: DailyAttendanceEmployee;
+  valueMinutes: number;
+};
+
 export type DevicePunchWrite = {
   employeeId: string;
   date: string;
@@ -30,7 +81,63 @@ export abstract class AttendanceRepository {
   abstract listForEmployee(employeeId: string, from: string, to: string): Promise<AttendanceRecordView[]>;
   // Marks for many employees in one range query (empty ids → empty result).
   abstract listForEmployees(employeeIds: string[], from: string, to: string): Promise<AttendanceRecordView[]>;
+  // Lean marks for payroll / unmarked: employeeId + date + status only (no marker join).
+  abstract listLeanStatusMarks(employeeIds: string[], from: string, to: string): Promise<LeanAttendanceMark[]>;
   abstract listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]>;
+  // Day board with optional status filter — pagination and total are correct in SQL.
+  abstract listDailyBoard(query: {
+    date: string;
+    page: number;
+    pageSize: number;
+    departmentId?: string;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    statuses?: readonly AttendanceStatus[];
+    search?: string;
+  }): Promise<{ items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView | null }>; total: number }>;
+  // Employees who still have editable unmarked expected days (anti-join), paginated.
+  abstract listUnmarkedEmployees(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    page: number;
+    pageSize: number;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    search?: string;
+  }): Promise<UnmarkedEmployeeListResult>;
+  // Dashboard card drill-down rows (one mark or unmarked day per row).
+  abstract listDashboardCardRows(query: {
+    card: string;
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    holidayDays: readonly string[];
+    timeZone: string;
+    lateAfterMinutes: number;
+  }): Promise<
+    Array<{
+      employee: DailyAttendanceEmployee;
+      date: string | null;
+      detail: string | null;
+      status?: AttendanceStatus | null;
+      arrivalMinutes?: number | null;
+    }>
+  >;
+  // Insight medians by day + overall (percentile_cont in SQL).
+  abstract aggregateInsightSeries(query: {
+    from: string;
+    to: string;
+    workingDays: readonly string[];
+    timeZone: string;
+  }): Promise<DashboardInsightAggregate>;
+  // Per-employee insight metric (median), sorted ascending.
+  abstract listInsightEmployeeAverages(query: {
+    from: string;
+    to: string;
+    metric: "arrival" | "departure" | "duration";
+    timeZone: string;
+  }): Promise<DashboardInsightEmployeeRow[]>;
   // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
   abstract listLog(
     query: AttendanceLogQuery & {
@@ -50,6 +157,22 @@ export abstract class AttendanceRepository {
     to: string,
     options?: { excludeEmployeeIds?: readonly string[]; excludeEmploymentStatuses?: readonly string[] },
   ): Promise<AttendanceRecordView[]>;
+  // One SQL aggregate for dashboard summary cards (no row materialization in Node).
+  abstract aggregateDashboardPeriod(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    holidayDays: readonly string[];
+    timeZone: string;
+    lateAfterMinutes: number;
+  }): Promise<DashboardPeriodAggregate>;
+  // Extra-day marks with employee payload (for the summary strip), newest first.
+  abstract listExtraDayMarks(query: {
+    from: string;
+    to: string;
+    holidayDays: readonly string[];
+    limit: number;
+  }): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
   // Creates or replaces the device mark for the day (in only, or in and out).

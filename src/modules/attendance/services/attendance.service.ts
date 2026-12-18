@@ -261,47 +261,28 @@ export class AttendanceService {
 
   // One page of employees with their mark for the date, or null where nothing is marked. Defaults to today.
   // Filters: departmentIds / departmentId, employeeIds, statuses (AND). When statuses is set, only employees with a matching mark are returned.
+  // Status filter + pagination run in SQL so totals stay correct on large rosters.
   async onDate(query: DailyAttendanceQuery): Promise<DailyAttendancePage> {
     const date = query.date ?? this.calendar.today();
-    const page = await this.employees.list({
+    const result = await this.attendance.listDailyBoard({
+      date,
       page: query.page,
       pageSize: query.pageSize,
       departmentId: query.departmentId,
       departmentIds: query.departmentIds,
       employeeIds: query.employeeIds,
+      statuses: query.statuses,
       search: query.search,
-      excludeEmploymentStatuses: LEFT_STATUSES,
     });
-    const records = await this.attendance.listOnDate(
-      page.items.map((employee) => employee.id),
-      date,
-    );
-    const byEmployee = new Map(records.map((record) => [record.employeeId, entry(record)]));
-    const statusFilter = query.statuses && query.statuses.length > 0 ? new Set(query.statuses) : null;
-    const items = page.items
-      .map((employee) => ({
-        employee: {
-          id: employee.id,
-          employeeId: employee.employeeId,
-          firstName: employee.firstName,
-          lastName: employee.lastName,
-          designation: employee.designation,
-          department: employee.department,
-        },
-        attendance: byEmployee.get(employee.id) ?? null,
-      }))
-      .filter((row) => {
-        if (!statusFilter) {
-          return true;
-        }
-        return row.attendance !== null && statusFilter.has(row.attendance.status);
-      });
     return {
       date,
-      items,
-      page: page.page,
-      pageSize: page.pageSize,
-      total: statusFilter ? items.length : page.total,
+      items: result.items.map((item) => ({
+        employee: item.employee,
+        attendance: item.record ? entry(item.record) : null,
+      })),
+      page: query.page,
+      pageSize: query.pageSize,
+      total: result.total,
     };
   }
 
@@ -329,6 +310,7 @@ export class AttendanceService {
   // Expected working days in range with no attendance row, for employed (non-leaver) staff.
   // Defaults: current month start..today; while still on/before the grace day of a new month, includes the previous month (e.g. Dec visible through 2 Jan).
   // Dates past the edit deadline are omitted (locked). Weekends and company holidays are excluded.
+  // Anti-join + pagination run in SQL so only employees with gaps are counted and paged.
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
     const today = this.calendar.today();
     const defaults = defaultUnmarkedRange(today);
@@ -336,46 +318,27 @@ export class AttendanceService {
     const start = query.from ?? defaults.from;
     this.checkRange(start, end);
     const holidaySet = await this.holidays.holidaySetInRange(start, end);
-    const weekdays = eachExpectedWorkingDay(start, end, holidaySet).filter(
+    const expectedDays = eachExpectedWorkingDay(start, end, holidaySet).filter(
       (day) => !isPastUnmarkedEditDeadline(day, today),
     );
-    const page = await this.employees.list({
+    const result = await this.attendance.listUnmarkedEmployees({
+      from: start,
+      to: end,
+      expectedDays,
       page: query.page,
       pageSize: query.pageSize,
       departmentIds: query.departmentIds,
       employeeIds: query.employeeIds,
-      excludeEmploymentStatuses: LEFT_STATUSES,
+      search: query.search,
     });
-    const markedByEmployee = new Map<string, Set<string>>();
-    for (const row of await this.attendance.listForEmployees(
-      page.items.map((employee) => employee.id),
-      start,
-      end,
-    )) {
-      const dates = markedByEmployee.get(row.employeeId) ?? new Set<string>();
-      dates.add(row.date);
-      markedByEmployee.set(row.employeeId, dates);
-    }
-    const items = [];
-    for (const employee of page.items) {
-      const marked = markedByEmployee.get(employee.id) ?? new Set<string>();
-      const unmarkedDates = weekdays.filter((day) => day >= employee.joiningDate && !marked.has(day));
-      if (unmarkedDates.length === 0) {
-        continue;
-      }
-      items.push({
-        employee: {
-          id: employee.id,
-          employeeId: employee.employeeId,
-          firstName: employee.firstName,
-          lastName: employee.lastName,
-          designation: employee.designation,
-          department: employee.department,
-        },
-        unmarkedDates,
-      });
-    }
-    return { from: start, to: end, items, page: page.page, pageSize: page.pageSize, total: items.length };
+    return {
+      from: start,
+      to: end,
+      items: result.items,
+      page: query.page,
+      pageSize: query.pageSize,
+      total: result.total,
+    };
   }
 
   // Status marks keyed by employee then date. Used by payroll so one month run is not N range queries.
@@ -385,7 +348,7 @@ export class AttendanceService {
     if (employeeIds.length === 0) {
       return byEmployee;
     }
-    for (const row of await this.attendance.listForEmployees(employeeIds, from, to)) {
+    for (const row of await this.attendance.listLeanStatusMarks(employeeIds, from, to)) {
       const marks = byEmployee.get(row.employeeId) ?? new Map<string, AttendanceStatus>();
       marks.set(row.date, row.status);
       byEmployee.set(row.employeeId, marks);

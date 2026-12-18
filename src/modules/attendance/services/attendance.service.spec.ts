@@ -6,12 +6,22 @@ import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError 
 import { EmployeesService } from "../../employees/services/employees.service";
 import { EmployeePage, EmployeeQuery, EmployeeView } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
-import { AttendanceRepository, DevicePunchWrite } from "../repositories/attendance.repository";
+import {
+  AttendanceRepository,
+  DashboardInsightAggregate,
+  DashboardInsightEmployeeRow,
+  DashboardPeriodAggregate,
+  DevicePunchWrite,
+  LeanAttendanceMark,
+  UnmarkedEmployeeListResult,
+} from "../repositories/attendance.repository";
 import {
   AddAttendanceCommentCommand,
   ATTENDANCE_STATUSES,
   AttendanceCommentView,
   AttendanceRecordView,
+  AttendanceStatus,
+  DailyAttendanceEmployee,
   MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
@@ -62,11 +72,23 @@ const employees = {
     return row;
   },
   list: async (query: EmployeeQuery): Promise<EmployeePage> => {
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
     const items = known
       .map(employee)
       .filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus))
       // Match EmployeesService: CEO rows stay out of roster lists for every viewer.
-      .filter((row) => row.id !== "ceo1");
+      .filter((row) => row.id !== "ceo1")
+      .filter((row) =>
+        words.every((word) => {
+          const needle = word.toLowerCase();
+          return (
+            row.employeeId.toLowerCase().includes(needle) ||
+            row.firstName.toLowerCase().includes(needle) ||
+            row.lastName.toLowerCase().includes(needle) ||
+            row.email.toLowerCase().includes(needle)
+          );
+        }),
+      );
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   },
   isCeo: async (id: string) => id === "ceo1",
@@ -161,6 +183,131 @@ class FakeAttendanceRepository extends AttendanceRepository {
   async listOnDate(employeeIds: string[], date: string): Promise<AttendanceRecordView[]> {
     return this.rows.filter((row) => employeeIds.includes(row.employeeId) && row.date === date);
   }
+  async listLeanStatusMarks(employeeIds: string[], from: string, to: string): Promise<LeanAttendanceMark[]> {
+    return (await this.listForEmployees(employeeIds, from, to)).map((row) => ({
+      employeeId: row.employeeId,
+      date: row.date,
+      status: row.status,
+    }));
+  }
+  async listDailyBoard(query: {
+    date: string;
+    page: number;
+    pageSize: number;
+    departmentId?: string;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    statuses?: readonly AttendanceStatus[];
+    search?: string;
+  }): Promise<{ items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView | null }>; total: number }> {
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const departmentIds = [...new Set([...(query.departmentIds ?? []), ...(query.departmentId ? [query.departmentId] : [])])];
+    const employeeIds = query.employeeIds ?? [];
+    const statusFilter = query.statuses && query.statuses.length > 0 ? new Set(query.statuses) : null;
+    const roster = known
+      .map(employee)
+      .filter((row) => row.employmentStatus !== "RESIGNED" && row.employmentStatus !== "TERMINATED")
+      .filter((row) => row.id !== "ceo1")
+      .filter((row) => departmentIds.length === 0 || departmentIds.includes(row.department.id))
+      .filter((row) => employeeIds.length === 0 || employeeIds.includes(row.id))
+      .filter((row) =>
+        words.every((word) => {
+          const needle = word.toLowerCase();
+          return (
+            row.employeeId.toLowerCase().includes(needle) ||
+            row.firstName.toLowerCase().includes(needle) ||
+            row.lastName.toLowerCase().includes(needle) ||
+            row.email.toLowerCase().includes(needle)
+          );
+        }),
+      )
+      .sort((left, right) => left.employeeId.localeCompare(right.employeeId));
+    const board = roster
+      .map((row) => {
+        const record = this.rows.find((mark) => mark.employeeId === row.id && mark.date === query.date) ?? null;
+        return {
+          employee: {
+            id: row.id,
+            employeeId: row.employeeId,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            designation: row.designation,
+            department: row.department,
+          },
+          record,
+        };
+      })
+      .filter((row) => !statusFilter || (row.record !== null && statusFilter.has(row.record.status)));
+    const start = (query.page - 1) * query.pageSize;
+    return { total: board.length, items: board.slice(start, start + query.pageSize) };
+  }
+  async listUnmarkedEmployees(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    page: number;
+    pageSize: number;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    search?: string;
+  }): Promise<UnmarkedEmployeeListResult> {
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const departmentIds = query.departmentIds ?? [];
+    const employeeIds = query.employeeIds ?? [];
+    const expected = [...query.expectedDays];
+    const items = known
+      .map(employee)
+      .filter((row) => row.employmentStatus !== "RESIGNED" && row.employmentStatus !== "TERMINATED")
+      .filter((row) => row.id !== "ceo1")
+      .filter((row) => departmentIds.length === 0 || departmentIds.includes(row.department.id))
+      .filter((row) => employeeIds.length === 0 || employeeIds.includes(row.id))
+      .filter((row) =>
+        words.every((word) => {
+          const needle = word.toLowerCase();
+          return (
+            row.employeeId.toLowerCase().includes(needle) ||
+            row.firstName.toLowerCase().includes(needle) ||
+            row.lastName.toLowerCase().includes(needle) ||
+            row.email.toLowerCase().includes(needle)
+          );
+        }),
+      )
+      .map((row) => {
+        const marked = new Set(this.rows.filter((mark) => mark.employeeId === row.id).map((mark) => mark.date));
+        const unmarkedDates = expected.filter((day) => day >= row.joiningDate && !marked.has(day));
+        return {
+          employee: {
+            id: row.id,
+            employeeId: row.employeeId,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            designation: row.designation,
+            department: row.department,
+          },
+          unmarkedDates,
+        };
+      })
+      .filter((row) => row.unmarkedDates.length > 0)
+      .sort((left, right) => left.employee.employeeId.localeCompare(right.employee.employeeId));
+    const start = (query.page - 1) * query.pageSize;
+    return { total: items.length, items: items.slice(start, start + query.pageSize) };
+  }
+  async listDashboardCardRows(): Promise<
+    Array<{ employee: DailyAttendanceEmployee; date: string | null; detail: string | null }>
+  > {
+    return [];
+  }
+  async aggregateInsightSeries(): Promise<DashboardInsightAggregate> {
+    return {
+      averageArrivalMinutes: null,
+      averageDepartureMinutes: null,
+      averageDurationMinutes: null,
+      daily: [],
+    };
+  }
+  async listInsightEmployeeAverages(): Promise<DashboardInsightEmployeeRow[]> {
+    return [];
+  }
   async listLog(query: {
     from: string;
     to: string;
@@ -226,6 +373,64 @@ class FakeAttendanceRepository extends AttendanceRepository {
       .filter((row) => row.date >= from && row.date <= to)
       .filter((row) => !excluded.has(row.employeeId))
       .sort((left, right) => left.employeeId.localeCompare(right.employeeId) || left.date.localeCompare(right.date));
+  }
+  async aggregateDashboardPeriod(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    holidayDays: readonly string[];
+    timeZone: string;
+    lateAfterMinutes: number;
+  }): Promise<DashboardPeriodAggregate> {
+    const expected = new Set(query.expectedDays);
+    const holidays = new Set(query.holidayDays);
+    const marks = this.rows.filter((row) => row.date >= query.from && row.date <= query.to);
+    const employeeIds = [...new Set(marks.map((row) => row.employeeId))];
+    const present = marks.filter((row) => ["FULL_ONSITE", "HALF_ONSITE", "HALF_ONSITE_HALF_WFH"].includes(row.status));
+    const leave = marks.filter((row) => row.status === "LEAVE");
+    const wfh = marks.filter((row) => ["FULL_WFH", "HALF_WFH"].includes(row.status));
+    const timed = marks.filter((row) => row.checkInAt);
+    const late = timed.filter((row) => {
+      const date = new Date(row.checkInAt!);
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: query.timeZone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(date);
+      const minutes =
+        Number(parts.find((part) => part.type === "hour")?.value) * 60 +
+        Number(parts.find((part) => part.type === "minute")?.value);
+      return minutes > query.lateAfterMinutes;
+    });
+    const onTime = timed.length - late.length;
+    const markedOnExpected = marks.filter((row) => expected.has(row.date)).length;
+    const extra = marks.filter(
+      (row) =>
+        ["FULL_ONSITE", "HALF_ONSITE", "FULL_WFH", "HALF_WFH", "HALF_ONSITE_HALF_WFH"].includes(row.status) &&
+        (holidays.has(row.date) ||
+          [0, 6].includes(new Date(`${row.date}T00:00:00.000Z`).getUTCDay())),
+    );
+    return {
+      rosterCount: employeeIds.length,
+      presentCount: present.length,
+      presentPeople: new Set(present.map((row) => row.employeeId)).size,
+      onLeaveCount: leave.length,
+      onLeavePeople: new Set(leave.map((row) => row.employeeId)).size,
+      wfhCount: wfh.length,
+      wfhPeople: new Set(wfh.map((row) => row.employeeId)).size,
+      lateCount: late.length,
+      latePeople: new Set(late.map((row) => row.employeeId)).size,
+      timedCount: timed.length,
+      onTimeCount: onTime,
+      markedOnExpectedDays: markedOnExpected,
+      unmarkedPeople: 0,
+      extraDaysCount: extra.length,
+      extraDaysPeople: new Set(extra.map((row) => row.employeeId)).size,
+    };
+  }
+  async listExtraDayMarks() {
+    return [];
   }
   async findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null> {
     return this.rows.find((row) => row.employeeId === employeeId && row.date === date) ?? null;
@@ -492,6 +697,29 @@ describe("AttendanceService.listUnmarked", () => {
     const page = await attendance.listUnmarked({ page: 1, pageSize: 20 });
     assert.equal(page.from, "2026-12-01");
     assert.equal(page.to, "2026-12-15");
+  });
+
+  it("filters employees by search against employee id, name, and email", async () => {
+    const { service: attendance } = service([record("e1", "2026-12-15", "FULL_ONSITE")]);
+    const byCode = await attendance.listUnmarked({
+      from: "2026-12-14",
+      to: "2026-12-15",
+      page: 1,
+      pageSize: 20,
+      search: "TEe1",
+    });
+    assert.deepEqual(
+      byCode.items.map((row) => row.employee.id),
+      ["e1"],
+    );
+    const none = await attendance.listUnmarked({
+      from: "2026-12-14",
+      to: "2026-12-15",
+      page: 1,
+      pageSize: 20,
+      search: "nobody-matches",
+    });
+    assert.deepEqual(none.items, []);
   });
 });
 

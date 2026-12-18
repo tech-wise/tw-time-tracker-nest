@@ -15,7 +15,17 @@ import {
   MarkAttendanceWrite,
   UpdateAttendanceCommentCommand,
 } from "../types";
-import { AttendanceLogListResult, AttendanceRepository, DevicePunchWrite } from "./attendance.repository";
+import {
+  AttendanceLogListResult,
+  AttendanceRepository,
+  DashboardInsightAggregate,
+  DashboardInsightEmployeeRow,
+  DashboardPeriodAggregate,
+  DevicePunchWrite,
+  LeanAttendanceMark,
+  UnmarkedEmployeeListResult,
+} from "./attendance.repository";
+import { DailyAttendanceEmployee } from "../types";
 
 // CEO calculates payroll and is omitted from workforce attendance lists and dashboard marks.
 const notCeoEmployee: Prisma.EmployeeWhereInput = {
@@ -257,6 +267,852 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       markedBy: null,
       updatedAt: row.updatedAt.toISOString(),
     }));
+  }
+
+  async aggregateDashboardPeriod(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    holidayDays: readonly string[];
+    timeZone: string;
+    lateAfterMinutes: number;
+  }): Promise<DashboardPeriodAggregate> {
+    const expectedDays = [...query.expectedDays];
+    const holidayDays = [...query.holidayDays];
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        roster_count: bigint;
+        present_count: bigint;
+        present_people: bigint;
+        on_leave_count: bigint;
+        on_leave_people: bigint;
+        wfh_count: bigint;
+        wfh_people: bigint;
+        late_count: bigint;
+        late_people: bigint;
+        timed_count: bigint;
+        on_time_count: bigint;
+        marked_on_expected: bigint;
+        unmarked_people: bigint;
+        extra_days_count: bigint;
+        extra_days_people: bigint;
+      }>
+    >`
+      WITH roster AS (
+        SELECT e.id
+        FROM employees e
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      ),
+      expected AS (
+        SELECT d::date AS day
+        FROM unnest(CAST(${expectedDays} AS text[])) AS d
+      ),
+      holidays AS (
+        SELECT d::date AS day
+        FROM unnest(CAST(${holidayDays} AS text[])) AS d
+      ),
+      marks AS (
+        SELECT
+          a.employee_id,
+          a.date,
+          a.status,
+          a.check_in_at,
+          CASE
+            WHEN a.check_in_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS arrival_minutes
+        FROM attendance_records a
+        INNER JOIN roster r ON r.id = a.employee_id
+        WHERE a.date >= ${toDbDate(query.from)}::date
+          AND a.date <= ${toDbDate(query.to)}::date
+      )
+      SELECT
+        (SELECT COUNT(*)::bigint FROM roster) AS roster_count,
+        (SELECT COUNT(*)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_people,
+        (SELECT COUNT(*)::bigint FROM marks WHERE status = 'LEAVE') AS on_leave_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE status = 'LEAVE') AS on_leave_people,
+        (SELECT COUNT(*)::bigint FROM marks WHERE status IN ('FULL_WFH', 'HALF_WFH')) AS wfh_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE status IN ('FULL_WFH', 'HALF_WFH')) AS wfh_people,
+        (SELECT COUNT(*)::bigint FROM marks WHERE arrival_minutes IS NOT NULL AND arrival_minutes > ${query.lateAfterMinutes}) AS late_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE arrival_minutes IS NOT NULL AND arrival_minutes > ${query.lateAfterMinutes}) AS late_people,
+        (SELECT COUNT(*)::bigint FROM marks WHERE check_in_at IS NOT NULL) AS timed_count,
+        (SELECT COUNT(*)::bigint FROM marks WHERE arrival_minutes IS NOT NULL AND arrival_minutes <= ${query.lateAfterMinutes}) AS on_time_count,
+        (SELECT COUNT(*)::bigint FROM marks WHERE date IN (SELECT day FROM expected)) AS marked_on_expected,
+        (
+          SELECT COUNT(*)::bigint
+          FROM roster r
+          WHERE EXISTS (
+            SELECT 1
+            FROM expected e
+            WHERE NOT EXISTS (
+              SELECT 1 FROM marks m WHERE m.employee_id = r.id AND m.date = e.day
+            )
+          )
+        ) AS unmarked_people,
+        (
+          SELECT COUNT(*)::bigint
+          FROM marks
+          WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
+            AND (EXTRACT(DOW FROM date) IN (0, 6) OR date IN (SELECT day FROM holidays))
+        ) AS extra_days_count,
+        (
+          SELECT COUNT(DISTINCT employee_id)::bigint
+          FROM marks
+          WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
+            AND (EXTRACT(DOW FROM date) IN (0, 6) OR date IN (SELECT day FROM holidays))
+        ) AS extra_days_people
+    `;
+    const row = rows[0];
+    const n = (value: bigint | null | undefined) => Number(value ?? 0);
+    return {
+      rosterCount: n(row?.roster_count),
+      presentCount: n(row?.present_count),
+      presentPeople: n(row?.present_people),
+      onLeaveCount: n(row?.on_leave_count),
+      onLeavePeople: n(row?.on_leave_people),
+      wfhCount: n(row?.wfh_count),
+      wfhPeople: n(row?.wfh_people),
+      lateCount: n(row?.late_count),
+      latePeople: n(row?.late_people),
+      timedCount: n(row?.timed_count),
+      onTimeCount: n(row?.on_time_count),
+      markedOnExpectedDays: n(row?.marked_on_expected),
+      unmarkedPeople: n(row?.unmarked_people),
+      extraDaysCount: n(row?.extra_days_count),
+      extraDaysPeople: n(row?.extra_days_people),
+    };
+  }
+
+  async listExtraDayMarks(query: {
+    from: string;
+    to: string;
+    holidayDays: readonly string[];
+    limit: number;
+  }): Promise<AttendanceLogListResult["items"]> {
+    const holidayDays = [...query.holidayDays];
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        date: Date;
+        status: string;
+        note: string | null;
+        source: string;
+        check_in_at: Date | null;
+        check_out_at: Date | null;
+        updated_at: Date;
+      }>
+    >`
+      WITH holidays AS (
+        SELECT d::date AS day FROM unnest(CAST(${holidayDays} AS text[])) AS d
+      )
+      SELECT
+        e.id AS employee_uuid,
+        e.employee_id AS employee_code,
+        e.first_name,
+        e.last_name,
+        e.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        a.date,
+        a.status,
+        a.note,
+        a.source,
+        a.check_in_at,
+        a.check_out_at,
+        a.updated_at
+      FROM attendance_records a
+      INNER JOIN employees e ON e.id = a.employee_id
+      LEFT JOIN departments d ON d.id = e.department_id
+      LEFT JOIN users u ON u.email = e.email
+      LEFT JOIN roles r ON r.id = u.role_id
+      WHERE a.date >= ${toDbDate(query.from)}::date
+        AND a.date <= ${toDbDate(query.to)}::date
+        AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+        AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+        AND a.status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
+        AND (
+          EXTRACT(DOW FROM a.date) IN (0, 6)
+          OR a.date IN (SELECT day FROM holidays)
+        )
+      ORDER BY a.date DESC, e.employee_id ASC
+      LIMIT ${query.limit}
+    `;
+    return rows.map((row) => ({
+      record: {
+        employeeId: row.employee_uuid,
+        date: fromDbDate(row.date),
+        status: row.status as AttendanceStatus,
+        note: row.note,
+        source: row.source as AttendanceSource,
+        checkInAt: row.check_in_at ? row.check_in_at.toISOString() : null,
+        checkOutAt: row.check_out_at ? row.check_out_at.toISOString() : null,
+        markedBy: null,
+        updatedAt: row.updated_at.toISOString(),
+      },
+      employee: {
+        id: row.employee_uuid,
+        employeeId: row.employee_code,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        designation: row.designation,
+        department:
+          row.department_id && row.department_code && row.department_name
+            ? { id: row.department_id, code: row.department_code, name: row.department_name }
+            : { id: "", code: "", name: "" },
+      },
+    }));
+  }
+
+  async listLeanStatusMarks(employeeIds: string[], from: string, to: string): Promise<LeanAttendanceMark[]> {
+    if (employeeIds.length === 0) return [];
+    const rows = await this.prisma.attendanceRecord.findMany({
+      where: { employeeId: { in: employeeIds }, date: { gte: toDbDate(from), lte: toDbDate(to) } },
+      select: { employeeId: true, date: true, status: true },
+      orderBy: [{ employeeId: "asc" }, { date: "asc" }],
+    });
+    return rows.map((row) => ({
+      employeeId: row.employeeId,
+      date: fromDbDate(row.date),
+      status: row.status as AttendanceStatus,
+    }));
+  }
+
+  async listDailyBoard(query: {
+    date: string;
+    page: number;
+    pageSize: number;
+    departmentId?: string;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    statuses?: readonly AttendanceStatus[];
+    search?: string;
+  }): Promise<{ items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView | null }>; total: number }> {
+    const departmentIds = [...new Set([...(query.departmentIds ?? []), ...(query.departmentId ? [query.departmentId] : [])])];
+    const employeeIds = query.employeeIds ?? [];
+    const statuses = [...(query.statuses ?? [])];
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const requireStatus = statuses.length > 0;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        total_count: bigint;
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        status: string | null;
+        note: string | null;
+        source: string | null;
+        check_in_at: Date | null;
+        check_out_at: Date | null;
+        updated_at: Date | null;
+      }>
+    >`
+      WITH roster AS (
+        SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id
+        FROM employees e
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+          AND (
+            cardinality(CAST(${departmentIds} AS text[])) = 0
+            OR e.department_id::text = ANY(CAST(${departmentIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${employeeIds} AS text[])) = 0
+            OR e.id::text = ANY(CAST(${employeeIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${words} AS text[])) = 0
+            OR (
+              SELECT bool_and(
+                e.employee_id ILIKE '%' || w.word || '%'
+                OR e.first_name ILIKE '%' || w.word || '%'
+                OR e.last_name ILIKE '%' || w.word || '%'
+                OR e.email ILIKE '%' || w.word || '%'
+              )
+              FROM unnest(CAST(${words} AS text[])) AS w(word)
+            )
+          )
+      ),
+      board AS (
+        SELECT
+          r.*,
+          a.status,
+          a.note,
+          a.source,
+          a.check_in_at,
+          a.check_out_at,
+          a.updated_at,
+          COUNT(*) OVER() AS total_count
+        FROM roster r
+        LEFT JOIN attendance_records a
+          ON a.employee_id = r.id AND a.date = ${toDbDate(query.date)}::date
+        WHERE (
+          ${requireStatus} = false
+          OR (a.status IS NOT NULL AND a.status = ANY(CAST(${statuses} AS text[])))
+        )
+      )
+      SELECT
+        b.total_count,
+        b.id AS employee_uuid,
+        b.employee_id AS employee_code,
+        b.first_name,
+        b.last_name,
+        b.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        b.status,
+        b.note,
+        b.source,
+        b.check_in_at,
+        b.check_out_at,
+        b.updated_at
+      FROM board b
+      LEFT JOIN departments d ON d.id = b.department_id
+      ORDER BY b.employee_id ASC
+      OFFSET ${(query.page - 1) * query.pageSize}
+      LIMIT ${query.pageSize}
+    `;
+    return {
+      total: Number(rows[0]?.total_count ?? 0),
+      items: rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        record: row.status
+          ? {
+              employeeId: row.employee_uuid,
+              date: query.date,
+              status: row.status as AttendanceStatus,
+              note: row.note,
+              source: (row.source ?? "MANUAL") as AttendanceSource,
+              checkInAt: row.check_in_at ? row.check_in_at.toISOString() : null,
+              checkOutAt: row.check_out_at ? row.check_out_at.toISOString() : null,
+              markedBy: null,
+              updatedAt: (row.updated_at ?? new Date()).toISOString(),
+            }
+          : null,
+      })),
+    };
+  }
+
+  async listUnmarkedEmployees(query: {
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    page: number;
+    pageSize: number;
+    departmentIds?: string[];
+    employeeIds?: string[];
+    search?: string;
+  }): Promise<UnmarkedEmployeeListResult> {
+    const expectedDays = [...query.expectedDays];
+    const departmentIds = query.departmentIds ?? [];
+    const employeeIds = query.employeeIds ?? [];
+    const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        total_count: bigint;
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        unmarked_dates: Date[];
+      }>
+    >`
+      WITH expected AS (
+        SELECT d::date AS day FROM unnest(CAST(${expectedDays} AS text[])) AS d
+      ),
+      roster AS (
+        SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id, e.joining_date
+        FROM employees e
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+          AND (
+            cardinality(CAST(${departmentIds} AS text[])) = 0
+            OR e.department_id::text = ANY(CAST(${departmentIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${employeeIds} AS text[])) = 0
+            OR e.id::text = ANY(CAST(${employeeIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${words} AS text[])) = 0
+            OR (
+              SELECT bool_and(
+                e.employee_id ILIKE '%' || w.word || '%'
+                OR e.first_name ILIKE '%' || w.word || '%'
+                OR e.last_name ILIKE '%' || w.word || '%'
+                OR e.email ILIKE '%' || w.word || '%'
+              )
+              FROM unnest(CAST(${words} AS text[])) AS w(word)
+            )
+          )
+      ),
+      gaps AS (
+        SELECT
+          r.id,
+          r.employee_id,
+          r.first_name,
+          r.last_name,
+          r.designation,
+          r.department_id,
+          array_agg(e.day ORDER BY e.day) AS unmarked_dates,
+          COUNT(*) OVER() AS total_count
+        FROM roster r
+        INNER JOIN expected e ON e.day >= r.joining_date
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM attendance_records a
+          WHERE a.employee_id = r.id AND a.date = e.day
+        )
+        GROUP BY r.id, r.employee_id, r.first_name, r.last_name, r.designation, r.department_id
+      )
+      SELECT
+        g.total_count,
+        g.id AS employee_uuid,
+        g.employee_id AS employee_code,
+        g.first_name,
+        g.last_name,
+        g.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        g.unmarked_dates
+      FROM gaps g
+      LEFT JOIN departments d ON d.id = g.department_id
+      ORDER BY g.employee_id ASC
+      OFFSET ${(query.page - 1) * query.pageSize}
+      LIMIT ${query.pageSize}
+    `;
+    return {
+      total: Number(rows[0]?.total_count ?? 0),
+      items: rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        unmarkedDates: (row.unmarked_dates ?? []).map((day) => fromDbDate(day)),
+      })),
+    };
+  }
+
+  async listDashboardCardRows(query: {
+    card: string;
+    from: string;
+    to: string;
+    expectedDays: readonly string[];
+    holidayDays: readonly string[];
+    timeZone: string;
+    lateAfterMinutes: number;
+  }): Promise<
+    Array<{
+      employee: DailyAttendanceEmployee;
+      date: string | null;
+      detail: string | null;
+      status?: AttendanceStatus | null;
+      arrivalMinutes?: number | null;
+    }>
+  > {
+    const expectedDays = [...query.expectedDays];
+    const holidayDays = [...query.holidayDays];
+    if (query.card === "total") {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          employee_uuid: string;
+          employee_code: string;
+          first_name: string;
+          last_name: string;
+          designation: string;
+          department_id: string | null;
+          department_code: string | null;
+          department_name: string | null;
+        }>
+      >`
+        SELECT
+          e.id AS employee_uuid,
+          e.employee_id AS employee_code,
+          e.first_name,
+          e.last_name,
+          e.designation,
+          d.id AS department_id,
+          d.code AS department_code,
+          d.name AS department_name
+        FROM employees e
+        LEFT JOIN departments d ON d.id = e.department_id
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+        ORDER BY e.employee_id ASC
+      `;
+      return rows.map((row) => ({ employee: this.mapEmployeeRow(row), date: null, detail: null }));
+    }
+
+    if (query.card === "unknown") {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          employee_uuid: string;
+          employee_code: string;
+          first_name: string;
+          last_name: string;
+          designation: string;
+          department_id: string | null;
+          department_code: string | null;
+          department_name: string | null;
+          day: Date;
+        }>
+      >`
+        WITH expected AS (
+          SELECT d::date AS day FROM unnest(CAST(${expectedDays} AS text[])) AS d
+        ),
+        roster AS (
+          SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id
+          FROM employees e
+          LEFT JOIN users u ON u.email = e.email
+          LEFT JOIN roles r ON r.id = u.role_id
+          WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+            AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+        )
+        SELECT
+          r.id AS employee_uuid,
+          r.employee_id AS employee_code,
+          r.first_name,
+          r.last_name,
+          r.designation,
+          d.id AS department_id,
+          d.code AS department_code,
+          d.name AS department_name,
+          e.day
+        FROM roster r
+        CROSS JOIN expected e
+        LEFT JOIN departments d ON d.id = r.department_id
+        WHERE NOT EXISTS (
+          SELECT 1 FROM attendance_records a WHERE a.employee_id = r.id AND a.date = e.day
+        )
+        ORDER BY e.day DESC, r.employee_id ASC
+      `;
+      return rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        date: fromDbDate(row.day),
+        detail: "Not marked",
+      }));
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        date: Date;
+        status: string;
+        arrival_minutes: number | null;
+      }>
+    >`
+      WITH holidays AS (
+        SELECT d::date AS day FROM unnest(CAST(${holidayDays} AS text[])) AS d
+      ),
+      marks AS (
+        SELECT
+          a.employee_id,
+          a.date,
+          a.status,
+          CASE
+            WHEN a.check_in_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS arrival_minutes
+        FROM attendance_records a
+        INNER JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE a.date >= ${toDbDate(query.from)}::date
+          AND a.date <= ${toDbDate(query.to)}::date
+          AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      )
+      SELECT
+        e.id AS employee_uuid,
+        e.employee_id AS employee_code,
+        e.first_name,
+        e.last_name,
+        e.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        m.date,
+        m.status,
+        m.arrival_minutes
+      FROM marks m
+      INNER JOIN employees e ON e.id = m.employee_id
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE (
+        (${query.card} = 'present' AND m.status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH'))
+        OR (${query.card} = 'on_leave' AND m.status = 'LEAVE')
+        OR (${query.card} = 'wfh' AND m.status IN ('FULL_WFH', 'HALF_WFH'))
+        OR (${query.card} = 'marked')
+        OR (
+          ${query.card} = 'late'
+          AND m.arrival_minutes IS NOT NULL
+          AND m.arrival_minutes > ${query.lateAfterMinutes}
+        )
+        OR (
+          ${query.card} = 'extra_days'
+          AND m.status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
+          AND (EXTRACT(DOW FROM m.date) IN (0, 6) OR m.date IN (SELECT day FROM holidays))
+        )
+      )
+      ORDER BY m.date DESC, e.employee_id ASC
+    `;
+    return rows.map((row) => ({
+      employee: this.mapEmployeeRow(row),
+      date: fromDbDate(row.date),
+      detail: null,
+      status: row.status as AttendanceStatus,
+      arrivalMinutes: row.arrival_minutes,
+    }));
+  }
+
+  async aggregateInsightSeries(query: {
+    from: string;
+    to: string;
+    workingDays: readonly string[];
+    timeZone: string;
+  }): Promise<DashboardInsightAggregate> {
+    const workingDays = [...query.workingDays];
+    const daily = await this.prisma.$queryRaw<
+      Array<{
+        day: Date;
+        avg_arrival: number | null;
+        avg_departure: number | null;
+        avg_duration: number | null;
+        sample_size: bigint;
+      }>
+    >`
+      WITH working AS (
+        SELECT d::date AS day FROM unnest(CAST(${workingDays} AS text[])) AS d
+      ),
+      punches AS (
+        SELECT
+          a.date,
+          (
+            EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
+            + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
+          ) AS arrival_minutes,
+          CASE
+            WHEN a.check_out_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS departure_minutes
+        FROM attendance_records a
+        INNER JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        INNER JOIN working w ON w.day = a.date
+        WHERE a.date >= ${toDbDate(query.from)}::date
+          AND a.date <= ${toDbDate(query.to)}::date
+          AND a.check_in_at IS NOT NULL
+          AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      )
+      SELECT
+        w.day,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY p.arrival_minutes)::float8 AS avg_arrival,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY p.departure_minutes) FILTER (WHERE p.departure_minutes IS NOT NULL)::float8 AS avg_departure,
+        percentile_cont(0.5) WITHIN GROUP (
+          ORDER BY GREATEST(0, p.departure_minutes - p.arrival_minutes)
+        ) FILTER (WHERE p.departure_minutes IS NOT NULL)::float8 AS avg_duration,
+        COUNT(p.arrival_minutes)::bigint AS sample_size
+      FROM working w
+      LEFT JOIN punches p ON p.date = w.day
+      GROUP BY w.day
+      ORDER BY w.day ASC
+    `;
+    const overall = await this.prisma.$queryRaw<
+      Array<{
+        avg_arrival: number | null;
+        avg_departure: number | null;
+        avg_duration: number | null;
+      }>
+    >`
+      WITH working AS (
+        SELECT d::date AS day FROM unnest(CAST(${workingDays} AS text[])) AS d
+      ),
+      punches AS (
+        SELECT
+          (
+            EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
+            + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
+          ) AS arrival_minutes,
+          CASE
+            WHEN a.check_out_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS departure_minutes
+        FROM attendance_records a
+        INNER JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        INNER JOIN working w ON w.day = a.date
+        WHERE a.date >= ${toDbDate(query.from)}::date
+          AND a.date <= ${toDbDate(query.to)}::date
+          AND a.check_in_at IS NOT NULL
+          AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      )
+      SELECT
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_minutes)::float8 AS avg_arrival,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY departure_minutes) FILTER (WHERE departure_minutes IS NOT NULL)::float8 AS avg_departure,
+        percentile_cont(0.5) WITHIN GROUP (
+          ORDER BY GREATEST(0, departure_minutes - arrival_minutes)
+        ) FILTER (WHERE departure_minutes IS NOT NULL)::float8 AS avg_duration
+      FROM punches
+    `;
+    const top = overall[0];
+    return {
+      averageArrivalMinutes: top?.avg_arrival ?? null,
+      averageDepartureMinutes: top?.avg_departure ?? null,
+      averageDurationMinutes: top?.avg_duration ?? null,
+      daily: daily.map((row) => ({
+        date: fromDbDate(row.day),
+        averageArrivalMinutes: row.avg_arrival,
+        averageDepartureMinutes: row.avg_departure,
+        averageDurationMinutes: row.avg_duration,
+        sampleSize: Number(row.sample_size),
+      })),
+    };
+  }
+
+  async listInsightEmployeeAverages(query: {
+    from: string;
+    to: string;
+    metric: "arrival" | "departure" | "duration";
+    timeZone: string;
+  }): Promise<DashboardInsightEmployeeRow[]> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        value_minutes: number;
+      }>
+    >`
+      WITH punches AS (
+        SELECT
+          a.employee_id,
+          (
+            EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
+            + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
+          ) AS arrival_minutes,
+          CASE
+            WHEN a.check_out_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS departure_minutes
+        FROM attendance_records a
+        INNER JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE a.date >= ${toDbDate(query.from)}::date
+          AND a.date <= ${toDbDate(query.to)}::date
+          AND a.check_in_at IS NOT NULL
+          AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      ),
+      scored AS (
+        SELECT
+          employee_id,
+          CASE
+            WHEN ${query.metric} = 'arrival' THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_minutes)
+            WHEN ${query.metric} = 'departure' THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY departure_minutes) FILTER (WHERE departure_minutes IS NOT NULL)
+            ELSE percentile_cont(0.5) WITHIN GROUP (ORDER BY GREATEST(0, departure_minutes - arrival_minutes)) FILTER (WHERE departure_minutes IS NOT NULL)
+          END AS value_minutes
+        FROM punches
+        GROUP BY employee_id
+      )
+      SELECT
+        e.id AS employee_uuid,
+        e.employee_id AS employee_code,
+        e.first_name,
+        e.last_name,
+        e.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        s.value_minutes::float8 AS value_minutes
+      FROM scored s
+      INNER JOIN employees e ON e.id = s.employee_id
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE s.value_minutes IS NOT NULL
+      ORDER BY s.value_minutes ASC, e.employee_id ASC
+    `;
+    return rows.map((row) => ({
+      employee: this.mapEmployeeRow(row),
+      valueMinutes: row.value_minutes,
+    }));
+  }
+
+  private mapEmployeeRow(row: {
+    employee_uuid: string;
+    employee_code: string;
+    first_name: string;
+    last_name: string;
+    designation: string;
+    department_id: string | null;
+    department_code: string | null;
+    department_name: string | null;
+  }): DailyAttendanceEmployee {
+    return {
+      id: row.employee_uuid,
+      employeeId: row.employee_code,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      designation: row.designation,
+      department:
+        row.department_id && row.department_code && row.department_name
+          ? { id: row.department_id, code: row.department_code, name: row.department_name }
+          : { id: "", code: "", name: "" },
+    };
   }
 
   private rangeEmployeeWhere(
