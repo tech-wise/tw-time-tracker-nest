@@ -32,6 +32,11 @@ const notCeoEmployee: Prisma.EmployeeWhereInput = {
   NOT: { user: { is: { role: { slug: ROLES_RULES.ceoRoleSlug } } } },
 };
 
+// CEO calculates payroll and is omitted from workforce attendance lists and dashboard marks.
+const notCeoEmployee: Prisma.EmployeeWhereInput = {
+  NOT: { user: { is: { role: { slug: ROLES_RULES.ceoRoleSlug } } } },
+};
+
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
 
 const withLogEmployee = {

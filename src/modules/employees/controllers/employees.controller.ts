@@ -73,8 +73,8 @@ export class EmployeesController {
   @ApiOperation({ summary: "List employees, one page at a time" })
   @ApiDataResponse(200, EmployeePageResponse, "Employees ordered by employee id, with the page and the total. Employees whose linked login role is CEO are always excluded.")
   @ApiErrorResponses([{ status: 400, description: "A query value failed validation." }, signedIn, needsPermission("employees.read")])
-  list(@Query() query: ListEmployeesQueryDto): Promise<EmployeePage> {
-    return this.employees.list(query);
+  list(@Query() query: ListEmployeesQueryDto, @Req() req: AuthenticatedRequest): Promise<EmployeePage> {
+    return this.employees.list(query, req.auth.user.role.slug);
   }
 
   @Get(":id/avatar")
