@@ -84,8 +84,7 @@ const employees = {
           return (
             row.employeeId.toLowerCase().includes(needle) ||
             row.firstName.toLowerCase().includes(needle) ||
-            row.lastName.toLowerCase().includes(needle) ||
-            row.email.toLowerCase().includes(needle)
+            row.lastName.toLowerCase().includes(needle)
           );
         }),
       );
@@ -216,8 +215,7 @@ class FakeAttendanceRepository extends AttendanceRepository {
           return (
             row.employeeId.toLowerCase().includes(needle) ||
             row.firstName.toLowerCase().includes(needle) ||
-            row.lastName.toLowerCase().includes(needle) ||
-            row.email.toLowerCase().includes(needle)
+            row.lastName.toLowerCase().includes(needle)
           );
         }),
       )
@@ -267,8 +265,7 @@ class FakeAttendanceRepository extends AttendanceRepository {
           return (
             row.employeeId.toLowerCase().includes(needle) ||
             row.firstName.toLowerCase().includes(needle) ||
-            row.lastName.toLowerCase().includes(needle) ||
-            row.email.toLowerCase().includes(needle)
+            row.lastName.toLowerCase().includes(needle)
           );
         }),
       )
@@ -699,7 +696,7 @@ describe("AttendanceService.listUnmarked", () => {
     assert.equal(page.to, "2026-12-15");
   });
 
-  it("filters employees by search against employee id, name, and email", async () => {
+  it("filters employees by employee id and name, but not email", async () => {
     const { service: attendance } = service([record("e1", "2026-12-15", "FULL_ONSITE")]);
     const byCode = await attendance.listUnmarked({
       from: "2026-12-14",
@@ -712,6 +709,14 @@ describe("AttendanceService.listUnmarked", () => {
       byCode.items.map((row) => row.employee.id),
       ["e1"],
     );
+    const byEmail = await attendance.listUnmarked({
+      from: "2026-12-14",
+      to: "2026-12-15",
+      page: 1,
+      pageSize: 20,
+      search: "e1@tw.local",
+    });
+    assert.deepEqual(byEmail.items, []);
     const none = await attendance.listUnmarked({
       from: "2026-12-14",
       to: "2026-12-15",

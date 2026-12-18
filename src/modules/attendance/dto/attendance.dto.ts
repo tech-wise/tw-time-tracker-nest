@@ -177,7 +177,7 @@ export class DailyAttendanceQueryDto {
   @IsIn(ATTENDANCE_STATUSES, { each: true })
   statuses?: AttendanceStatus[];
 
-  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, name, and email. Every word must match." })
+  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id and name. Every word must match." })
   @IsOptional()
   @Transform(trimmed)
   @IsString()
@@ -225,7 +225,7 @@ export class UnmarkedAttendanceQueryDto {
   @IsUUID("4", { each: true })
   employeeIds?: string[];
 
-  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, name, and email. Every word must match." })
+  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id and name. Every word must match." })
   @IsOptional()
   @Transform(trimmed)
   @IsString()
@@ -364,7 +364,7 @@ export class AttendanceLogQueryDto {
   @IsIn(ATTENDANCE_STATUSES, { each: true })
   statuses?: AttendanceStatus[];
 
-  @ApiPropertyOptional({ example: "sara", description: "Matched against employee id, name, and email." })
+  @ApiPropertyOptional({ example: "sara", description: "Matched against employee id and name." })
   @IsOptional()
   @Transform(trimmed)
   @IsString()

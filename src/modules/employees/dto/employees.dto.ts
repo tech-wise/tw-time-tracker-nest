@@ -225,7 +225,7 @@ export class ListEmployeesQueryDto {
   @IsIn(EMPLOYMENT_STATUSES)
   employmentStatus?: EmploymentStatus;
 
-  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, first name, last name, and email, ignoring case. Every word must match." })
+  @ApiPropertyOptional({ example: "sara", description: "Words matched against employee id, first name, and last name, ignoring case. Every word must match." })
   @IsOptional()
   @Transform(trimmed)
   @IsString()

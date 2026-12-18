@@ -128,7 +128,6 @@ function listFilter(query: EmployeeQuery): Prisma.EmployeeWhereInput {
         { employeeId: { contains: word, mode: "insensitive" as const } },
         { firstName: { contains: word, mode: "insensitive" as const } },
         { lastName: { contains: word, mode: "insensitive" as const } },
-        { email: { contains: word, mode: "insensitive" as const } },
       ],
     })),
   };

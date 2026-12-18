@@ -181,7 +181,6 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
             { employeeId: { contains: word, mode: "insensitive" as const } },
             { firstName: { contains: word, mode: "insensitive" as const } },
             { lastName: { contains: word, mode: "insensitive" as const } },
-            { email: { contains: word, mode: "insensitive" as const } },
           ],
         })),
       },
@@ -548,7 +547,6 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
                 e.employee_id ILIKE '%' || w.word || '%'
                 OR e.first_name ILIKE '%' || w.word || '%'
                 OR e.last_name ILIKE '%' || w.word || '%'
-                OR e.email ILIKE '%' || w.word || '%'
               )
               FROM unnest(CAST(${words} AS text[])) AS w(word)
             )
@@ -668,7 +666,6 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
                 e.employee_id ILIKE '%' || w.word || '%'
                 OR e.first_name ILIKE '%' || w.word || '%'
                 OR e.last_name ILIKE '%' || w.word || '%'
-                OR e.email ILIKE '%' || w.word || '%'
               )
               FROM unnest(CAST(${words} AS text[])) AS w(word)
             )
