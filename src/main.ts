@@ -12,8 +12,12 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix("api/v1", { exclude: ["metrics"] });
   app.use(cookieParser());
+  const origins = (process.env.FRONTEND_URL ?? process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: process.env.CORS_ORIGIN?.split(",") ?? true,
+    origin: origins.length ? origins : process.env.NODE_ENV !== "production",
     credentials: true,
   });
   app.use(helmet({ contentSecurityPolicy: process.env.NODE_ENV === "production" }));

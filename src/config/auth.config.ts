@@ -43,9 +43,9 @@ export const authConfig = registerAs("auth", () => ({
   jwtAccessSecret: requiredSecret("JWT_ACCESS_SECRET"),
   otpHmacSecret: requiredSecret("OTP_HMAC_SECRET"),
   otpBypassCode: readOtpBypassCode(),
-  cookieSecure: process.env.COOKIE_SECURE === "true",
+  cookieSecure: process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true",
   smtpHost: process.env.SMTP_HOST ?? "host.docker.internal",
   smtpPort: readPositiveInt("SMTP_PORT", 1025),
   smtpFrom: process.env.SMTP_FROM ?? "noreply@tw.local",
-  appPublicUrl: (process.env.APP_PUBLIC_URL ?? process.env.CORS_ORIGIN?.split(",")[0] ?? "http://localhost:5173").replace(/\/$/, ""),
+  appPublicUrl: (process.env.APP_PUBLIC_URL ?? (process.env.FRONTEND_URL ?? process.env.CORS_ORIGIN)?.split(",")[0]?.trim() ?? "http://localhost:5173").replace(/\/$/, ""),
 }));

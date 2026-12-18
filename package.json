@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "nest build",
+    "build": "prisma generate && nest build",
     "start": "nest start",
     "start:dev": "nest start --watch --no-shell",
     "start:prod": "node dist/main.js",
