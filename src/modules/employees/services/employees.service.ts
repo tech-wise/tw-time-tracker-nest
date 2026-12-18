@@ -49,12 +49,9 @@ export class EmployeesService {
   ) {}
 
   // One page of employees with the filters applied.
-  // CEO employee rows are visible only when viewerRoleSlug is CEO. Payroll/dashboard omit viewerRoleSlug so CEO stays out.
-  async list(query: EmployeeQuery, viewerRoleSlug?: string): Promise<EmployeePage> {
-    const viewerIsCeo = viewerRoleSlug === ROLES_RULES.ceoRoleSlug;
-    const excludeRoleSlugs = viewerIsCeo
-      ? [...(query.excludeRoleSlugs ?? [])]
-      : [...new Set([...(query.excludeRoleSlugs ?? []), ROLES_RULES.ceoRoleSlug])];
+  // CEO employee rows (linked login role slug CEO) are always excluded for every viewer, including CEO.
+  async list(query: EmployeeQuery): Promise<EmployeePage> {
+    const excludeRoleSlugs = [...new Set([...(query.excludeRoleSlugs ?? []), ROLES_RULES.ceoRoleSlug])];
     const page = await this.employees.list({ ...query, excludeRoleSlugs });
     return { ...page, items: await Promise.all(page.items.map((item) => this.withAvatar(item))) };
   }

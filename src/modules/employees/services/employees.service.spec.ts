@@ -362,30 +362,25 @@ describe("EmployeesService CEO visibility", () => {
     return ctx;
   }
 
-  it("hides CEO employees from non-CEO list and get callers", async () => {
+  it("hides CEO employees from every list caller and from non-CEO get callers", async () => {
     const { service } = setupWithCeo();
-    const adminList = await service.list({ page: 1, pageSize: 20 }, "ADMINISTRATOR");
+    const list = await service.list({ page: 1, pageSize: 20 });
     assert.deepEqual(
-      adminList.items.map((row) => row.id),
+      list.items.map((row) => row.id),
       ["e1"],
     );
     await assert.rejects(service.get("ceo1", "ADMINISTRATOR"), NotFoundError);
     await assert.rejects(service.getByEmployeeCode("TE2501001", "ADMINISTRATOR"), NotFoundError);
   });
 
-  it("lets a CEO viewer see and edit CEO employees", async () => {
+  it("lets a CEO viewer open and edit a CEO employee by id (not via list)", async () => {
     const { service, repository } = setupWithCeo();
-    const ceoList = await service.list({ page: 1, pageSize: 20 }, ROLES_RULES.ceoRoleSlug);
-    assert.deepEqual(
-      ceoList.items.map((row) => row.id).sort(),
-      ["ceo1", "e1"],
-    );
     assert.equal((await service.get("ceo1", ROLES_RULES.ceoRoleSlug)).id, "ceo1");
     await service.update("ceo1", { designation: "Chief Executive" }, undefined, ROLES_RULES.ceoRoleSlug);
     assert.equal(repository.updated[0]?.designation, "Chief Executive");
   });
 
-  it("keeps CEO out of internal roster lists that omit viewerRoleSlug", async () => {
+  it("keeps CEO out of internal roster lists used by payroll and attendance", async () => {
     const { service } = setupWithCeo();
     const payrollList = await service.list({ page: 1, pageSize: 20 });
     assert.deepEqual(

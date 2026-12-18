@@ -61,12 +61,12 @@ const employees = {
     }
     return row;
   },
-  list: async (query: EmployeeQuery, viewerRoleSlug?: string): Promise<EmployeePage> => {
+  list: async (query: EmployeeQuery): Promise<EmployeePage> => {
     const items = known
       .map(employee)
       .filter((row) => !(query.excludeEmploymentStatuses ?? []).includes(row.employmentStatus))
-      // Match EmployeesService: CEO rows stay out of roster lists unless the viewer is CEO.
-      .filter((row) => row.id !== "ceo1" || viewerRoleSlug === "CEO");
+      // Match EmployeesService: CEO rows stay out of roster lists for every viewer.
+      .filter((row) => row.id !== "ceo1");
     return { items, page: query.page, pageSize: query.pageSize, total: items.length };
   },
   isCeo: async (id: string) => id === "ceo1",
