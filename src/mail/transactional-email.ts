@@ -1,4 +1,4 @@
-// Purpose: Build the login-code, password-reset, and new-account welcome messages. The login email links to /verify; the reset email links to /reset-password; the welcome email carries a temporary password.
+// Purpose: Build the login-code, password-reset, and new-account welcome messages. The reset email links to /reset-password; the welcome email carries a temporary password.
 // Boundary: HTML and plain text carry the same secrets and expiry. Codes and passwords are never placed in a URL. The mark comes from src/mail/assets/tw-logo.svg.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ type ActionEmail = {
   expiresIn: string;
   actionLabel?: string;
   actionUrl?: string;
-  ignore: string;
+  ignore?: string;
 };
 
 export class PublicLinks {
@@ -26,28 +26,21 @@ export class PublicLinks {
     return `${this.origin}/login`;
   }
 
-  verifyPage(): string {
-    return `${this.origin}/verify`;
-  }
-
   resetPasswordPage(): string {
     return `${this.origin}/reset-password`;
   }
 }
 
-export function loginCodeEmail(input: { code: string; minutes: number; verifyUrl: string }): EmailContent {
+export function loginCodeEmail(input: { code: string; minutes: number }): EmailContent {
   const minutes = input.minutes;
   return renderEmail({
-    subject: "Your TW Time Tracker login code",
-    preheader: `Your login code expires in ${minutes} minutes.`,
-    heading: "Your login code",
+    subject: "Your TW Time Tracker One Time Password",
+    preheader: `Your one time password expires in ${minutes} minutes.`,
+    heading: "One Time Password",
     intro: "Use this code to finish logging in to TW Time Tracker.",
-    codeLabel: "Login code",
+    codeLabel: "One Time Password",
     code: input.code,
     expiresIn: `This code expires in ${minutes} minutes.`,
-    actionLabel: "Enter your code",
-    actionUrl: input.verifyUrl,
-    ignore: "If you did not try to log in, you can ignore this email.",
   });
 }
 
@@ -95,8 +88,7 @@ function renderEmail(message: ActionEmail): EmailContent {
     `${message.codeLabel}: ${message.code}`,
     message.expiresIn,
     ...action,
-    "",
-    message.ignore,
+    ...(message.ignore ? ["", message.ignore] : []),
     "",
     "Regards,",
     "TW Time Tracker",
@@ -113,7 +105,6 @@ function htmlDocument(message: ActionEmail): string {
   const codeLabel = escapeHtml(message.codeLabel);
   const code = escapeHtml(message.code);
   const expiresIn = escapeHtml(message.expiresIn);
-  const ignore = escapeHtml(message.ignore);
   const actionBlock =
     message.actionLabel && message.actionUrl
       ? `<a href="${escapeHtml(message.actionUrl)}" style="display:inline-block;padding:9px 16px;background:#1460ac;border-radius:6px;font-size:14px;line-height:1.2;font-weight:600;color:#ffffff;text-decoration:underline;">${escapeHtml(message.actionLabel)}</a>
@@ -150,7 +141,7 @@ function htmlDocument(message: ActionEmail): string {
               <p style="margin:0;padding:8px 12px;background:#f5f7f9;border-left:3px solid #1e94d2;border-radius:4px;font-size:26px;line-height:1.2;letter-spacing:0.16em;color:#1a1c1e;">${code}</p>
               <p style="margin:6px 0 14px;font-size:13px;line-height:1.4;color:#414142;">${expiresIn}</p>
               ${actionBlock}
-              <p style="margin:14px 0 0;font-size:13px;line-height:1.4;color:#414142;">${ignore}</p>
+              ${message.ignore ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.4;color:#414142;">${escapeHtml(message.ignore)}</p>` : ""}
               <p style="margin:14px 0 0;font-size:14px;line-height:1.4;color:#1a1c1e;">Regards,<br>TW Time Tracker</p>
             </td>
           </tr>
@@ -165,7 +156,7 @@ function htmlDocument(message: ActionEmail): string {
 function logoSvg(): string {
   const logo = readLogo();
   if (logo === null) {
-    return "<strong>TW Time Tracker</strong>";
+    return '<strong style="color:#ffffff;">TW Time Tracker</strong>';
   }
   const raw = logo.replace(
     '<svg width="1724" height="718" viewBox="0 0 1724 718" fill="none" xmlns="http://www.w3.org/2000/svg">',

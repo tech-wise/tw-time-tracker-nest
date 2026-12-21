@@ -66,7 +66,8 @@ import { AuthGuard, PermissionGuard } from "./guards/auth.guard";
     {
       provide: SmtpMailSender,
       inject: [authConfig.KEY],
-      useFactory: (config: ConfigType<typeof authConfig>) => new SmtpMailSender(config.smtpFrom, config.smtpHost, config.smtpPort),
+      useFactory: (config: ConfigType<typeof authConfig>) =>
+        new SmtpMailSender(config.smtpFrom, config.smtpHost, config.smtpPort, config.smtpUser, config.smtpAppPassword),
     },
     { provide: Mailer, useClass: InProcessMailer },
     {

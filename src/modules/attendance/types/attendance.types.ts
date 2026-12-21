@@ -340,9 +340,15 @@ export type AddAttendanceCommentCommand = {
   date: string;
   body: string;
   authorId: string;
+  authorRoleSlug: string;
 };
 
 export type UpdateAttendanceCommentCommand = {
   commentId: string;
   body: string;
+};
+
+export type RemoveAttendanceCommentCommand = {
+  commentId: string;
+  actorId: string;
 };

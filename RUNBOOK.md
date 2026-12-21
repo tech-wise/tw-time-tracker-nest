@@ -52,11 +52,12 @@ Compose network name: `tw-time-tracker-nest_default` (the frontend attaches to t
 
 ### Seeded logins (development)
 
-| Role | Email | Password |
-|---|---|---|
-| CEO | `faisal.nisar@tw.local` | `Dev-CEO-Pass-1` |
-| Administrator | `admin@tw.local` | `Dev-Admin-Pass-1` |
-| Employee | `amina.shah@tw.local` (and other `@tw.local` users) | `Dev-User-Pass-1` |
+| Role | Email |
+|---|---|
+| CEO | `faisal@technologywisdom.com` |
+| Administrator | `admin@technologywisdom.com` |
+
+Other employees from the seed sheet are created without logins. Default passwords are set in `prisma/seeders/users.seeder.ts`.
 
 With `NODE_ENV=development` (set by Compose), after a successful password step the login code **`123456`** is accepted instead of the emailed code. Production must not use that bypass.
 
@@ -162,7 +163,7 @@ Late / early / min-duration rules apply **only** to biometric `POST /api/v1/devi
 
 Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Default range is the current month; through the 2nd of a new month the previous month is still included (e.g. December stays listed until 2 January). Manual mark/unmark for a calendar day locks after that grace day. Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}` while still editable.
 
-Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark.
+Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark. Authors may delete their own comment only within 24 hours.
 
 ### Frontend (Compose)
 
@@ -178,7 +179,7 @@ Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PAT
 2. `cd tw-time-tracker-nest && cp .env.example .env` → fill secrets → `docker compose up --build`  
 3. Wait until `GET /api/v1/health/ready` succeeds  
 4. `cd tw-time-tracker-frontend && docker compose up --build`  
-5. Open [http://localhost:5173](http://localhost:5173), sign in as `admin@tw.local` / `Dev-Admin-Pass-1`  
+5. Open [http://localhost:5173](http://localhost:5173) and sign in as `admin@technologywisdom.com`  
 6. Complete OTP (`123456` or Mailpit)  
 7. Confirm Swagger at [http://localhost:3000/docs](http://localhost:3000/docs) if you need raw API calls  
 

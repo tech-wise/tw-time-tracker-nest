@@ -3,6 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
+import { Messages } from "../../../common/messages";
 import { addDays, daysBetween, eachExpectedWorkingDay, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
@@ -31,6 +32,7 @@ import {
   DevicePunchResult,
   EmployeeAttendance,
   MarkAttendanceCommand,
+  RemoveAttendanceCommentCommand,
   UnmarkedAttendancePage,
   UnmarkedAttendanceQuery,
   UpdateAttendanceCommentCommand,
@@ -41,6 +43,13 @@ import { defaultUnmarkedRange, isPastUnmarkedEditDeadline, unmarkedEditDeadline 
 
 const OFFICE_START = "09:00";
 const OFFICE_END = "18:00";
+const OWN_COMMENT_DELETE_WINDOW_MS = ATTENDANCE_RULES.ownCommentDeleteWindowHours * 60 * 60 * 1000;
+
+function ownCommentDeleteOpen(createdAt: string, now = Date.now()): boolean {
+  const created = Date.parse(createdAt);
+  if (!Number.isFinite(created)) return false;
+  return now - created < OWN_COMMENT_DELETE_WINDOW_MS;
+}
 
 // True when the employee has resigned or been terminated.
 function hasLeft(employee: EmployeeView): boolean {
@@ -163,6 +172,9 @@ export class AttendanceService {
 
   // Admin/CEO comments on an existing attendance day. The mark must already exist.
   async addComment(command: AddAttendanceCommentCommand): Promise<AttendanceCommentView> {
+    if (!(ATTENDANCE_RULES.commentAuthorRoleSlugs as readonly string[]).includes(command.authorRoleSlug)) {
+      throw new PermissionDeniedError(Messages.attendance.commentAuthorOnly);
+    }
     await this.employees.get(command.employeeId);
     const attendanceRecordId = await this.requireRecordId(command.employeeId, command.date);
     return this.attendance.addComment({ ...command, attendanceRecordId });
@@ -184,9 +196,16 @@ export class AttendanceService {
     return this.attendance.updateComment(command);
   }
 
-  // Removes one comment. Throws NotFoundError when the id is unknown.
-  async removeComment(commentId: string): Promise<void> {
-    if (!(await this.attendance.removeComment(commentId))) {
+  // Removes one comment. Authors may delete their own comment only within 24 hours. Throws NotFoundError when the id is unknown.
+  async removeComment(command: RemoveAttendanceCommentCommand): Promise<void> {
+    const existing = await this.attendance.findCommentById(command.commentId);
+    if (!existing) {
+      throw new NotFoundError("Attendance comment");
+    }
+    if (existing.author.id === command.actorId && !ownCommentDeleteOpen(existing.createdAt)) {
+      throw new PermissionDeniedError(Messages.attendance.ownCommentDeleteExpired);
+    }
+    if (!(await this.attendance.removeComment(command.commentId))) {
       throw new NotFoundError("Attendance comment");
     }
   }

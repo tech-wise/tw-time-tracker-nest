@@ -455,8 +455,8 @@ class FakeAttendanceRepository extends AttendanceRepository {
       date: command.date,
       body: command.body,
       author: { id: command.authorId, name: "Hamza Raza" },
-      createdAt: "2026-12-15T00:00:00.000Z",
-      updatedAt: "2026-12-15T00:00:00.000Z",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     this.comments.push(row);
     return row;
@@ -744,7 +744,13 @@ describe("AttendanceService mark lock after unmarked grace", () => {
 describe("AttendanceService.comments", () => {
   it("adds and lists comments on an existing mark", async () => {
     const setup = service([record("e1", "2026-12-14", "FULL_ONSITE")]);
-    const created = await setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Approved late arrival", authorId: "u1" });
+    const created = await setup.service.addComment({
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Approved late arrival",
+      authorId: "u1",
+      authorRoleSlug: "ADMINISTRATOR",
+    });
     assert.equal(created.body, "Approved late arrival");
     assert.equal(created.author.id, "u1");
     const listed = await setup.service.listComments("e1", "2026-12-14");
@@ -754,15 +760,60 @@ describe("AttendanceService.comments", () => {
 
   it("refuses a comment when the day has no mark", async () => {
     const setup = service();
-    await assert.rejects(setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Note", authorId: "u1" }), NotFoundError);
+    await assert.rejects(
+      setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Note", authorId: "u1", authorRoleSlug: "CEO" }),
+      NotFoundError,
+    );
+  });
+
+  it("refuses a comment from a role other than administrator or CEO", async () => {
+    const setup = service([record("e1", "2026-12-14", "FULL_ONSITE")]);
+    await assert.rejects(
+      setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Note", authorId: "u2", authorRoleSlug: "EMPLOYEE" }),
+      PermissionDeniedError,
+    );
   });
 
   it("updates and deletes a comment", async () => {
     const setup = service([record("e1", "2026-12-14", "HALF_ONSITE")]);
-    const created = await setup.service.addComment({ employeeId: "e1", date: "2026-12-14", body: "Draft", authorId: "u1" });
+    const created = await setup.service.addComment({
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Draft",
+      authorId: "u1",
+      authorRoleSlug: "ADMINISTRATOR",
+    });
     const updated = await setup.service.updateComment({ commentId: created.id, body: "Final note" });
     assert.equal(updated.body, "Final note");
-    await setup.service.removeComment(created.id);
+    await setup.service.removeComment({ commentId: created.id, actorId: "u1" });
+    assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
+  });
+
+  it("refuses an author deleting their own comment after 24 hours", async () => {
+    const setup = service([record("e1", "2026-12-14", "FULL_ONSITE")]);
+    const created = await setup.service.addComment({
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Old note",
+      authorId: "u1",
+      authorRoleSlug: "CEO",
+    });
+    setup.repository.comments[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    await assert.rejects(setup.service.removeComment({ commentId: created.id, actorId: "u1" }), PermissionDeniedError);
+    assert.equal((await setup.service.listComments("e1", "2026-12-14")).length, 1);
+  });
+
+  it("lets another manager delete a comment older than 24 hours", async () => {
+    const setup = service([record("e1", "2026-12-14", "FULL_ONSITE")]);
+    const created = await setup.service.addComment({
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Old note",
+      authorId: "u1",
+      authorRoleSlug: "CEO",
+    });
+    setup.repository.comments[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    await setup.service.removeComment({ commentId: created.id, actorId: "u2" });
     assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
   });
 });

@@ -6,7 +6,7 @@ import { AccountBlockedError, AccountInactiveError, InvalidCredentialsError, Log
 import { AuthUser, LockoutPolicy, LoginCommand, LoginContext, LoginResult } from "../types";
 import { failedPasswordAction, minutesFromMs, normalizeEmail, signInRefusal } from "./sign-in";
 import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapters/ports";
-import { loginCodeEmail, PublicLinks } from "../../../mail/transactional-email";
+import { loginCodeEmail } from "../../../mail/transactional-email";
 import { securityEvent } from "./security-event";
 import { SessionIssuer } from "./session-issuer";
 import { isBrowserDeviceId, legacyDeviceToken, parseDeviceVault, putDeviceToken, serializeDeviceVault } from "./device-vault";
@@ -28,7 +28,6 @@ export class LoginService {
     private readonly mail: Mailer,
     private readonly sessions: SessionIssuer,
     private readonly policy: LockoutPolicy,
-    private readonly links: PublicLinks,
   ) {}
 
   // Password first. A trusted device returns a session; anything else emails a code.
@@ -177,7 +176,7 @@ export class LoginService {
     const minutes = minutesFromMs(this.policy.otpTtlMs);
     await this.mail.send({
       to: user.email,
-      ...loginCodeEmail({ code, minutes, verifyUrl: this.links.verifyPage() }),
+      ...loginCodeEmail({ code, minutes }),
     });
     this.security.write(securityEvent("otp_sent", "success", user.id, context.meta));
     return {

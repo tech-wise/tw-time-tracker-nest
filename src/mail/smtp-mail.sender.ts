@@ -13,8 +13,18 @@ export class SmtpMailSender {
     private readonly from: string,
     host: string,
     port: number,
+    user?: string,
+    pass?: string,
   ) {
-    this.transport = nodemailer.createTransport({ host, port, secure: false });
+    if (Boolean(user) !== Boolean(pass)) {
+      throw new Error("SMTP_USER and SMTP_APP_PASSWORD must be configured together");
+    }
+    this.transport = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      ...(user && pass ? { auth: { user, pass }, requireTLS: true } : {}),
+    });
   }
 
   // One SMTP send. Callers handle retry.
