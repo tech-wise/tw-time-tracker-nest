@@ -162,7 +162,7 @@ Late / early / min-duration rules apply **only** to biometric `POST /api/v1/devi
 
 Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Default range is the current month; through the 2nd of a new month the previous month is still included (e.g. December stays listed until 2 January). Manual mark/unmark for a calendar day locks after that grace day. Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}` while still editable.
 
-Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark.
+Attendance comments (Administrator / CEO via `attendance.manage`): `POST/GET/PATCH/DELETE /api/v1/employees/{id}/attendance/{date}/comments…` on an existing mark. Authors may delete their own comment only within 24 hours.
 
 ### Frontend (Compose)
 

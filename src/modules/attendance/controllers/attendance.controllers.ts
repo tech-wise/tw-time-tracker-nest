@@ -222,12 +222,13 @@ export class EmployeeAttendanceController {
 
   @Post(":date/comments")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "Add a comment on an attendance day (Administrator or CEO via attendance.manage)" })
+  @ApiOperation({ summary: "Add a comment on an attendance day (Administrator or CEO only)" })
   @ApiDataResponse(201, AttendanceCommentResponse, "The new comment. The day must already have a mark.")
   @ApiErrorResponses([
     badInput,
     signedIn,
     needsPermission("attendance.manage"),
+    { status: 403, description: "Only an administrator or the CEO can add a comment." },
     noEmployee,
     { status: 404, description: "No mark for this employee and date." },
   ])
@@ -237,7 +238,15 @@ export class EmployeeAttendanceController {
     @Body() body: AddAttendanceCommentDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<AttendanceCommentView>> {
-    return recordAdded(await this.attendance.addComment({ employeeId: id, date, body: body.body, authorId: req.auth.user.id }));
+    return recordAdded(
+      await this.attendance.addComment({
+        employeeId: id,
+        date,
+        body: body.body,
+        authorId: req.auth.user.id,
+        authorRoleSlug: req.auth.user.role.slug,
+      }),
+    );
   }
 
   @Patch(":date/comments/:commentId")
@@ -254,11 +263,20 @@ export class EmployeeAttendanceController {
 
   @Delete(":date/comments/:commentId")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "Delete a comment on an attendance day" })
+  @ApiOperation({ summary: "Delete a comment on an attendance day. Authors may delete their own comment only within 24 hours." })
   @ApiEmptyDataResponse(200, "The comment is deleted.", Messages.common.deleted)
-  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No comment has this id." }])
-  async removeComment(@Param("commentId", ParseUUIDPipe) commentId: string): Promise<ControllerResult<Record<string, never>>> {
-    await this.attendance.removeComment(commentId);
+  @ApiErrorResponses([
+    badInput,
+    signedIn,
+    needsPermission("attendance.manage"),
+    { status: 403, description: "The author can delete their own comment only within 24 hours." },
+    { status: 404, description: "No comment has this id." },
+  ])
+  async removeComment(
+    @Param("commentId", ParseUUIDPipe) commentId: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<Record<string, never>>> {
+    await this.attendance.removeComment({ commentId, actorId: req.auth.user.id });
     return crudDeleted();
   }
 
