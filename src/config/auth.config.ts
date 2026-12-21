@@ -46,6 +46,8 @@ export const authConfig = registerAs("auth", () => ({
   cookieSecure: process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true",
   smtpHost: process.env.SMTP_HOST ?? "host.docker.internal",
   smtpPort: readPositiveInt("SMTP_PORT", 1025),
+  smtpUser: process.env.SMTP_USER?.trim(),
+  smtpAppPassword: process.env.SMTP_APP_PASSWORD?.replace(/\s/g, ""),
   smtpFrom: process.env.SMTP_FROM ?? "noreply@tw.local",
   appPublicUrl: (process.env.APP_PUBLIC_URL ?? (process.env.FRONTEND_URL ?? process.env.CORS_ORIGIN)?.split(",")[0]?.trim() ?? "http://localhost:5173").replace(/\/$/, ""),
 }));

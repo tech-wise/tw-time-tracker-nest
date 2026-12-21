@@ -163,19 +163,20 @@ function htmlDocument(message: ActionEmail): string {
 }
 
 function logoSvg(): string {
-  const raw = readLogo().replace(
+  const logo = readLogo();
+  if (logo === null) {
+    return "<strong>TW Time Tracker</strong>";
+  }
+  const raw = logo.replace(
     '<svg width="1724" height="718" viewBox="0 0 1724 718" fill="none" xmlns="http://www.w3.org/2000/svg">',
     '<svg role="img" aria-label="TW Time Tracker" width="176" height="73" viewBox="0 0 1724 718" xmlns="http://www.w3.org/2000/svg" style="display:block;width:176px;height:auto;">',
   );
   return raw.replace("<g ", "<title>TW Time Tracker</title><g ");
 }
 
-function readLogo(): string {
+function readLogo(): string | null {
   const path = [join(__dirname, "assets", "tw-logo.svg"), join(process.cwd(), "src", "mail", "assets", "tw-logo.svg")].find((candidate) => existsSync(candidate));
-  if (!path) {
-    throw new Error("TW logo is missing from src/mail/assets/tw-logo.svg");
-  }
-  return readFileSync(path, "utf8");
+  return path ? readFileSync(path, "utf8") : null;
 }
 
 function escapeHtml(value: string): string {
