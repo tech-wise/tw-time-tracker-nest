@@ -1,5 +1,5 @@
 // Purpose: Insert development rows that are not already present.
-// Boundary: A second run does not update or delete existing rows. Order is permissions, roles, links, departments, users, then attendance.
+// Boundary: A second run does not update or delete existing rows. Salaries are not seeded. Order is permissions, roles, links, departments, users, then attendance.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { seedAttendance } from "./seeders/attendance.seeder";
@@ -9,7 +9,6 @@ import { seedPermissions } from "./seeders/permissions.seeder";
 import { seedRolePermissions } from "./seeders/role-permissions.seeder";
 import { seedRoles } from "./seeders/roles.seeder";
 import { seedHolidays } from "./seeders/holidays.seeder";
-import { seedSalaryRates } from "./seeders/salary.seeder";
 import { seedUsers } from "./seeders/users.seeder";
 
 const connectionString = process.env.DATABASE_URL;
@@ -28,7 +27,6 @@ async function main(): Promise<void> {
   await seedEmployeeExceptions(prisma);
   await seedAttendance(prisma);
   await seedHolidays(prisma);
-  await seedSalaryRates(prisma);
 }
 
 main()

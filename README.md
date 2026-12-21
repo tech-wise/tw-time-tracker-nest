@@ -39,7 +39,7 @@ Three wrong passwords start a 15-minute cooldown. The counter does not move duri
 
 The access token carries the session family id (`sid`). Each request checks that the family still has a live refresh token, so logout makes the access token return `401` at once. Tokens without `sid` are rejected and the user logs in again. Password reset, deactivation, and blocking revoke every refresh token and trusted device.
 
-Seeded development accounts are listed in `prisma/seeders/users.seeder.ts`.
+Seeded development emails are listed in [RUNBOOK.md](./RUNBOOK.md).
 
 ## Roles, departments, and employees
 
