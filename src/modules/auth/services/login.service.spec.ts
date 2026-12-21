@@ -5,7 +5,6 @@ import { describe, it } from "node:test";
 import { AuthRepository } from "../repositories/auth.repository";
 import { InvalidCredentialsError, LoginCooldownError } from "../errors/auth.errors";
 import { AuthUser, LockoutPolicy, RequestMeta, SessionView, TrustedDeviceView } from "../types";
-import { PublicLinks } from "../../../mail/transactional-email";
 import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapters/ports";
 import { LoginService } from "./login.service";
 import { SessionIssuer } from "./session-issuer";
@@ -219,7 +218,7 @@ function service(repo: FakeRepo): { login: LoginService; mail: FakeMail } {
   const clock = new FakeClock();
   const policy = new LockoutPolicy(3, 7, 900, 600_000, 5, 604_800_000, 2_592_000_000);
   const issuer = new SessionIssuer(repo, crypto, clock, policy);
-  const login = new LoginService(repo, new FakeHasher(), crypto, clock, new FakeLog(), mail, issuer, policy, new PublicLinks("http://localhost:5173"));
+  const login = new LoginService(repo, new FakeHasher(), crypto, clock, new FakeLog(), mail, issuer, policy);
   return { login, mail };
 }
 
