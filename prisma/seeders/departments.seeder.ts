@@ -3,12 +3,13 @@
 import { PrismaClient } from "@prisma/client";
 
 export const departments: ReadonlyArray<{ code: string; name: string }> = [
-  { code: "TEX", name: "Executive" },
+  { code: "TW", name: "Executive" },
   { code: "TA", name: "Administration" },
-  { code: "MKT", name: "Marketing & Communication" },
+  { code: "TM", name: "Marketing & Communication" },
   { code: "TE", name: "Engineering" },
   { code: "TQ", name: "Quality Assurance" },
   { code: "TD", name: "Design and Creative" },
+  { code: "TC", name: "Consulting" },
 ];
 
 export async function seedDepartments(prisma: PrismaClient): Promise<void> {

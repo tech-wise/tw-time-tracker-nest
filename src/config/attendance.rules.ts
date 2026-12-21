@@ -22,6 +22,10 @@ export const ATTENDANCE_RULES = {
   unmarkedEditGraceDay: 2,
   // PUT /attendance/bulk: max distinct employee ids in one request (matches list pageSize max).
   maxBulkMarkEmployees: 100,
+  // Only these role slugs may add an attendance comment.
+  commentAuthorRoleSlugs: ["CEO", "ADMINISTRATOR"],
+  // Authors may delete their own comment only within this many hours of createdAt.
+  ownCommentDeleteWindowHours: 24,
 } satisfies {
   officeStart: string;
   officeEnd: string;
@@ -32,4 +36,6 @@ export const ATTENDANCE_RULES = {
   maxRangeDays: number;
   unmarkedEditGraceDay: number;
   maxBulkMarkEmployees: number;
+  commentAuthorRoleSlugs: readonly string[];
+  ownCommentDeleteWindowHours: number;
 };

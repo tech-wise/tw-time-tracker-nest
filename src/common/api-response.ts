@@ -105,7 +105,7 @@ export function mapException(exception: unknown, requestId: string): MappedError
     return error(HttpStatus.FORBIDDEN, "FORBIDDEN", Messages.errors.forbidden, requestId);
   }
   if (exception instanceof PermissionDeniedError) {
-    return error(HttpStatus.FORBIDDEN, "FORBIDDEN", Messages.errors.forbidden, requestId);
+    return error(HttpStatus.FORBIDDEN, "FORBIDDEN", exception.message || Messages.errors.forbidden, requestId);
   }
   if (exception instanceof NotFoundError) {
     return error(HttpStatus.NOT_FOUND, "NOT_FOUND", exception.message, requestId);

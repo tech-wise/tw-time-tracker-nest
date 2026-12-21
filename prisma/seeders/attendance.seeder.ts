@@ -9,7 +9,7 @@ import { accounts } from "./users.seeder";
 
 type DummyStatus = "FULL_ONSITE" | "FULL_WFH" | "LEAVE" | "HALF_ONSITE" | "HALF_WFH" | "HALF_ONSITE_HALF_WFH";
 
-const MARKER_EMAIL = "admin@tw.local";
+const MARKER_EMAIL = "admin@technologywisdom.com";
 const LEAVE_NOTES = ["Planned leave", "Sick leave", "Family event"];
 const HALF_DAY_STATUSES: ReadonlySet<DummyStatus> = new Set(["HALF_ONSITE", "HALF_WFH"]);
 
@@ -39,7 +39,12 @@ function punchTimes(status: DummyStatus, day: string, timeZone: string): { check
 
 export async function seedAttendance(prisma: PrismaClient): Promise<void> {
   const marker = await prisma.user.findUnique({ where: { email: MARKER_EMAIL } });
-  const employees = await prisma.employee.findMany({ where: { employeeId: { in: accounts.map((account) => account.employeeId) } } });
+  const employees = await prisma.employee.findMany({
+    where: {
+      employeeId: { in: accounts.map((account) => account.employeeId) },
+      NOT: { user: { is: { role: { slug: "CEO" } } } },
+    },
+  });
   if (!marker || employees.length === 0) {
     throw new Error("Seed users before attendance");
   }
