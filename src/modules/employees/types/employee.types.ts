@@ -111,6 +111,11 @@ export type RecordStatusChangeCommand = {
   changedById: string | null;
 };
 
+export const EMPLOYEE_SORT_FIELDS = ["employeeId", "name", "department", "designation", "status", "login"] as const;
+export type EmployeeSortField = (typeof EMPLOYEE_SORT_FIELDS)[number];
+export const SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
 export type EmployeeQuery = {
   page: number;
   pageSize: number;
@@ -123,6 +128,8 @@ export type EmployeeQuery = {
   // Leaves out employees whose linked login has any of these role slugs (e.g. CEO).
   excludeRoleSlugs?: readonly string[];
   search?: string;
+  sortBy?: EmployeeSortField;
+  sortDir?: SortDirection;
 };
 
 export type EmployeePage = {

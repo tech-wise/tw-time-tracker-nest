@@ -105,6 +105,8 @@ export abstract class AttendanceRepository {
     departmentIds?: string[];
     employeeIds?: string[];
     search?: string;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<UnmarkedEmployeeListResult>;
   // Dashboard card drill-down rows (one mark or unmarked day per row).
   abstract listDashboardCardRows(query: {

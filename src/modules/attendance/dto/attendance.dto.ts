@@ -6,7 +6,11 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString,
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 import {
+  ATTENDANCE_LOG_SORT_FIELDS,
+  ATTENDANCE_SORT_DIRECTIONS,
   ATTENDANCE_STATUSES,
+  AttendanceLogSortField,
+  AttendanceSortDirection,
   AttendanceStatus,
   DASHBOARD_CARD_KEYS,
   DASHBOARD_INSIGHT_PERIODS,
@@ -15,6 +19,8 @@ import {
   DashboardInsightMetric,
   DashboardInsightPeriod,
   DashboardPeriod,
+  UNMARKED_SORT_FIELDS,
+  UnmarkedSortField,
 } from "../types";
 
 const DASHBOARD_INSIGHT_METRICS = ["arrival", "departure", "duration"] as const;
@@ -246,6 +252,16 @@ export class UnmarkedAttendanceQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 20;
+
+  @ApiPropertyOptional({ enum: UNMARKED_SORT_FIELDS, description: "Column to sort by. Defaults to employeeId." })
+  @IsOptional()
+  @IsIn(UNMARKED_SORT_FIELDS)
+  sortBy?: UnmarkedSortField;
+
+  @ApiPropertyOptional({ enum: ATTENDANCE_SORT_DIRECTIONS, default: "asc" })
+  @IsOptional()
+  @IsIn(ATTENDANCE_SORT_DIRECTIONS)
+  sortDir?: AttendanceSortDirection;
 }
 
 export class DashboardSummaryQueryDto {
@@ -385,4 +401,14 @@ export class AttendanceLogQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 20;
+
+  @ApiPropertyOptional({ enum: ATTENDANCE_LOG_SORT_FIELDS, description: "Column to sort by. Defaults to date." })
+  @IsOptional()
+  @IsIn(ATTENDANCE_LOG_SORT_FIELDS)
+  sortBy?: AttendanceLogSortField;
+
+  @ApiPropertyOptional({ enum: ATTENDANCE_SORT_DIRECTIONS, default: "desc" })
+  @IsOptional()
+  @IsIn(ATTENDANCE_SORT_DIRECTIONS)
+  sortDir?: AttendanceSortDirection;
 }

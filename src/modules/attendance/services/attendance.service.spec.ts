@@ -248,6 +248,8 @@ class FakeAttendanceRepository extends AttendanceRepository {
     departmentIds?: string[];
     employeeIds?: string[];
     search?: string;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<UnmarkedEmployeeListResult> {
     const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
     const departmentIds = query.departmentIds ?? [];

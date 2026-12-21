@@ -9,10 +9,13 @@ import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
   AttendanceLogQuery,
+  AttendanceLogSortField,
   AttendanceRecordView,
+  AttendanceSortDirection,
   AttendanceSource,
   AttendanceStatus,
   MarkAttendanceWrite,
+  UnmarkedSortField,
   UpdateAttendanceCommentCommand,
 } from "../types";
 import {
@@ -33,6 +36,55 @@ const notCeoEmployee: Prisma.EmployeeWhereInput = {
 };
 
 const withMarker = { markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } } satisfies Prisma.AttendanceRecordInclude;
+
+function logOrderBy(
+  sortBy?: AttendanceLogSortField,
+  sortDir?: AttendanceSortDirection,
+): Prisma.AttendanceRecordOrderByWithRelationInput[] {
+  const dir = sortDir === "asc" ? "asc" : sortDir === "desc" ? "desc" : "desc";
+  switch (sortBy) {
+    case "date":
+      return [{ date: dir }, { employee: { employeeId: "asc" } }];
+    case "employeeId":
+      return [{ employee: { employeeId: dir } }, { date: "desc" }];
+    case "name":
+      return [{ employee: { firstName: dir } }, { employee: { lastName: dir } }, { date: "desc" }];
+    case "department":
+      return [{ employee: { department: { name: dir } } }, { date: "desc" }];
+    case "designation":
+      return [{ employee: { designation: dir } }, { date: "desc" }];
+    case "status":
+      return [{ status: dir }, { date: "desc" }];
+    case "checkIn":
+      return [{ checkInAt: { sort: dir, nulls: "last" } }, { date: "desc" }];
+    case "checkOut":
+      return [{ checkOutAt: { sort: dir, nulls: "last" } }, { date: "desc" }];
+    case "source":
+      return [{ source: dir }, { date: "desc" }];
+    default:
+      return [{ date: "desc" }, { employee: { employeeId: "asc" } }];
+  }
+}
+
+function unmarkedOrderBy(sortBy?: UnmarkedSortField, sortDir?: AttendanceSortDirection): Prisma.Sql {
+  const dir = sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+  switch (sortBy) {
+    case "name":
+      return Prisma.sql`g.first_name ${dir}, g.last_name ${dir}, g.employee_id ASC`;
+    case "department":
+      return Prisma.sql`d.name ${dir} NULLS LAST, g.employee_id ASC`;
+    case "designation":
+      return Prisma.sql`g.designation ${dir}, g.employee_id ASC`;
+    case "employeeId":
+    case "status":
+    case "checkIn":
+    case "checkOut":
+    case "source":
+      return Prisma.sql`g.employee_id ${dir}`;
+    default:
+      return Prisma.sql`g.employee_id ASC`;
+  }
+}
 
 const withLogEmployee = {
   ...withMarker,
@@ -189,7 +241,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       this.prisma.attendanceRecord.findMany({
         where,
         include: withLogEmployee,
-        orderBy: [{ date: "desc" }, { employee: { employeeId: "asc" } }],
+        orderBy: logOrderBy(query.sortBy, query.sortDir),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -622,11 +674,19 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     departmentIds?: string[];
     employeeIds?: string[];
     search?: string;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<UnmarkedEmployeeListResult> {
     const expectedDays = [...query.expectedDays];
     const departmentIds = query.departmentIds ?? [];
     const employeeIds = query.employeeIds ?? [];
     const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
+    const sortBy = query.sortBy as UnmarkedSortField | undefined;
+    const sortDir = query.sortDir as AttendanceSortDirection | undefined;
+    if (sortBy === "date") {
+      return this.listUnmarkedDays({ expectedDays, departmentIds, employeeIds, words, page: query.page, pageSize: query.pageSize, sortDir });
+    }
+    const orderBy = unmarkedOrderBy(sortBy, sortDir);
     const rows = await this.prisma.$queryRaw<
       Array<{
         total_count: bigint;
@@ -703,7 +763,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         g.unmarked_dates
       FROM gaps g
       LEFT JOIN departments d ON d.id = g.department_id
-      ORDER BY g.employee_id ASC
+      ORDER BY ${orderBy}
       OFFSET ${(query.page - 1) * query.pageSize}
       LIMIT ${query.pageSize}
     `;
@@ -712,6 +772,92 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       items: rows.map((row) => ({
         employee: this.mapEmployeeRow(row),
         unmarkedDates: (row.unmarked_dates ?? []).map((day) => fromDbDate(day)),
+      })),
+    };
+  }
+
+  private async listUnmarkedDays(query: {
+    expectedDays: string[];
+    departmentIds: string[];
+    employeeIds: string[];
+    words: string[];
+    page: number;
+    pageSize: number;
+    sortDir?: AttendanceSortDirection;
+  }): Promise<UnmarkedEmployeeListResult> {
+    const dir = query.sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        total_count: bigint;
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        unmarked_day: Date;
+      }>
+    >`
+      WITH expected AS (
+        SELECT d::date AS day FROM unnest(CAST(${query.expectedDays} AS text[])) AS d
+      ),
+      roster AS (
+        SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id, e.joining_date
+        FROM employees e
+        LEFT JOIN users u ON u.email = e.email
+        LEFT JOIN roles r ON r.id = u.role_id
+        WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
+          AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+          AND (
+            cardinality(CAST(${query.departmentIds} AS text[])) = 0
+            OR e.department_id::text = ANY(CAST(${query.departmentIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${query.employeeIds} AS text[])) = 0
+            OR e.id::text = ANY(CAST(${query.employeeIds} AS text[]))
+          )
+          AND (
+            cardinality(CAST(${query.words} AS text[])) = 0
+            OR (
+              SELECT bool_and(
+                e.employee_id ILIKE '%' || w.word || '%'
+                OR e.first_name ILIKE '%' || w.word || '%'
+                OR e.last_name ILIKE '%' || w.word || '%'
+              )
+              FROM unnest(CAST(${query.words} AS text[])) AS w(word)
+            )
+          )
+      )
+      SELECT
+        COUNT(*) OVER() AS total_count,
+        r.id AS employee_uuid,
+        r.employee_id AS employee_code,
+        r.first_name,
+        r.last_name,
+        r.designation,
+        d.id AS department_id,
+        d.code AS department_code,
+        d.name AS department_name,
+        e.day AS unmarked_day
+      FROM roster r
+      INNER JOIN expected e ON e.day >= r.joining_date
+      LEFT JOIN departments d ON d.id = r.department_id
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM attendance_records a
+        WHERE a.employee_id = r.id AND a.date = e.day
+      )
+      ORDER BY e.day ${dir}, r.employee_id ASC
+      OFFSET ${(query.page - 1) * query.pageSize}
+      LIMIT ${query.pageSize}
+    `;
+    return {
+      total: Number(rows[0]?.total_count ?? 0),
+      items: rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        unmarkedDates: [fromDbDate(row.unmarked_day)],
       })),
     };
   }

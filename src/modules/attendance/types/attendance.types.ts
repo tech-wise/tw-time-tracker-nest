@@ -120,6 +120,23 @@ export type DailyAttendanceQuery = {
   search?: string;
 };
 
+export const ATTENDANCE_SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type AttendanceSortDirection = (typeof ATTENDANCE_SORT_DIRECTIONS)[number];
+export const ATTENDANCE_LOG_SORT_FIELDS = [
+  "date",
+  "employeeId",
+  "name",
+  "department",
+  "designation",
+  "status",
+  "checkIn",
+  "checkOut",
+  "source",
+] as const;
+export type AttendanceLogSortField = (typeof ATTENDANCE_LOG_SORT_FIELDS)[number];
+export const UNMARKED_SORT_FIELDS = ["date", "employeeId", "name", "department", "designation", "status", "checkIn", "checkOut", "source"] as const;
+export type UnmarkedSortField = (typeof UNMARKED_SORT_FIELDS)[number];
+
 export type UnmarkedAttendanceQuery = {
   from?: string;
   to?: string;
@@ -128,6 +145,8 @@ export type UnmarkedAttendanceQuery = {
   departmentIds?: string[];
   employeeIds?: string[];
   search?: string;
+  sortBy?: UnmarkedSortField;
+  sortDir?: AttendanceSortDirection;
 };
 
 export type AttendanceLogQuery = {
@@ -139,6 +158,8 @@ export type AttendanceLogQuery = {
   employeeIds?: string[];
   statuses?: AttendanceStatus[];
   search?: string;
+  sortBy?: AttendanceLogSortField;
+  sortDir?: AttendanceSortDirection;
 };
 
 export type AttendanceLogRow = {

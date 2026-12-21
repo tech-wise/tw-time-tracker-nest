@@ -330,6 +330,8 @@ export class AttendanceService {
       departmentIds: query.departmentIds,
       employeeIds: query.employeeIds,
       search: query.search,
+      sortBy: query.sortBy,
+      sortDir: query.sortDir,
     });
     return {
       from: start,

@@ -5,7 +5,7 @@ import { Transform, Type } from "class-transformer";
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
-import { EMPLOYEE_EXCEPTION_TYPES, EMPLOYMENT_STATUSES, EmployeeExceptionType, EmploymentStatus, STARTING_STATUSES } from "../types";
+import { EMPLOYEE_EXCEPTION_TYPES, EMPLOYEE_SORT_FIELDS, EMPLOYMENT_STATUSES, EmployeeExceptionType, EmployeeSortField, EmploymentStatus, SORT_DIRECTIONS, STARTING_STATUSES, SortDirection } from "../types";
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
 const trimmedUpper = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toUpperCase() : value);
@@ -231,6 +231,16 @@ export class ListEmployeesQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({ enum: EMPLOYEE_SORT_FIELDS, description: "Column to sort by. Defaults to employeeId." })
+  @IsOptional()
+  @IsIn(EMPLOYEE_SORT_FIELDS)
+  sortBy?: EmployeeSortField;
+
+  @ApiPropertyOptional({ enum: SORT_DIRECTIONS, default: "asc" })
+  @IsOptional()
+  @IsIn(SORT_DIRECTIONS)
+  sortDir?: SortDirection;
 }
 
 export class CreateEmployeeExceptionDto {

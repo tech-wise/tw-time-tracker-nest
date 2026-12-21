@@ -96,6 +96,26 @@ function emergencyCreate(contact: EmergencyContactInput) {
   };
 }
 
+function listOrderBy(query: EmployeeQuery): Prisma.EmployeeOrderByWithRelationInput[] {
+  const dir = query.sortDir === "desc" ? "desc" : "asc";
+  switch (query.sortBy) {
+    case "name":
+      return [{ firstName: dir }, { lastName: dir }, { employeeId: "asc" }];
+    case "department":
+      return [{ department: { name: dir } }, { employeeId: "asc" }];
+    case "designation":
+      return [{ designation: dir }, { employeeId: "asc" }];
+    case "status":
+      return [{ employmentStatus: dir }, { employeeId: "asc" }];
+    case "login":
+      return [{ user: { email: dir } }, { employeeId: "asc" }];
+    case "employeeId":
+      return [{ employeeId: dir }];
+    default:
+      return [{ employeeId: "asc" }];
+  }
+}
+
 function listFilter(query: EmployeeQuery): Prisma.EmployeeWhereInput {
   const words = (query.search ?? "").split(/\s+/).filter((word) => word.length > 0);
   const departmentIds = [
@@ -145,7 +165,7 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
       this.prisma.employee.findMany({
         where,
         include: withRelations,
-        orderBy: { employeeId: "asc" },
+        orderBy: listOrderBy(query),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
