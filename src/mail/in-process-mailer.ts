@@ -58,6 +58,21 @@ export class InProcessMailer extends Mailer implements OnModuleDestroy {
         maxAttempts: MAX_ATTEMPTS,
       },
     });
+    if (process.env.VERCEL === "1") {
+      await this.markActive(externalId, 1);
+      try {
+        await this.smtp.deliver(message);
+      } catch (error) {
+        const code = error instanceof Error && "code" in error ? String(error.code) : "UNKNOWN";
+        await this.prisma.jobRun.update({
+          where: { externalId },
+          data: { status: "failed", finishedAt: new Date(), lastError: `SMTP delivery failed (${code})` },
+        });
+        throw new Error("SMTP delivery failed");
+      }
+      await this.markCompleted(externalId);
+      return;
+    }
     const task = this.runQueued(externalId, message);
     this.inflight.add(task);
     void task.finally(() => {
