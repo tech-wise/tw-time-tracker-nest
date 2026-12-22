@@ -270,13 +270,18 @@ describe("EmployeesService.suggestEmployeeId", () => {
       { ...employee("e1", null), employeeId: "TE1301001" },
       { ...employee("e2", null), employeeId: "TE2501010" },
     ]);
-    const suggested = await service.suggestEmployeeId("d1", "2026-12-22");
+    const suggested = await service.suggestEmployeeId("d1", "2026-12-15");
     assert.equal(suggested.employeeId, "TE2612011");
   });
 
   it("rejects an unknown department", async () => {
     const { service } = setup();
-    await assert.rejects(() => service.suggestEmployeeId("missing", "2026-12-22"), InvalidInputError);
+    await assert.rejects(() => service.suggestEmployeeId("missing", "2026-12-15"), InvalidInputError);
+  });
+
+  it("rejects a joining date in the future", async () => {
+    const { service } = setup();
+    await assert.rejects(() => service.suggestEmployeeId("d1", "2026-12-16"), InvalidInputError);
   });
 });
 
@@ -345,6 +350,12 @@ describe("EmployeesService.create and update", () => {
   it("refuses an unknown department on create", async () => {
     const { service } = setup();
     await assert.rejects(service.create({ ...command, departmentId: "nope" }, null), InvalidInputError);
+  });
+
+  it("refuses a joining date in the future on create and update", async () => {
+    const { service } = setup([employee("e1", null)]);
+    await assert.rejects(service.create({ ...command, joiningDate: "2026-12-16" }, null), InvalidInputError);
+    await assert.rejects(service.update("e1", { joiningDate: "2026-12-16" }), InvalidInputError);
   });
 
   it("changes the designation and clears the phone number", async () => {

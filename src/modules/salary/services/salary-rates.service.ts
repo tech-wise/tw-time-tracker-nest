@@ -18,8 +18,10 @@ export class SalaryRatesService {
   ) {}
 
   // Every rate, newest first, and the one in effect today. Throws NotFoundError for an unknown employee.
+  // CEO salary is managed outside payroll, so the CEO row is refused here the same way a rate change is refused.
   async history(employeeId: string, viewerRoleSlug?: string): Promise<SalaryRateHistory> {
     await this.employees.get(employeeId, viewerRoleSlug);
+    await this.employees.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noSalary);
     const items = await this.salary.listRates(employeeId);
     const today = this.calendar.today();
     const current = items.find((rate) => rate.effectiveFrom <= today && (rate.effectiveTo === null || rate.effectiveTo >= today)) ?? null;

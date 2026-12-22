@@ -746,6 +746,19 @@ describe("AttendanceService mark lock after unmarked grace", () => {
     );
     await assert.rejects(attendance.unmark("e1", "2026-11-10"), ConflictError);
   });
+
+  it("refuses a future date on mark, unmark, and bulk mark", async () => {
+    const { service: attendance } = service([record("e1", "2026-12-16", "FULL_ONSITE")]);
+    await assert.rejects(
+      attendance.mark({ employeeId: "e1", date: "2026-12-16", status: "LEAVE", markedById: "u1" }),
+      InvalidInputError,
+    );
+    await assert.rejects(attendance.unmark("e1", "2026-12-16"), InvalidInputError);
+    await assert.rejects(
+      attendance.markMany({ date: "2026-12-16", employeeIds: ["e1"], status: "FULL_ONSITE", markedById: "u1" }),
+      InvalidInputError,
+    );
+  });
 });
 
 describe("AttendanceService.comments", () => {

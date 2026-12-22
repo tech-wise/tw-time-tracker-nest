@@ -138,4 +138,23 @@ describe("SalaryRatesService.set", () => {
     const history = await setup().service.history("e1");
     assert.deepEqual(history, { current: null, items: [] });
   });
+
+  it("refuses salary history for the CEO employee", async () => {
+    const ceoEmployees = {
+      get: async (id: string) => {
+        if (id !== "ceo1") {
+          throw new NotFoundError("Employee");
+        }
+        return { id };
+      },
+      requireNotCeoOperational: async (id: string, message: string) => {
+        if (id === "ceo1") {
+          throw new ConflictError(message);
+        }
+      },
+    } as unknown as EmployeesService;
+    const service = new SalaryRatesService(new FakeSalaryRepository(), ceoEmployees, new FixedCalendar());
+    await assert.rejects(service.history("ceo1"), ConflictError);
+    await assert.rejects(service.set("ceo1", { amount: "150000" }, "u1"), ConflictError);
+  });
 });

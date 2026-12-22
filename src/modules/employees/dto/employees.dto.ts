@@ -74,7 +74,7 @@ export class CreateEmployeeDto {
   @IsUUID()
   departmentId!: string;
 
-  @ApiProperty({ example: "2026-12-01", description: "First working day, written as YYYY-MM-DD. Any date is accepted." })
+  @ApiProperty({ example: "2026-12-01", description: "First working day, written as YYYY-MM-DD. Must not be after today in APP_TIMEZONE." })
   @IsIsoDate()
   joiningDate!: string;
 
@@ -138,7 +138,7 @@ export class UpdateEmployeeDto {
   @IsUUID()
   departmentId?: string;
 
-  @ApiPropertyOptional({ example: "2026-12-01", description: "Also moves the opening status row. It cannot pass the first status change." })
+  @ApiPropertyOptional({ example: "2026-12-01", description: "Also moves the opening status row. It cannot pass the first status change, and it must not be after today in APP_TIMEZONE." })
   @IsOptional()
   @IsIsoDate()
   joiningDate?: string;
@@ -193,7 +193,7 @@ export class NextEmployeeIdQueryDto {
   @IsUUID()
   departmentId!: string;
 
-  @ApiProperty({ example: "2026-12-01", description: "Joining date, written as YYYY-MM-DD. Year and month become YY and MM." })
+  @ApiProperty({ example: "2026-12-01", description: "Joining date, written as YYYY-MM-DD. Year and month become YY and MM. Must not be after today in APP_TIMEZONE." })
   @IsIsoDate()
   joiningDate!: string;
 }

@@ -31,7 +31,13 @@ export class EmployeeSalaryController {
   @RequirePermissions("salary.read")
   @ApiOperation({ summary: "Read an employee's salary rate and its history" })
   @ApiDataResponse(200, SalaryRateHistoryResponse, "The rate in effect today and every rate, newest first.")
-  @ApiErrorResponses([badId, signedIn, needsPermission("salary.read"), noEmployee])
+  @ApiErrorResponses([
+    badId,
+    signedIn,
+    needsPermission("salary.read"),
+    noEmployee,
+    { status: 409, description: "The employee is the CEO. CEO salary is managed outside payroll." },
+  ])
   history(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<SalaryRateHistory> {
     return this.rates.history(id, req.auth.user.role.slug);
   }

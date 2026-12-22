@@ -92,6 +92,7 @@ export class EmployeesService {
 
   // Suggests the next business id for a new employee: department code + YY + MM + next department number.
   async suggestEmployeeId(departmentId: string, joiningDate: string): Promise<{ employeeId: string }> {
+    this.requireJoiningDateNotFuture(joiningDate);
     const departmentCode = await this.employees.findDepartmentCode(departmentId);
     if (!departmentCode) {
       throw new InvalidInputError([{ field: "departmentId", message: "departmentId does not match a department" }]);
@@ -149,6 +150,7 @@ export class EmployeesService {
   // CEO is never assigned here. Optional avatar is stored on disk after the row exists. Every user is an employee; not every employee is a user.
   async create(command: CreateEmployeeCommand, actorId: string | null, avatar?: AvatarFile | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);
+    this.requireJoiningDateNotFuture(command.joiningDate);
     const { isAdmin, ...profile } = command;
 
     if (!isAdmin) {
@@ -195,6 +197,7 @@ export class EmployeesService {
       await this.requireDepartment(command.departmentId);
     }
     if (command.joiningDate !== undefined) {
+      this.requireJoiningDateNotFuture(command.joiningDate);
       await this.requireJoiningDateBeforeLaterChanges(id, command.joiningDate);
     }
     const employee = hasFields ? await this.employees.update(id, command) : current;
@@ -383,6 +386,13 @@ export class EmployeesService {
       ...employee,
       avatarUrl: (await this.avatars.exists(employee.id)) ? this.avatars.publicPath(employee.id) : null,
     };
+  }
+
+  // Joining today is allowed. A later calendar day is refused so the roster cannot start in the future.
+  private requireJoiningDateNotFuture(joiningDate: string): void {
+    if (joiningDate > this.calendar.today()) {
+      throw new InvalidInputError([{ field: "joiningDate", message: "joiningDate must not be in the future" }]);
+    }
   }
 
   // The joining date is the opening row's date, so it cannot move past the second row.

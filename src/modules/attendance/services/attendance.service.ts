@@ -107,7 +107,7 @@ export class AttendanceService {
 
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
   // Omitted times become 09:00–18:00, except leave or an active ATTENDANCE_WITHOUT_TIMES exception (null times). Marking the same day again replaces the earlier mark.
-  // Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
+  // Future dates cannot be marked. Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
   async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
     await this.requireAttendanceRecordable(command.employeeId, command.date, command.status);
     this.requireEditableDate(command.date);
@@ -377,9 +377,12 @@ export class AttendanceService {
     return byEmployee;
   }
 
-  // Refuses manual mark/unmark after the unmarked grace window for that calendar day.
+  // Refuses a future date, and refuses manual mark/unmark after the unmarked grace window for that calendar day.
   private requireEditableDate(date: string): void {
     const today = this.calendar.today();
+    if (date > today) {
+      throw new InvalidInputError([{ field: "date", message: "date must not be in the future" }]);
+    }
     if (isPastUnmarkedEditDeadline(date, today)) {
       throw new ConflictError(
         `Attendance for ${date} is locked after ${unmarkedEditDeadline(date)}. Unmarked catch-up is only allowed through the ${ATTENDANCE_RULES.unmarkedEditGraceDay} of the following month`,

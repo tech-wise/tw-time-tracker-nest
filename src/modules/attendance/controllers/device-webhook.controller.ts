@@ -22,7 +22,7 @@ export class DeviceWebhookController {
 
   @Post()
   @ApiOperation({ summary: "Record a biometric punch (first = in, second = out)" })
-  @ApiDataResponse(200, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules.")
+  @ApiDataResponse(201, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules.")
   @ApiErrorResponses([
     { status: 400, description: "Neither employeeCode nor email was sent, they disagree, or punchedAt is not ISO-8601." },
     { status: 401, description: "x-device-secret is missing or wrong." },
