@@ -380,6 +380,8 @@ class FakeAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
+    officeEndMinutes: number;
+    standardDayMinutes: number;
   }): Promise<DashboardPeriodAggregate> {
     const expected = new Set(query.expectedDays);
     const holidays = new Set(query.holidayDays);
@@ -426,6 +428,11 @@ class FakeAttendanceRepository extends AttendanceRepository {
       unmarkedPeople: 0,
       extraDaysCount: extra.length,
       extraDaysPeople: new Set(extra.map((row) => row.employeeId)).size,
+      overtimeCount: 0,
+      overtimePeople: 0,
+      overtimeMinutes: 0,
+      lateSittingCount: 0,
+      lateSittingPeople: 0,
     };
   }
   async listExtraDayMarks() {

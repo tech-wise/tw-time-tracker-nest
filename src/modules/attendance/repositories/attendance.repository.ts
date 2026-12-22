@@ -34,6 +34,11 @@ export type DashboardPeriodAggregate = {
   unmarkedPeople: number;
   extraDaysCount: number;
   extraDaysPeople: number;
+  overtimeCount: number;
+  overtimePeople: number;
+  overtimeMinutes: number;
+  lateSittingCount: number;
+  lateSittingPeople: number;
 };
 
 export type LeanAttendanceMark = {
@@ -117,6 +122,8 @@ export abstract class AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
+    officeEndMinutes: number;
+    standardDayMinutes: number;
   }): Promise<
     Array<{
       employee: DailyAttendanceEmployee;
@@ -124,6 +131,8 @@ export abstract class AttendanceRepository {
       detail: string | null;
       status?: AttendanceStatus | null;
       arrivalMinutes?: number | null;
+      departureMinutes?: number | null;
+      overtimeMinutes?: number | null;
     }>
   >;
   // Insight medians by day + overall (percentile_cont in SQL).
@@ -167,6 +176,8 @@ export abstract class AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
+    officeEndMinutes: number;
+    standardDayMinutes: number;
   }): Promise<DashboardPeriodAggregate>;
   // Extra-day marks with employee payload (for the summary strip), newest first.
   abstract listExtraDayMarks(query: {

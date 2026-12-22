@@ -327,6 +327,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
+    officeEndMinutes: number;
+    standardDayMinutes: number;
   }): Promise<DashboardPeriodAggregate> {
     const expectedDays = [...query.expectedDays];
     const holidayDays = [...query.holidayDays];
@@ -347,6 +349,11 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         unmarked_people: bigint;
         extra_days_count: bigint;
         extra_days_people: bigint;
+        overtime_count: bigint;
+        overtime_people: bigint;
+        overtime_minutes: bigint;
+        late_sitting_count: bigint;
+        late_sitting_people: bigint;
       }>
     >`
       WITH roster AS (
@@ -371,17 +378,36 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           a.date,
           a.status,
           a.check_in_at,
+          a.check_out_at,
           CASE
             WHEN a.check_in_at IS NULL THEN NULL
             ELSE (
               EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
               + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
             )
-          END AS arrival_minutes
+          END AS arrival_minutes,
+          CASE
+            WHEN a.check_out_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS departure_minutes
         FROM attendance_records a
         INNER JOIN roster r ON r.id = a.employee_id
         WHERE a.date >= ${toDbDate(query.from)}::date
           AND a.date <= ${toDbDate(query.to)}::date
+      ),
+      timed AS (
+        SELECT
+          employee_id,
+          arrival_minutes,
+          departure_minutes,
+          CASE
+            WHEN arrival_minutes IS NULL OR departure_minutes IS NULL THEN 0
+            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.standardDayMinutes})
+          END AS overtime_minutes
+        FROM marks
       )
       SELECT
         (SELECT COUNT(*)::bigint FROM roster) AS roster_count,
@@ -418,7 +444,12 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           FROM marks
           WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
             AND (EXTRACT(DOW FROM date) IN (0, 6) OR date IN (SELECT day FROM holidays))
-        ) AS extra_days_people
+        ) AS extra_days_people,
+        (SELECT COUNT(*)::bigint FROM timed WHERE overtime_minutes > 0) AS overtime_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM timed WHERE overtime_minutes > 0) AS overtime_people,
+        (SELECT COALESCE(SUM(overtime_minutes), 0)::bigint FROM timed) AS overtime_minutes,
+        (SELECT COUNT(*)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.officeEndMinutes}) AS late_sitting_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.officeEndMinutes}) AS late_sitting_people
     `;
     const row = rows[0];
     const n = (value: bigint | null | undefined) => Number(value ?? 0);
@@ -438,6 +469,11 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       unmarkedPeople: n(row?.unmarked_people),
       extraDaysCount: n(row?.extra_days_count),
       extraDaysPeople: n(row?.extra_days_people),
+      overtimeCount: n(row?.overtime_count),
+      overtimePeople: n(row?.overtime_people),
+      overtimeMinutes: n(row?.overtime_minutes),
+      lateSittingCount: n(row?.late_sitting_count),
+      lateSittingPeople: n(row?.late_sitting_people),
     };
   }
 
@@ -870,6 +906,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
+    officeEndMinutes: number;
+    standardDayMinutes: number;
   }): Promise<
     Array<{
       employee: DailyAttendanceEmployee;
@@ -877,6 +915,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       detail: string | null;
       status?: AttendanceStatus | null;
       arrivalMinutes?: number | null;
+      departureMinutes?: number | null;
+      overtimeMinutes?: number | null;
     }>
   > {
     const expectedDays = [...query.expectedDays];
@@ -977,6 +1017,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         date: Date;
         status: string;
         arrival_minutes: number | null;
+        departure_minutes: number | null;
+        overtime_minutes: number | null;
       }>
     >`
       WITH holidays AS (
@@ -993,7 +1035,14 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
               EXTRACT(HOUR FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int * 60
               + EXTRACT(MINUTE FROM (a.check_in_at AT TIME ZONE ${query.timeZone}))::int
             )
-          END AS arrival_minutes
+          END AS arrival_minutes,
+          CASE
+            WHEN a.check_out_at IS NULL THEN NULL
+            ELSE (
+              EXTRACT(HOUR FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int * 60
+              + EXTRACT(MINUTE FROM (a.check_out_at AT TIME ZONE ${query.timeZone}))::int
+            )
+          END AS departure_minutes
         FROM attendance_records a
         INNER JOIN employees e ON e.id = a.employee_id
         LEFT JOIN users u ON u.email = e.email
@@ -1002,6 +1051,19 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           AND a.date <= ${toDbDate(query.to)}::date
           AND e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
           AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
+      ),
+      timed AS (
+        SELECT
+          employee_id,
+          date,
+          status,
+          arrival_minutes,
+          departure_minutes,
+          CASE
+            WHEN arrival_minutes IS NULL OR departure_minutes IS NULL THEN 0
+            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.standardDayMinutes})
+          END AS overtime_minutes
+        FROM marks
       )
       SELECT
         e.id AS employee_uuid,
@@ -1014,8 +1076,10 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         d.name AS department_name,
         m.date,
         m.status,
-        m.arrival_minutes
-      FROM marks m
+        m.arrival_minutes,
+        m.departure_minutes,
+        m.overtime_minutes
+      FROM timed m
       INNER JOIN employees e ON e.id = m.employee_id
       LEFT JOIN departments d ON d.id = e.department_id
       WHERE (
@@ -1033,6 +1097,12 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           AND m.status IN ('FULL_ONSITE', 'HALF_ONSITE', 'FULL_WFH', 'HALF_WFH', 'HALF_ONSITE_HALF_WFH')
           AND (EXTRACT(DOW FROM m.date) IN (0, 6) OR m.date IN (SELECT day FROM holidays))
         )
+        OR (${query.card} = 'overtime' AND m.overtime_minutes > 0)
+        OR (
+          ${query.card} = 'late_sitting'
+          AND m.departure_minutes IS NOT NULL
+          AND m.departure_minutes > ${query.officeEndMinutes}
+        )
       )
       ORDER BY m.date DESC, e.employee_id ASC
     `;
@@ -1042,6 +1112,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       detail: null,
       status: row.status as AttendanceStatus,
       arrivalMinutes: row.arrival_minutes,
+      departureMinutes: row.departure_minutes,
+      overtimeMinutes: row.overtime_minutes,
     }));
   }
 

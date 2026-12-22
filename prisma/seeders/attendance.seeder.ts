@@ -1,12 +1,10 @@
-// Purpose: Insert dummy attendance for each seeded employee from two months ago through today.
+// Purpose: Insert dummy attendance for each active non-CEO employee from two months ago through today.
 // Boundary: Weekdays only, plus today even on a weekend. skipDuplicates. Non-LEAVE rows get office check-in/out.
 import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { addMonths, eachDay, instantAtLocalTime, isWeekend, toDbDate, todayIn } from "../../src/common/calendar";
+import { addMonths, eachDay, fromDbDate, instantAtLocalTime, isWeekend, toDbDate, todayIn } from "../../src/common/calendar";
 import { ATTENDANCE_RULES } from "../../src/config/attendance.rules";
 import { readTimeZone } from "../../src/config/attendance.config";
-import { accounts } from "./users.seeder";
-
 type DummyStatus = "FULL_ONSITE" | "FULL_WFH" | "LEAVE" | "HALF_ONSITE" | "HALF_WFH" | "HALF_ONSITE_HALF_WFH";
 
 const MARKER_EMAIL = "admin@technologywisdom.com";
@@ -26,14 +24,46 @@ function statusFor(roll: number): DummyStatus {
   return "HALF_ONSITE_HALF_WFH";
 }
 
-function punchTimes(status: DummyStatus, day: string, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {
+function punchTimes(
+  status: DummyStatus,
+  day: string,
+  timeZone: string,
+  roll: number,
+): { checkInAt: Date | null; checkOutAt: Date | null } {
   if (status === "LEAVE") {
     return { checkInAt: null, checkOutAt: null };
   }
-  const checkOut = HALF_DAY_STATUSES.has(status) ? "13:00" : ATTENDANCE_RULES.officeEnd;
+  if (HALF_DAY_STATUSES.has(status)) {
+    return {
+      checkInAt: instantAtLocalTime(day, ATTENDANCE_RULES.officeStart, timeZone),
+      checkOutAt: instantAtLocalTime(day, "13:00", timeZone),
+    };
+  }
+  // Dummy full days cover overtime (labour over 9h) and late sitting (out after 18:00) as separate cases.
+  if (roll % 9 === 0) {
+    // 10.5h on site: overtime and late sitting.
+    return {
+      checkInAt: instantAtLocalTime(day, ATTENDANCE_RULES.officeStart, timeZone),
+      checkOutAt: instantAtLocalTime(day, "19:30", timeZone),
+    };
+  }
+  if (roll % 11 === 0) {
+    // 9h 45m, leaves at 18:00: overtime only.
+    return {
+      checkInAt: instantAtLocalTime(day, "08:15", timeZone),
+      checkOutAt: instantAtLocalTime(day, ATTENDANCE_RULES.officeEnd, timeZone),
+    };
+  }
+  if (roll % 7 === 0) {
+    // Arrives late and leaves late, still 9h: late sitting, not overtime.
+    return {
+      checkInAt: instantAtLocalTime(day, "10:15", timeZone),
+      checkOutAt: instantAtLocalTime(day, "19:15", timeZone),
+    };
+  }
   return {
     checkInAt: instantAtLocalTime(day, ATTENDANCE_RULES.officeStart, timeZone),
-    checkOutAt: instantAtLocalTime(day, checkOut, timeZone),
+    checkOutAt: instantAtLocalTime(day, ATTENDANCE_RULES.officeEnd, timeZone),
   };
 }
 
@@ -41,7 +71,7 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
   const marker = await prisma.user.findUnique({ where: { email: MARKER_EMAIL } });
   const employees = await prisma.employee.findMany({
     where: {
-      employeeId: { in: accounts.map((account) => account.employeeId) },
+      employmentStatus: { notIn: ["TERMINATED", "RESIGNED"] },
       NOT: { user: { is: { role: { slug: "CEO" } } } },
     },
   });
@@ -56,7 +86,7 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
     days.map((day) => {
       const roll = bucket(employee.employeeId, day);
       const status = statusFor(roll);
-      const times = punchTimes(status, day, timeZone);
+      const times = punchTimes(status, day, timeZone, roll);
       return {
         employeeId: employee.id,
         date: toDbDate(day),
@@ -75,7 +105,7 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
   for (const row of rows) {
     const existing = await prisma.attendanceRecord.findUnique({
       where: { employeeId_date: { employeeId: row.employeeId, date: row.date } },
-      select: { checkInAt: true },
+      select: { checkInAt: true, checkOutAt: true, source: true, status: true },
     });
     if (!existing) {
       await prisma.attendanceRecord.create({ data: row });
@@ -84,6 +114,27 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
     }
     // Older seeds created status-only rows; fill office times when still missing (leave stays null).
     if (!existing.checkInAt && row.checkInAt) {
+      await prisma.attendanceRecord.update({
+        where: { employeeId_date: { employeeId: row.employeeId, date: row.date } },
+        data: { checkInAt: row.checkInAt, checkOutAt: row.checkOutAt },
+      });
+      updated += 1;
+      continue;
+    }
+    // Refresh dummy MANUAL punches that still sit on the old exact office window, so overtime can appear.
+    const day = fromDbDate(row.date);
+    const officeStart = instantAtLocalTime(day, ATTENDANCE_RULES.officeStart, timeZone);
+    const officeEnd = instantAtLocalTime(day, ATTENDANCE_RULES.officeEnd, timeZone);
+    const halfEnd = instantAtLocalTime(day, "13:00", timeZone);
+    const stillDefaultWindow =
+      existing.source === "MANUAL" &&
+      existing.checkInAt?.getTime() === officeStart.getTime() &&
+      (existing.checkOutAt?.getTime() === officeEnd.getTime() || existing.checkOutAt?.getTime() === halfEnd.getTime());
+    if (
+      stillDefaultWindow &&
+      row.checkInAt &&
+      (existing.checkInAt?.getTime() !== row.checkInAt.getTime() || existing.checkOutAt?.getTime() !== row.checkOutAt?.getTime())
+    ) {
       await prisma.attendanceRecord.update({
         where: { employeeId_date: { employeeId: row.employeeId, date: row.date } },
         data: { checkInAt: row.checkInAt, checkOutAt: row.checkOutAt },

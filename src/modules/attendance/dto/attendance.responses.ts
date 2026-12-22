@@ -1,6 +1,6 @@
 // Purpose: Show attendance success bodies in OpenAPI.
 // Boundary: Documentation only. The live JSON wraps these objects under data.
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { EmployeeDepartmentResponse } from "../../employees/dto/employees.responses";
 import {
   ATTENDANCE_SOURCES,
@@ -269,7 +269,10 @@ export class AttendanceCommentListResponse {
 }
 
 export class DashboardSummaryCardResponse {
-  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"], example: "present" })
+  @ApiProperty({
+    enum: ["total", "marked", "present", "on_leave", "wfh", "unknown", "extra_days", "overtime", "late", "late_sitting"],
+    example: "present",
+  })
   key!: string;
 
   @ApiProperty({ example: "Present" })
@@ -283,6 +286,12 @@ export class DashboardSummaryCardResponse {
 
   @ApiProperty({ example: 12, description: "Absolute change vs the previous equal-length period (current - prior)." })
   delta!: number;
+
+  @ApiPropertyOptional({
+    example: 135,
+    description: "Total overtime minutes in the period. Present on the overtime card only.",
+  })
+  minutes?: number;
 }
 
 export class DashboardMixSliceResponse {
@@ -376,7 +385,9 @@ export class DashboardCardEmployeesResponse {
   @ApiProperty({ enum: ["today", "this_week", "this_month"] })
   period!: string;
 
-  @ApiProperty({ enum: ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"] })
+  @ApiProperty({
+    enum: ["total", "marked", "present", "on_leave", "wfh", "unknown", "extra_days", "overtime", "late", "late_sitting"],
+  })
   card!: string;
 
   @ApiProperty({ example: "2026-12-16" })

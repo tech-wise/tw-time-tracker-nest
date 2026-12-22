@@ -176,7 +176,18 @@ export type AttendanceLogPage = {
   total: number;
 };
 
-export const DASHBOARD_CARD_KEYS = ["total", "marked", "present", "on_leave", "late", "wfh", "unknown", "extra_days"] as const;
+export const DASHBOARD_CARD_KEYS = [
+  "total",
+  "marked",
+  "present",
+  "on_leave",
+  "wfh",
+  "unknown",
+  "extra_days",
+  "overtime",
+  "late",
+  "late_sitting",
+] as const;
 export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
 
 export const DASHBOARD_PERIODS = [
@@ -221,6 +232,8 @@ export type DashboardSummaryCard = {
   people: number;
   /** Absolute change vs the previous equal-length period (`current - prior`). */
   delta: number;
+  /** Total overtime minutes in the period. Present on the `overtime` card only. */
+  minutes?: number;
 };
 
 export type DashboardMixSlice = {

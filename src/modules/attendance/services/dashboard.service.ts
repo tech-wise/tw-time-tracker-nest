@@ -49,6 +49,16 @@ function lateAfterMinutes(): number {
   return h! * 60 + m!;
 }
 
+function officeEndMinutes(): number {
+  const [h, m] = ATTENDANCE_RULES.officeEnd.split(":").map(Number);
+  return h! * 60 + m!;
+}
+
+function standardDayMinutes(): number {
+  const [startH, startM] = ATTENDANCE_RULES.officeStart.split(":").map(Number);
+  return officeEndMinutes() - (startH! * 60 + startM!);
+}
+
 function minDate(a: string, b: string): string {
   return a <= b ? a : b;
 }
@@ -165,6 +175,8 @@ export class DashboardService {
       holidayDays: [...holidays],
       timeZone: this.config.timeZone,
       lateAfterMinutes: lateAfterMinutes(),
+      officeEndMinutes: officeEndMinutes(),
+      standardDayMinutes: standardDayMinutes(),
     });
     const items = rows.map((row) => {
       if (card === "total" || card === "unknown") {
@@ -173,6 +185,14 @@ export class DashboardService {
       if (card === "late") {
         const arrival = row.arrivalMinutes ?? null;
         return this.toRow(row.employee, arrival === null ? null : `In ${formatMinutes(arrival)}`, row.date);
+      }
+      if (card === "overtime") {
+        const minutes = row.overtimeMinutes ?? null;
+        return this.toRow(row.employee, minutes === null ? null : formatDuration(minutes), row.date);
+      }
+      if (card === "late_sitting") {
+        const departure = row.departureMinutes ?? null;
+        return this.toRow(row.employee, departure === null ? null : `Out ${formatMinutes(departure)}`, row.date);
       }
       const detail = row.status ? labelFor(row.status) : row.detail;
       return this.toRow(row.employee, detail, row.date);
@@ -356,6 +376,8 @@ export class DashboardService {
       holidayDays,
       timeZone: this.config.timeZone,
       lateAfterMinutes: lateAfterMinutes(),
+      officeEndMinutes: officeEndMinutes(),
+      standardDayMinutes: standardDayMinutes(),
     });
     const expected = aggregate.rosterCount * expectedDays.length;
     const unmarked = Math.max(0, expected - aggregate.markedOnExpectedDays);
@@ -373,10 +395,23 @@ export class DashboardService {
         { key: "total", label: "Employees", count: aggregate.rosterCount, people: aggregate.rosterCount },
         { key: "present", label: "Present", count: aggregate.presentCount, people: aggregate.presentPeople },
         { key: "on_leave", label: "Leave", count: aggregate.onLeaveCount, people: aggregate.onLeavePeople },
-        { key: "late", label: "Late", count: aggregate.lateCount, people: aggregate.latePeople },
         { key: "wfh", label: "WFH", count: aggregate.wfhCount, people: aggregate.wfhPeople },
         { key: "unknown", label: unknownLabel, count: unmarked, people: aggregate.unmarkedPeople },
         { key: "extra_days", label: "Extra days", count: aggregate.extraDaysCount, people: aggregate.extraDaysPeople },
+        {
+          key: "overtime",
+          label: "Overtime",
+          count: aggregate.overtimeCount,
+          people: aggregate.overtimePeople,
+          minutes: aggregate.overtimeMinutes,
+        },
+        { key: "late", label: "Late arrivals", count: aggregate.lateCount, people: aggregate.latePeople },
+        {
+          key: "late_sitting",
+          label: "Late departures",
+          count: aggregate.lateSittingCount,
+          people: aggregate.lateSittingPeople,
+        },
       ],
       coveragePercent: percent(marked, expected),
       punctualityPercent: percent(aggregate.onTimeCount, aggregate.timedCount),

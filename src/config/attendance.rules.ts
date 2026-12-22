@@ -7,8 +7,10 @@ export const ATTENDANCE_RULES = {
   officeStart: "09:00",
   officeEnd: "18:00",
   // DEVICE only: in after this wall-clock time counts as late / half day until other rules apply.
-  // Dashboard "Late" uses the same cutoff (check-in past 09:15).
+  // Dashboard "Late arrivals" uses the same cutoff (check-in past 09:15).
   lateAfter: "09:15",
+  // Dashboard overtime: labour beyond 9 hours (check-out minus check-in). A late arrival that leaves late is not overtime unless the day exceeds 9 hours.
+  // Dashboard late departures: check-out after officeEnd (past 18:00), including a late arrival that stays late.
   // DEVICE only: out before this wall-clock time counts as half day unless the span is leave.
   earlyLeaveBefore: "18:00",
   // DEVICE only: in/out span at most this many minutes counts as leave for the day.

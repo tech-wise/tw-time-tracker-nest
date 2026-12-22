@@ -1,0 +1,175 @@
+// Purpose: Cover dashboard overtime and late-departure cards, including drill-down labels.
+// Boundary: In-memory repository, empty holidays, and a fixed calendar. No HTTP and no SQL.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { CompanyCalendar } from "../../../common/company-calendar";
+import {
+  AttendanceRepository,
+  DashboardPeriodAggregate,
+} from "../repositories/attendance.repository";
+import { DailyAttendanceEmployee } from "../types";
+import { DashboardService } from "./dashboard.service";
+
+const employee: DailyAttendanceEmployee = {
+  id: "e1",
+  employeeId: "TE001",
+  firstName: "Sara",
+  lastName: "Khan",
+  designation: "Software Engineer",
+  department: { id: "d1", code: "TE", name: "Engineering" },
+};
+
+function aggregate(overrides: Partial<DashboardPeriodAggregate> = {}): DashboardPeriodAggregate {
+  return {
+    rosterCount: 1,
+    presentCount: 1,
+    presentPeople: 1,
+    onLeaveCount: 0,
+    onLeavePeople: 0,
+    wfhCount: 0,
+    wfhPeople: 0,
+    lateCount: 0,
+    latePeople: 0,
+    timedCount: 1,
+    onTimeCount: 1,
+    markedOnExpectedDays: 1,
+    unmarkedPeople: 0,
+    extraDaysCount: 0,
+    extraDaysPeople: 0,
+    overtimeCount: 2,
+    overtimePeople: 1,
+    overtimeMinutes: 135,
+    lateSittingCount: 1,
+    lateSittingPeople: 1,
+    ...overrides,
+  };
+}
+
+class FakeAttendanceRepository extends AttendanceRepository {
+  lastCard: string | null = null;
+
+  async upsert(): Promise<never> {
+    throw new Error("unused");
+  }
+  async remove(): Promise<boolean> {
+    return false;
+  }
+  async listForEmployee(): Promise<never[]> {
+    return [];
+  }
+  async listForEmployees(): Promise<never[]> {
+    return [];
+  }
+  async listLeanStatusMarks(): Promise<never[]> {
+    return [];
+  }
+  async listOnDate(): Promise<never[]> {
+    return [];
+  }
+  async listDailyBoard(): Promise<{ items: never[]; total: number }> {
+    return { items: [], total: 0 };
+  }
+  async listUnmarkedEmployees(): Promise<{ items: never[]; total: number }> {
+    return { items: [], total: 0 };
+  }
+  async listDashboardCardRows(query: { card: string }) {
+    this.lastCard = query.card;
+    if (query.card === "overtime") {
+      return [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, overtimeMinutes: 90 }];
+    }
+    if (query.card === "late_sitting") {
+      return [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, departureMinutes: 19 * 60 + 15 }];
+    }
+    return [];
+  }
+  async aggregateInsightSeries() {
+    return { averageArrivalMinutes: null, averageDepartureMinutes: null, averageDurationMinutes: null, daily: [] };
+  }
+  async listInsightEmployeeAverages() {
+    return [];
+  }
+  async listLog() {
+    return { items: [], total: 0 };
+  }
+  async listInRange() {
+    return [];
+  }
+  async listMarksInRange() {
+    return [];
+  }
+  async aggregateDashboardPeriod(): Promise<DashboardPeriodAggregate> {
+    return aggregate();
+  }
+  async listExtraDayMarks() {
+    return [];
+  }
+  async findOnDate() {
+    return null;
+  }
+  async writeDevicePunch(): Promise<never> {
+    throw new Error("unused");
+  }
+  async findRecordId() {
+    return null;
+  }
+  async addComment(): Promise<never> {
+    throw new Error("unused");
+  }
+  async listComments() {
+    return [];
+  }
+  async findCommentById() {
+    return null;
+  }
+  async updateComment(): Promise<never> {
+    throw new Error("unused");
+  }
+  async removeComment() {
+    return false;
+  }
+}
+
+function service() {
+  const repository = new FakeAttendanceRepository();
+  const calendar = { today: () => "2026-12-22" } as CompanyCalendar;
+  const holidays = { holidaySetInRange: async () => new Set<string>() };
+  const config = { timeZone: "Asia/Karachi" };
+  return {
+    repository,
+    dashboard: new DashboardService(repository, calendar, holidays as never, config as never),
+  };
+}
+
+describe("DashboardService overtime and late departures", () => {
+  it("returns overtime minutes and late-departure counts on the summary cards", async () => {
+    const { dashboard } = service();
+    const summary = await dashboard.summary("today");
+    const overtime = summary.cards.find((card) => card.key === "overtime");
+    const late = summary.cards.find((card) => card.key === "late");
+    const lateDepartures = summary.cards.find((card) => card.key === "late_sitting");
+    assert.equal(late?.label, "Late arrivals");
+    assert.equal(overtime?.label, "Overtime");
+    assert.equal(overtime?.count, 2);
+    assert.equal(overtime?.people, 1);
+    assert.equal(overtime?.minutes, 135);
+    assert.equal(lateDepartures?.label, "Late departures");
+    assert.equal(lateDepartures?.count, 1);
+    assert.equal(lateDepartures?.people, 1);
+    assert.deepEqual(
+      summary.cards.slice(-2).map((card) => card.key),
+      ["late", "late_sitting"],
+    );
+  });
+
+  it("labels overtime drill-down rows with the extra duration", async () => {
+    const { dashboard } = service();
+    const rows = await dashboard.cardEmployees("today", "overtime");
+    assert.equal(rows.items[0]?.detail, "1h 30m");
+  });
+
+  it("labels late-departure drill-down rows with the check-out time", async () => {
+    const { dashboard } = service();
+    const rows = await dashboard.cardEmployees("today", "late_sitting");
+    assert.equal(rows.items[0]?.detail, "Out 19:15");
+  });
+});

@@ -81,7 +81,7 @@ export class AttendanceController {
   @Get("dashboard/summary")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "Dashboard attendance card counts for a period or custom from/to" })
-  @ApiDataResponse(200, DashboardSummaryResponse, "Mark-based card counts for the period. Coverage uses expected working days (weekends and holidays excluded). Extra days are weekend/holiday work marks.")
+  @ApiDataResponse(200, DashboardSummaryResponse, "Mark-based card counts for the period. Coverage uses expected working days (weekends and holidays excluded). Extra days are weekend/holiday work marks. Overtime is presence beyond the 09:00–18:00 office span. Late arrivals are check-ins after 09:15. Late departures are check-outs after 18:00.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardSummary(@Query() query: DashboardSummaryQueryDto): Promise<DashboardSummary> {
     return this.dashboard.summary(query.period, query.from, query.to);
