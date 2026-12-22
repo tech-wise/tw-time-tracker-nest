@@ -98,7 +98,7 @@ Route details, including status codes, are in the Swagger UI at [http://localhos
 
 ## Run in development
 
-Development runs from Docker Compose. The API container applies migrations, seeds missing rows, and starts with reload. Compose does not start Mailpit; the API sends mail to the Mailpit container already running on the host. Its inbox is [http://localhost:8025](http://localhost:8025). Login and password-reset messages include an HTML part and a plain-text part. Their links use `APP_PUBLIC_URL` (`/verify` for the login code and `/reset-password` for password reset).
+Development runs from Docker Compose. The API container applies migrations and starts with reload. It does not seed on start or restart. Compose does not start Mailpit; the API sends mail to the Mailpit container already running on the host. Its inbox is [http://localhost:8025](http://localhost:8025). Login and password-reset messages include an HTML part and a plain-text part. Their links use `APP_PUBLIC_URL` (`/verify` for the login code and `/reset-password` for password reset).
 
 ```sh
 cp .env.example .env
@@ -109,13 +109,13 @@ The API listens on port 3000. PostgreSQL listens on port 5432. From this machine
 
 `GET /api/v1/health/live` checks the process. `GET /api/v1/health/ready` checks PostgreSQL. `GET /metrics` is Prometheus text and is not under `/api/v1`.
 
-Seed again on its own:
+Seed on demand (first run, or later if you want missing development rows):
 
 ```sh
 docker compose exec api npm run seed
 ```
 
-A second seed inserts only rows that are not already present.
+A second seed inserts only rows that are not already present. Restarting the API container does not seed.
 
 ## Production build
 

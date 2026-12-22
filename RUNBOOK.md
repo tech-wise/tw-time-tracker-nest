@@ -41,12 +41,17 @@ cp .env.example .env
 docker compose up --build
 ```
 
-On first start the API container:
+On start the API container:
 
 1. Generates the Prisma client  
 2. Applies migrations  
-3. Seeds missing rows (users, roles, departments, sample attendance)  
-4. Starts Nest in watch mode  
+3. Starts Nest in watch mode  
+
+It does **not** seed. Seed once after the API is up (users, roles, departments, sample attendance):
+
+```sh
+docker compose exec api npm run seed
+```
 
 Compose network name: `tw-time-tracker-nest_default` (the frontend attaches to this).
 
@@ -64,7 +69,7 @@ With `NODE_ENV=development` (set by Compose), after a successful password step t
 ### Useful API commands
 
 ```sh
-# Re-seed (only inserts missing rows)
+# Seed on demand (only inserts missing rows). Restart does not seed.
 docker compose exec api npm run seed
 
 # Logs
