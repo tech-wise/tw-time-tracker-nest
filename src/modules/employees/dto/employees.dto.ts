@@ -188,6 +188,16 @@ export class ChangeEmployeeStatusDto {
   reason?: string | null;
 }
 
+export class NextEmployeeIdQueryDto {
+  @ApiProperty({ format: "uuid", description: "Department whose code starts the generated id." })
+  @IsUUID()
+  departmentId!: string;
+
+  @ApiProperty({ example: "2026-12-01", description: "Joining date, written as YYYY-MM-DD. Year and month become YY and MM." })
+  @IsIsoDate()
+  joiningDate!: string;
+}
+
 export class ListEmployeesQueryDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()

@@ -216,6 +216,16 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     return (await this.prisma.department.count({ where: { id } })) > 0;
   }
 
+  async findDepartmentCode(id: string): Promise<string | null> {
+    const row = await this.prisma.department.findUnique({ where: { id }, select: { code: true } });
+    return row?.code ?? null;
+  }
+
+  async listEmployeeCodes(): Promise<string[]> {
+    const rows = await this.prisma.employee.findMany({ select: { employeeId: true } });
+    return rows.map((row) => row.employeeId);
+  }
+
   async findRoleIdBySlug(slug: string): Promise<string | null> {
     const row = await this.prisma.role.findUnique({ where: { slug }, select: { id: true } });
     return row?.id ?? null;

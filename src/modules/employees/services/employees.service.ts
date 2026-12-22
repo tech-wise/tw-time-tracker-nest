@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { EMPLOYEES_RULES } from "../../../config/employees.rules";
+import { nextEmployeeCode } from "../employee-code";
 import { CEO_WORKFORCE_MESSAGES, ROLES_RULES } from "../../../config/roles.rules";
 import { accountWelcomeEmail, PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
@@ -87,6 +88,19 @@ export class EmployeesService {
     }
     await this.assertCeoVisible(id, viewerRoleSlug);
     return this.withAvatar(employee);
+  }
+
+  // Suggests the next business id for a new employee: department code + YY + MM + next department number.
+  async suggestEmployeeId(departmentId: string, joiningDate: string): Promise<{ employeeId: string }> {
+    const departmentCode = await this.employees.findDepartmentCode(departmentId);
+    if (!departmentCode) {
+      throw new InvalidInputError([{ field: "departmentId", message: "departmentId does not match a department" }]);
+    }
+    try {
+      return { employeeId: nextEmployeeCode(departmentCode, joiningDate, await this.employees.listEmployeeCodes()) };
+    } catch {
+      throw new InvalidInputError([{ field: "employeeId", message: "The generated employee id is longer than 20 characters" }]);
+    }
   }
 
   // Looks up by business employee id (code). Throws NotFoundError when unknown.

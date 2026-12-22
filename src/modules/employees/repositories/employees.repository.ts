@@ -26,6 +26,10 @@ export abstract class EmployeesRepository {
   // Null when the email is unknown. Match is case-insensitive.
   abstract findByEmail(email: string): Promise<EmployeeView | null>;
   abstract departmentExists(id: string): Promise<boolean>;
+  // Null when no department has this id.
+  abstract findDepartmentCode(id: string): Promise<string | null>;
+  // Every business employee id, including leavers and the CEO row.
+  abstract listEmployeeCodes(): Promise<string[]>;
   // Null when no role has this slug.
   abstract findRoleIdBySlug(slug: string): Promise<string | null>;
   // Employee only (no login). actorId is the signed-in user, or null for the seed.

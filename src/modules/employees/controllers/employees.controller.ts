@@ -30,6 +30,7 @@ import {
   CreateEmployeeDto,
   CreateEmployeeExceptionDto,
   ListEmployeesQueryDto,
+  NextEmployeeIdQueryDto,
   UpdateEmployeeDto,
   UpdateEmployeeExceptionDto,
 } from "../dto/employees.dto";
@@ -40,6 +41,7 @@ import {
   EmployeeResponse,
   EmployeeStatusChangeResponse,
   EmployeeStatusHistoryResponse,
+  NextEmployeeIdResponse,
 } from "../dto/employees.responses";
 import { EmployeesService } from "../services/employees.service";
 import { AvatarFile, EmployeeExceptionView, EmployeePage, EmployeeStatusChange, EmployeeView } from "../types";
@@ -75,6 +77,15 @@ export class EmployeesController {
   @ApiErrorResponses([{ status: 400, description: "A query value failed validation." }, signedIn, needsPermission("employees.read")])
   list(@Query() query: ListEmployeesQueryDto): Promise<EmployeePage> {
     return this.employees.list(query);
+  }
+
+  @Get("next-id")
+  @RequirePermissions("employees.manage")
+  @ApiOperation({ summary: "Suggest the next employee id for a department and joining date" })
+  @ApiDataResponse(200, NextEmployeeIdResponse, "Department code + joining year + joining month + next number for that department code. The create form may still send a different id.")
+  @ApiErrorResponses([{ status: 400, description: "departmentId or joiningDate failed validation, or departmentId matches no department." }, signedIn, needsPermission("employees.manage")])
+  nextId(@Query() query: NextEmployeeIdQueryDto): Promise<{ employeeId: string }> {
+    return this.employees.suggestEmployeeId(query.departmentId, query.joiningDate);
   }
 
   @Get(":id/avatar")

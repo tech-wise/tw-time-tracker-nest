@@ -39,6 +39,11 @@ export class EmployeeDepartmentResponse implements EmployeeDepartment {
   name!: string;
 }
 
+export class NextEmployeeIdResponse {
+  @ApiProperty({ example: "TE2612011", description: "Suggested business id: department code + joining year + joining month + next department number." })
+  employeeId!: string;
+}
+
 export class EmployeeResponse implements EmployeeView {
   @ApiProperty({ format: "uuid" })
   id!: string;

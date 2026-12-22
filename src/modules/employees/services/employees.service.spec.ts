@@ -93,6 +93,12 @@ class FakeEmployeesRepository extends EmployeesRepository {
   async departmentExists(id: string): Promise<boolean> {
     return id === "d1";
   }
+  async findDepartmentCode(id: string): Promise<string | null> {
+    return id === "d1" ? "TE" : null;
+  }
+  async listEmployeeCodes(): Promise<string[]> {
+    return this.rows.map((row) => row.employeeId);
+  }
   async findRoleIdBySlug(slug: string): Promise<string | null> {
     if (slug === "ADMINISTRATOR") return "role-admin";
     return null;
@@ -257,6 +263,22 @@ function setup(rows: EmployeeView[] = []): {
   );
   return { service, repository, hasher, mail, avatars };
 }
+
+describe("EmployeesService.suggestEmployeeId", () => {
+  it("returns the next department sequence for the joining year and month", async () => {
+    const { service } = setup([
+      { ...employee("e1", null), employeeId: "TE1301001" },
+      { ...employee("e2", null), employeeId: "TE2501010" },
+    ]);
+    const suggested = await service.suggestEmployeeId("d1", "2026-12-22");
+    assert.equal(suggested.employeeId, "TE2612011");
+  });
+
+  it("rejects an unknown department", async () => {
+    const { service } = setup();
+    await assert.rejects(() => service.suggestEmployeeId("missing", "2026-12-22"), InvalidInputError);
+  });
+});
 
 describe("EmployeesService.create and update", () => {
   it("creates an employee without a login when isAdmin is false", async () => {
