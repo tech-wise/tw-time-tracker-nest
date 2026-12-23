@@ -270,6 +270,9 @@ export type DashboardCardEmployees = {
   from: string;
   to: string;
   asOf: string;
+  page: number;
+  pageSize: number;
+  total: number;
   items: DashboardEmployeeRow[];
 };
 
@@ -300,6 +303,9 @@ export type DashboardInsightEmployees = {
   metric: DashboardInsightMetric;
   from: string;
   to: string;
+  page: number;
+  pageSize: number;
+  total: number;
   items: Array<DashboardEmployeeRow & { valueMinutes: number | null; valueLabel: string }>;
 };
 

@@ -74,21 +74,36 @@ class FakeAttendanceRepository extends AttendanceRepository {
   async listUnmarkedEmployees(): Promise<{ items: never[]; total: number }> {
     return { items: [], total: 0 };
   }
-  async listDashboardCardRows(query: { card: string }) {
+  cardRows: Array<{
+    employee: DailyAttendanceEmployee;
+    date: string | null;
+    detail: string | null;
+    status?: "FULL_ONSITE";
+    overtimeMinutes?: number;
+    departureMinutes?: number;
+  }> = [];
+
+  async listDashboardCardRows(query: { card: string; page: number; pageSize: number }) {
     this.lastCard = query.card;
-    if (query.card === "overtime") {
-      return [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, overtimeMinutes: 90 }];
-    }
-    if (query.card === "late_sitting") {
-      return [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, departureMinutes: 19 * 60 + 15 }];
-    }
-    return [];
+    const rows =
+      this.cardRows.length > 0
+        ? this.cardRows
+        : query.card === "overtime"
+          ? [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, overtimeMinutes: 90 }]
+          : query.card === "late_sitting"
+            ? [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, departureMinutes: 19 * 60 + 15 }]
+            : [];
+    const start = (query.page - 1) * query.pageSize;
+    return { total: rows.length, items: rows.slice(start, start + query.pageSize) };
   }
   async aggregateInsightSeries() {
     return { averageArrivalMinutes: null, averageDepartureMinutes: null, averageDurationMinutes: null, daily: [] };
   }
-  async listInsightEmployeeAverages() {
-    return [];
+  insightRows: Array<{ employee: DailyAttendanceEmployee; valueMinutes: number }> = [];
+
+  async listInsightEmployeeAverages(query: { page: number; pageSize: number }) {
+    const start = (query.page - 1) * query.pageSize;
+    return { total: this.insightRows.length, items: this.insightRows.slice(start, start + query.pageSize) };
   }
   async listLog() {
     return { items: [], total: 0 };
@@ -167,6 +182,9 @@ describe("DashboardService overtime and late departures", () => {
     const { dashboard } = service();
     const rows = await dashboard.cardEmployees("today", "overtime");
     assert.equal(rows.items[0]?.detail, "1h 30m");
+    assert.equal(rows.page, 1);
+    assert.equal(rows.pageSize, 20);
+    assert.equal(rows.total, 1);
   });
 
   it("labels late-departure drill-down rows with the check-out time", async () => {
@@ -194,5 +212,40 @@ describe("DashboardService overtime and late departures", () => {
     assert.equal(unknown?.people, 1);
     assert.equal(summary.mix.find((slice) => slice.key === "unknown")?.count, 2);
     assert.equal(summary.coveragePercent, 33.3);
+  });
+
+  it("returns one page of card rows and keeps the full total", async () => {
+    const { dashboard, repository } = service();
+    repository.cardRows = Array.from({ length: 25 }, (_, index) => ({
+      employee: { ...employee, id: `e${index}`, employeeId: `TE${String(index).padStart(3, "0")}` },
+      date: "2026-12-21",
+      detail: null,
+      status: "FULL_ONSITE" as const,
+    }));
+    const first = await dashboard.cardEmployees("today", "present", undefined, undefined, 1, 20);
+    const second = await dashboard.cardEmployees("today", "present", undefined, undefined, 2, 20);
+    const pastEnd = await dashboard.cardEmployees("today", "present", undefined, undefined, 3, 20);
+    assert.equal(first.page, 1);
+    assert.equal(first.pageSize, 20);
+    assert.equal(first.total, 25);
+    assert.equal(first.items.length, 20);
+    assert.equal(second.items.length, 5);
+    assert.equal(second.items[0]?.employeeId, "TE020");
+    assert.equal(pastEnd.total, 25);
+    assert.deepEqual(pastEnd.items, []);
+  });
+
+  it("returns one page of insight employees and keeps the full total", async () => {
+    const { dashboard, repository } = service();
+    repository.insightRows = Array.from({ length: 22 }, (_, index) => ({
+      employee: { ...employee, id: `e${index}`, employeeId: `TE${String(index).padStart(3, "0")}` },
+      valueMinutes: 540 + index,
+    }));
+    const first = await dashboard.insightEmployees("this_week", "arrival", undefined, undefined, 1, 20);
+    const second = await dashboard.insightEmployees("this_week", "arrival", undefined, undefined, 2, 20);
+    assert.equal(first.total, 22);
+    assert.equal(first.items.length, 20);
+    assert.equal(second.page, 2);
+    assert.equal(second.items.length, 2);
   });
 });

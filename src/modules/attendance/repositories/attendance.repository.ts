@@ -115,7 +115,7 @@ export abstract class AttendanceRepository {
     sortBy?: string;
     sortDir?: string;
   }): Promise<UnmarkedEmployeeListResult>;
-  // Dashboard card drill-down rows (one mark or unmarked day per row).
+  // One page of dashboard card drill-down rows, plus the full matching count.
   abstract listDashboardCardRows(query: {
     card: string;
     from: string;
@@ -126,8 +126,11 @@ export abstract class AttendanceRepository {
     lateAfterMinutes: number;
     officeEndMinutes: number;
     standardDayMinutes: number;
-  }): Promise<
-    Array<{
+    page: number;
+    pageSize: number;
+  }): Promise<{
+    total: number;
+    items: Array<{
       employee: DailyAttendanceEmployee;
       date: string | null;
       detail: string | null;
@@ -135,8 +138,8 @@ export abstract class AttendanceRepository {
       arrivalMinutes?: number | null;
       departureMinutes?: number | null;
       overtimeMinutes?: number | null;
-    }>
-  >;
+    }>;
+  }>;
   // Insight medians by day + overall (percentile_cont in SQL).
   abstract aggregateInsightSeries(query: {
     from: string;
@@ -144,13 +147,15 @@ export abstract class AttendanceRepository {
     workingDays: readonly string[];
     timeZone: string;
   }): Promise<DashboardInsightAggregate>;
-  // Per-employee insight metric (median), sorted ascending.
+  // One page of per-employee insight medians, sorted ascending, plus the full matching count.
   abstract listInsightEmployeeAverages(query: {
     from: string;
     to: string;
     metric: "arrival" | "departure" | "duration";
     timeZone: string;
-  }): Promise<DashboardInsightEmployeeRow[]>;
+    page: number;
+    pageSize: number;
+  }): Promise<{ total: number; items: DashboardInsightEmployeeRow[] }>;
   // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
   abstract listLog(
     query: AttendanceLogQuery & {

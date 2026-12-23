@@ -292,10 +292,11 @@ class FakeAttendanceRepository extends AttendanceRepository {
     const start = (query.page - 1) * query.pageSize;
     return { total: items.length, items: items.slice(start, start + query.pageSize) };
   }
-  async listDashboardCardRows(): Promise<
-    Array<{ employee: DailyAttendanceEmployee; date: string | null; detail: string | null }>
-  > {
-    return [];
+  async listDashboardCardRows(): Promise<{
+    total: number;
+    items: Array<{ employee: DailyAttendanceEmployee; date: string | null; detail: string | null }>;
+  }> {
+    return { total: 0, items: [] };
   }
   async aggregateInsightSeries(): Promise<DashboardInsightAggregate> {
     return {
@@ -305,8 +306,8 @@ class FakeAttendanceRepository extends AttendanceRepository {
       daily: [],
     };
   }
-  async listInsightEmployeeAverages(): Promise<DashboardInsightEmployeeRow[]> {
-    return [];
+  async listInsightEmployeeAverages(): Promise<{ total: number; items: DashboardInsightEmployeeRow[] }> {
+    return { total: 0, items: [] };
   }
   async listLog(query: {
     from: string;

@@ -399,6 +399,15 @@ export class DashboardCardEmployeesResponse {
   @ApiProperty({ example: "2026-12-16" })
   asOf!: string;
 
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize!: number;
+
+  @ApiProperty({ example: 42, description: "Matching rows for the card and period, across every page." })
+  total!: number;
+
   @ApiProperty({ type: [DashboardEmployeeRowResponse] })
   items!: DashboardEmployeeRowResponse[];
 }
@@ -463,6 +472,15 @@ export class DashboardInsightEmployeesResponse {
 
   @ApiProperty({ example: "2026-12-16" })
   to!: string;
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize!: number;
+
+  @ApiProperty({ example: 30, description: "Employees with a value for the metric, across every page." })
+  total!: number;
 
   @ApiProperty({ type: [DashboardInsightEmployeeRowResponse] })
   items!: DashboardInsightEmployeeRowResponse[];

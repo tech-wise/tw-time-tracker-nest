@@ -840,8 +840,11 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     lateAfterMinutes: number;
     officeEndMinutes: number;
     standardDayMinutes: number;
-  }): Promise<
-    Array<{
+    page: number;
+    pageSize: number;
+  }): Promise<{
+    total: number;
+    items: Array<{
       employee: DailyAttendanceEmployee;
       date: string | null;
       detail: string | null;
@@ -849,23 +852,13 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       arrivalMinutes?: number | null;
       departureMinutes?: number | null;
       overtimeMinutes?: number | null;
-    }>
-  > {
+    }>;
+  }> {
     const expectedDays = [...query.expectedDays];
     const holidayDays = [...query.holidayDays];
+    const offset = (query.page - 1) * query.pageSize;
     if (query.card === "total") {
-      const rows = await this.prisma.$queryRaw<
-        Array<{
-          employee_uuid: string;
-          employee_code: string;
-          first_name: string;
-          last_name: string;
-          designation: string;
-          department_id: string | null;
-          department_code: string | null;
-          department_name: string | null;
-        }>
-      >`
+      const filtered = Prisma.sql`
         SELECT
           e.id AS employee_uuid,
           e.employee_id AS employee_code,
@@ -881,12 +874,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         LEFT JOIN roles r ON r.id = u.role_id
         WHERE e.employment_status NOT IN ('TERMINATED', 'RESIGNED')
           AND (r.slug IS NULL OR r.slug <> ${ROLES_RULES.ceoRoleSlug})
-        ORDER BY e.employee_id ASC
       `;
-      return rows.map((row) => ({ employee: this.mapEmployeeRow(row), date: null, detail: null }));
-    }
-
-    if (query.card === "unknown") {
+      const total = await this.countRows(filtered);
       const rows = await this.prisma.$queryRaw<
         Array<{
           employee_uuid: string;
@@ -897,9 +886,18 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           department_id: string | null;
           department_code: string | null;
           department_name: string | null;
-          day: Date;
         }>
       >`
+        SELECT * FROM (${filtered}) AS page_rows
+        ORDER BY employee_code ASC
+        LIMIT ${query.pageSize}
+        OFFSET ${offset}
+      `;
+      return { total, items: rows.map((row) => ({ employee: this.mapEmployeeRow(row), date: null, detail: null })) };
+    }
+
+    if (query.card === "unknown") {
+      const filtered = Prisma.sql`
         WITH expected AS (
           SELECT d::date AS day FROM unnest(CAST(${expectedDays} AS text[])) AS d
         ),
@@ -928,32 +926,37 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           AND NOT EXISTS (
             SELECT 1 FROM attendance_records a WHERE a.employee_id = r.id AND a.date = e.day
           )
-        ORDER BY e.day DESC, r.employee_id ASC
       `;
-      return rows.map((row) => ({
-        employee: this.mapEmployeeRow(row),
-        date: fromDbDate(row.day),
-        detail: "Not marked",
-      }));
+      const total = await this.countRows(filtered);
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          employee_uuid: string;
+          employee_code: string;
+          first_name: string;
+          last_name: string;
+          designation: string;
+          department_id: string | null;
+          department_code: string | null;
+          department_name: string | null;
+          day: Date;
+        }>
+      >`
+        SELECT * FROM (${filtered}) AS page_rows
+        ORDER BY day DESC, employee_code ASC
+        LIMIT ${query.pageSize}
+        OFFSET ${offset}
+      `;
+      return {
+        total,
+        items: rows.map((row) => ({
+          employee: this.mapEmployeeRow(row),
+          date: fromDbDate(row.day),
+          detail: "Not marked",
+        })),
+      };
     }
 
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        employee_uuid: string;
-        employee_code: string;
-        first_name: string;
-        last_name: string;
-        designation: string;
-        department_id: string | null;
-        department_code: string | null;
-        department_name: string | null;
-        date: Date;
-        status: string;
-        arrival_minutes: number | null;
-        departure_minutes: number | null;
-        overtime_minutes: number | null;
-      }>
-    >`
+    const filtered = Prisma.sql`
       WITH holidays AS (
         SELECT d::date AS day FROM unnest(CAST(${holidayDays} AS text[])) AS d
       ),
@@ -1037,17 +1040,42 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           AND m.departure_minutes > ${query.officeEndMinutes}
         )
       )
-      ORDER BY m.date DESC, e.employee_id ASC
     `;
-    return rows.map((row) => ({
-      employee: this.mapEmployeeRow(row),
-      date: fromDbDate(row.date),
-      detail: null,
-      status: row.status as AttendanceStatus,
-      arrivalMinutes: row.arrival_minutes,
-      departureMinutes: row.departure_minutes,
-      overtimeMinutes: row.overtime_minutes,
-    }));
+    const total = await this.countRows(filtered);
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        date: Date;
+        status: string;
+        arrival_minutes: number | null;
+        departure_minutes: number | null;
+        overtime_minutes: number | null;
+      }>
+    >`
+      SELECT * FROM (${filtered}) AS page_rows
+      ORDER BY date DESC, employee_code ASC
+      LIMIT ${query.pageSize}
+      OFFSET ${offset}
+    `;
+    return {
+      total,
+      items: rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        date: fromDbDate(row.date),
+        detail: null,
+        status: row.status as AttendanceStatus,
+        arrivalMinutes: row.arrival_minutes,
+        departureMinutes: row.departure_minutes,
+        overtimeMinutes: row.overtime_minutes,
+      })),
+    };
   }
 
   async aggregateInsightSeries(query: {
@@ -1169,20 +1197,10 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     to: string;
     metric: "arrival" | "departure" | "duration";
     timeZone: string;
-  }): Promise<DashboardInsightEmployeeRow[]> {
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        employee_uuid: string;
-        employee_code: string;
-        first_name: string;
-        last_name: string;
-        designation: string;
-        department_id: string | null;
-        department_code: string | null;
-        department_name: string | null;
-        value_minutes: number;
-      }>
-    >`
+    page: number;
+    pageSize: number;
+  }): Promise<{ total: number; items: DashboardInsightEmployeeRow[] }> {
+    const filtered = Prisma.sql`
       WITH punches AS (
         SELECT
           a.employee_id,
@@ -1232,12 +1250,41 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       INNER JOIN employees e ON e.id = s.employee_id
       LEFT JOIN departments d ON d.id = e.department_id
       WHERE s.value_minutes IS NOT NULL
-      ORDER BY s.value_minutes ASC, e.employee_id ASC
     `;
-    return rows.map((row) => ({
-      employee: this.mapEmployeeRow(row),
-      valueMinutes: row.value_minutes,
-    }));
+    const total = await this.countRows(filtered);
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        employee_uuid: string;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        designation: string;
+        department_id: string | null;
+        department_code: string | null;
+        department_name: string | null;
+        value_minutes: number;
+      }>
+    >`
+      SELECT * FROM (${filtered}) AS page_rows
+      ORDER BY value_minutes ASC, employee_code ASC
+      LIMIT ${query.pageSize}
+      OFFSET ${(query.page - 1) * query.pageSize}
+    `;
+    return {
+      total,
+      items: rows.map((row) => ({
+        employee: this.mapEmployeeRow(row),
+        valueMinutes: row.value_minutes,
+      })),
+    };
+  }
+
+  // Counts a filtered drill-down query without loading its rows.
+  private async countRows(filtered: Prisma.Sql): Promise<number> {
+    const rows = await this.prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total FROM (${filtered}) AS counted
+    `;
+    return Number(rows[0]?.total ?? 0);
   }
 
   private mapEmployeeRow(row: {

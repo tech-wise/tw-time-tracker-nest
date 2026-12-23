@@ -1,0 +1,45 @@
+// Purpose: Check dashboard drill-down page defaults and page-size limits.
+// Boundary: Validation only. No HTTP server and no database.
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { DashboardCardEmployeesQueryDto, DashboardInsightEmployeesQueryDto } from "./attendance.dto";
+
+describe("dashboard drill-down page query", () => {
+  it("defaults page to 1 and pageSize to 20", async () => {
+    const card = plainToInstance(DashboardCardEmployeesQueryDto, { period: "today", card: "present" });
+    const insight = plainToInstance(DashboardInsightEmployeesQueryDto, { period: "this_week", metric: "arrival" });
+    assert.equal(card.page, 1);
+    assert.equal(card.pageSize, 20);
+    assert.equal(insight.page, 1);
+    assert.equal(insight.pageSize, 20);
+    assert.equal((await validate(card)).length, 0);
+    assert.equal((await validate(insight)).length, 0);
+  });
+
+  it("rejects page 0 and pageSize 101", async () => {
+    const card = plainToInstance(DashboardCardEmployeesQueryDto, { period: "today", card: "present", page: 0, pageSize: 101 });
+    const errors = await validate(card);
+    const fields = errors.map((error) => error.property).sort();
+    assert.deepEqual(fields, ["page", "pageSize"]);
+  });
+
+  it("rejects pageSize 0 and accepts pageSize 1 and 100", async () => {
+    const tooSmall = plainToInstance(DashboardInsightEmployeesQueryDto, {
+      period: "this_week",
+      metric: "arrival",
+      pageSize: 0,
+    });
+    const low = plainToInstance(DashboardCardEmployeesQueryDto, { period: "today", card: "present", pageSize: 1 });
+    const high = plainToInstance(DashboardInsightEmployeesQueryDto, {
+      period: "this_week",
+      metric: "arrival",
+      pageSize: 100,
+    });
+    assert.equal((await validate(tooSmall)).some((error) => error.property === "pageSize"), true);
+    assert.equal((await validate(low)).length, 0);
+    assert.equal((await validate(high)).length, 0);
+  });
+});

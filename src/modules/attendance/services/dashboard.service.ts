@@ -163,11 +163,13 @@ export class DashboardService {
     card: DashboardCardKey,
     from?: string,
     to?: string,
+    page = 1,
+    pageSize = 20,
   ): Promise<DashboardCardEmployees> {
     const range = this.resolveCardPeriod(period, from, to);
     const holidays = await this.holidays.holidaySetInRange(range.from, range.to);
     const expectedDays = eachExpectedWorkingDay(range.from, range.to, holidays);
-    const rows = await this.attendance.listDashboardCardRows({
+    const result = await this.attendance.listDashboardCardRows({
       card,
       from: range.from,
       to: range.to,
@@ -177,8 +179,10 @@ export class DashboardService {
       lateAfterMinutes: lateAfterMinutes(),
       officeEndMinutes: officeEndMinutes(),
       standardDayMinutes: standardDayMinutes(),
+      page,
+      pageSize,
     });
-    const items = rows.map((row) => {
+    const items = result.items.map((row) => {
       if (card === "total" || card === "unknown") {
         return this.toRow(row.employee, row.detail, row.date);
       }
@@ -197,7 +201,7 @@ export class DashboardService {
       const detail = row.status ? labelFor(row.status) : row.detail;
       return this.toRow(row.employee, detail, row.date);
     });
-    return { period, card, from: range.from, to: range.to, asOf: range.asOf, items };
+    return { period, card, from: range.from, to: range.to, asOf: range.asOf, page, pageSize, total: result.total, items };
   }
 
   async insights(period: DashboardInsightPeriod, from?: string, to?: string): Promise<DashboardInsights> {
@@ -226,20 +230,24 @@ export class DashboardService {
     metric: DashboardInsightMetric,
     from?: string,
     to?: string,
+    page = 1,
+    pageSize = 20,
   ): Promise<DashboardInsightEmployees> {
     const range = this.resolveInsightPeriod(period, from, to);
-    const rows = await this.attendance.listInsightEmployeeAverages({
+    const result = await this.attendance.listInsightEmployeeAverages({
       from: range.from,
       to: range.to,
       metric,
       timeZone: this.config.timeZone,
+      page,
+      pageSize,
     });
-    const items = rows.map((row) => ({
+    const items = result.items.map((row) => ({
       ...this.toRow(row.employee, null),
       valueMinutes: row.valueMinutes,
       valueLabel: metric === "duration" ? formatDuration(row.valueMinutes) : formatMinutes(row.valueMinutes),
     }));
-    return { period, metric, from: range.from, to: range.to, items };
+    return { period, metric, from: range.from, to: range.to, page, pageSize, total: result.total, items };
   }
 
   private resolveCardPeriod(
