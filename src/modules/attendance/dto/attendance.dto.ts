@@ -5,6 +5,7 @@ import { Transform, Type } from "class-transformer";
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
+import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import {
   ATTENDANCE_LOG_SORT_FIELDS,
   ATTENDANCE_SORT_DIRECTIONS,
@@ -201,13 +202,13 @@ export class DailyAttendanceQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 }
 
 export class UnmarkedAttendanceQueryDto {
@@ -249,13 +250,13 @@ export class UnmarkedAttendanceQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 
   @ApiPropertyOptional({ enum: UNMARKED_SORT_FIELDS, description: "Column to sort by. Defaults to employeeId, then date." })
   @IsOptional()
@@ -315,13 +316,13 @@ export class DashboardCardEmployeesQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 
   @ApiPropertyOptional({ enum: DASHBOARD_CARD_SORT_FIELDS, description: "Column to sort by. Omit to keep the card's default order." })
   @IsOptional()
@@ -381,13 +382,13 @@ export class DashboardInsightEmployeesQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 
   @ApiPropertyOptional({ enum: DASHBOARD_INSIGHT_SORT_FIELDS, description: "Column to sort by. Omit to keep median value, then employee id." })
   @IsOptional()
@@ -448,13 +449,13 @@ export class AttendanceLogQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 
   @ApiPropertyOptional({ enum: ATTENDANCE_LOG_SORT_FIELDS, description: "Column to sort by. Defaults to date." })
   @IsOptional()

@@ -16,6 +16,7 @@ import { CompanyCalendar } from "../../../common/company-calendar";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
+import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView } from "../../employees/types";
 import { AttendanceRepository } from "../repositories/attendance.repository";
@@ -164,7 +165,7 @@ export class DashboardService {
     from?: string,
     to?: string,
     page = 1,
-    pageSize = 20,
+    pageSize = PAGINATION_RULES.defaultPageSize,
     sortBy?: string,
     sortDir?: string,
   ): Promise<DashboardCardEmployees> {
@@ -235,7 +236,7 @@ export class DashboardService {
     from?: string,
     to?: string,
     page = 1,
-    pageSize = 20,
+    pageSize = PAGINATION_RULES.defaultPageSize,
     sortBy?: string,
     sortDir?: string,
   ): Promise<DashboardInsightEmployees> {

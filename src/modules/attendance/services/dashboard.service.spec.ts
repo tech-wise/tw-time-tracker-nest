@@ -8,6 +8,7 @@ import {
   DashboardPeriodAggregate,
 } from "../repositories/attendance.repository";
 import { DailyAttendanceEmployee } from "../types";
+import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import { DashboardService } from "./dashboard.service";
 
 const employee: DailyAttendanceEmployee = {
@@ -190,7 +191,7 @@ describe("DashboardService overtime and late departures", () => {
     const rows = await dashboard.cardEmployees("today", "overtime");
     assert.equal(rows.items[0]?.detail, "1h 30m");
     assert.equal(rows.page, 1);
-    assert.equal(rows.pageSize, 20);
+    assert.equal(rows.pageSize, PAGINATION_RULES.defaultPageSize);
     assert.equal(rows.total, 1);
   });
 
@@ -233,7 +234,7 @@ describe("DashboardService overtime and late departures", () => {
     const second = await dashboard.cardEmployees("today", "present", undefined, undefined, 2, 20);
     const pastEnd = await dashboard.cardEmployees("today", "present", undefined, undefined, 3, 20);
     assert.equal(first.page, 1);
-    assert.equal(first.pageSize, 20);
+    assert.equal(first.pageSize, PAGINATION_RULES.defaultPageSize);
     assert.equal(first.total, 25);
     assert.equal(first.items.length, 20);
     assert.equal(second.items.length, 5);

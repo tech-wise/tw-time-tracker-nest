@@ -5,6 +5,7 @@ import { Transform, Type } from "class-transformer";
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
+import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import { EMPLOYEE_EXCEPTION_TYPES, EMPLOYEE_SORT_FIELDS, EMPLOYMENT_STATUSES, EmployeeExceptionType, EmployeeSortField, EmploymentStatus, SORT_DIRECTIONS, STARTING_STATUSES, SortDirection } from "../types";
 
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
@@ -206,13 +207,13 @@ export class ListEmployeesQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: PAGINATION_RULES.defaultPageSize, minimum: 1, maximum: PAGINATION_RULES.maxPageSize })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize: number = 20;
+  @Max(PAGINATION_RULES.maxPageSize)
+  pageSize: number = PAGINATION_RULES.defaultPageSize;
 
   @ApiPropertyOptional({ format: "uuid", description: "Only employees in this department (legacy). Prefer departmentIds." })
   @IsOptional()
