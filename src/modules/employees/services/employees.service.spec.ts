@@ -150,6 +150,10 @@ class FakeEmployeesRepository extends EmployeesRepository {
     }
     return row;
   }
+  accountActive = new Map<string, boolean>();
+  async setLinkedAccountActive(employeeId: string, active: boolean): Promise<void> {
+    this.accountActive.set(employeeId, active);
+  }
   exceptions: EmployeeExceptionView[] = [];
   async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
     return this.exceptions.filter((row) => row.employeeId === employeeId);
@@ -446,6 +450,14 @@ describe("EmployeesService.changeStatus", () => {
     const change = await service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-12-10", reason: "Left" }, null);
     assert.equal(change.status, "RESIGNED");
     assert.equal(change.effectiveDate, "2026-12-10");
+  });
+
+  it("deactivates the linked login when the employee resigns and reactivates it if they return", async () => {
+    const { service, repository } = setup([employee("e1", "user-1")]);
+    await service.changeStatus("e1", { status: "RESIGNED", effectiveDate: "2026-12-10" }, null);
+    assert.equal(repository.accountActive.get("e1"), false);
+    await service.changeStatus("e1", { status: "PERMANENT", effectiveDate: "2026-12-12" }, null);
+    assert.equal(repository.accountActive.get("e1"), true);
   });
 
   it("refuses the status the employee already has", async () => {

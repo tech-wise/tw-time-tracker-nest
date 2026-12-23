@@ -414,6 +414,7 @@ class FakeAttendanceRepository extends AttendanceRepository {
     );
     return {
       rosterCount: employeeIds.length,
+      expectedSlots: employeeIds.length * query.expectedDays.length,
       presentCount: present.length,
       presentPeople: new Set(present.map((row) => row.employeeId)).size,
       onLeaveCount: leave.length,

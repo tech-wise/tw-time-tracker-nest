@@ -379,7 +379,7 @@ export class DashboardService {
       officeEndMinutes: officeEndMinutes(),
       standardDayMinutes: standardDayMinutes(),
     });
-    const expected = aggregate.rosterCount * expectedDays.length;
+    const expected = aggregate.expectedSlots;
     const unmarked = Math.max(0, expected - aggregate.markedOnExpectedDays);
     const marked = Math.max(0, expected - unmarked);
     const singleDay = from === to;

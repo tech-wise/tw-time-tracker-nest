@@ -11,6 +11,8 @@ export type AuthUser = {
   email: string;
   passwordHash: string;
   isActive: boolean;
+  /** Linked employee status. RESIGNED and TERMINATED cannot sign in, even if isActive is still true. */
+  employmentStatus: string | null;
   mustChangePassword: boolean;
   failedLoginCount: number;
   cooldownUntil: Date | null;

@@ -3,6 +3,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../database/prisma.service";
+import { LEFT_STATUSES } from "../../employees/types";
 import { AuthRepository } from "./auth.repository";
 import { AttemptWrite, AuthUser, CompletePasswordResetInput, CountFailedInput, CreateRefreshTokenInput, CreateTrustedDeviceInput, LoginOtpRecord, OpenLoginOtpInput, OpenPasswordResetInput, OpenReset, RefreshRecord, ReplacePasswordInput, RotateRefreshInput, SessionView, TrustedDeviceView } from "../types";
 
@@ -15,7 +16,22 @@ const userSelect = {
   failedLoginCount: true,
   cooldownUntil: true,
   blockedAt: true,
+  employee: { select: { employmentStatus: true } },
 } satisfies Prisma.UserSelect;
+
+type AuthUserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>;
+
+function toAuthUser(row: AuthUserRow | null): AuthUser | null {
+  if (!row) {
+    return null;
+  }
+  const { employee, ...user } = row;
+  return { ...user, employmentStatus: employee?.employmentStatus ?? null };
+}
+
+function employeeHasLeft(status: string | null | undefined): boolean {
+  return status !== null && status !== undefined && (LEFT_STATUSES as readonly string[]).includes(status);
+}
 
 const profileInclude = {
   employee: true,
@@ -51,11 +67,11 @@ export class PrismaAuthRepository extends AuthRepository {
   }
 
   async findUserByEmail(email: string): Promise<AuthUser | null> {
-    return this.prisma.user.findUnique({ where: { email }, select: userSelect });
+    return toAuthUser(await this.prisma.user.findUnique({ where: { email }, select: userSelect }));
   }
 
   async findUserById(id: string): Promise<AuthUser | null> {
-    return this.prisma.user.findUnique({ where: { id }, select: userSelect });
+    return toAuthUser(await this.prisma.user.findUnique({ where: { id }, select: userSelect }));
   }
 
   async findProfile(userId: string): Promise<SessionView> {
@@ -79,7 +95,7 @@ export class PrismaAuthRepository extends AuthRepository {
         },
       },
     });
-    if (!user?.isActive || user.blockedAt) {
+    if (!user?.isActive || user.blockedAt || !user.employee || employeeHasLeft(user.employee.employmentStatus)) {
       return null;
     }
     if (user.refreshTokens.length === 0) {
@@ -368,9 +384,9 @@ export class PrismaAuthRepository extends AuthRepository {
   async userCanUseSession(userId: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { isActive: true, blockedAt: true },
+      select: { isActive: true, blockedAt: true, employee: { select: { employmentStatus: true } } },
     });
-    return Boolean(user?.isActive) && !user?.blockedAt;
+    return Boolean(user?.isActive) && !user?.blockedAt && Boolean(user?.employee) && !employeeHasLeft(user?.employee?.employmentStatus);
   }
 
   async userCanReset(userId: string): Promise<boolean> {

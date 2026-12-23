@@ -335,6 +335,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     const rows = await this.prisma.$queryRaw<
       Array<{
         roster_count: bigint;
+        expected_slots: bigint;
         present_count: bigint;
         present_people: bigint;
         on_leave_count: bigint;
@@ -357,7 +358,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       }>
     >`
       WITH roster AS (
-        SELECT e.id
+        SELECT e.id, e.joining_date
         FROM employees e
         LEFT JOIN users u ON u.email = e.email
         LEFT JOIN roles r ON r.id = u.role_id
@@ -411,6 +412,12 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       )
       SELECT
         (SELECT COUNT(*)::bigint FROM roster) AS roster_count,
+        (
+          SELECT COUNT(*)::bigint
+          FROM roster r
+          CROSS JOIN expected e
+          WHERE e.day >= r.joining_date
+        ) AS expected_slots,
         (SELECT COUNT(*)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_count,
         (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_people,
         (SELECT COUNT(*)::bigint FROM marks WHERE status = 'LEAVE') AS on_leave_count,
@@ -421,16 +428,23 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE arrival_minutes IS NOT NULL AND arrival_minutes > ${query.lateAfterMinutes}) AS late_people,
         (SELECT COUNT(*)::bigint FROM marks WHERE check_in_at IS NOT NULL) AS timed_count,
         (SELECT COUNT(*)::bigint FROM marks WHERE arrival_minutes IS NOT NULL AND arrival_minutes <= ${query.lateAfterMinutes}) AS on_time_count,
-        (SELECT COUNT(*)::bigint FROM marks WHERE date IN (SELECT day FROM expected)) AS marked_on_expected,
+        (
+          SELECT COUNT(*)::bigint
+          FROM marks m
+          INNER JOIN roster r ON r.id = m.employee_id
+          WHERE m.date IN (SELECT day FROM expected)
+            AND m.date >= r.joining_date
+        ) AS marked_on_expected,
         (
           SELECT COUNT(*)::bigint
           FROM roster r
           WHERE EXISTS (
             SELECT 1
             FROM expected e
-            WHERE NOT EXISTS (
-              SELECT 1 FROM marks m WHERE m.employee_id = r.id AND m.date = e.day
-            )
+            WHERE e.day >= r.joining_date
+              AND NOT EXISTS (
+                SELECT 1 FROM marks m WHERE m.employee_id = r.id AND m.date = e.day
+              )
           )
         ) AS unmarked_people,
         (
@@ -455,6 +469,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     const n = (value: bigint | null | undefined) => Number(value ?? 0);
     return {
       rosterCount: n(row?.roster_count),
+      expectedSlots: n(row?.expected_slots),
       presentCount: n(row?.present_count),
       presentPeople: n(row?.present_people),
       onLeaveCount: n(row?.on_leave_count),
@@ -972,7 +987,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           SELECT d::date AS day FROM unnest(CAST(${expectedDays} AS text[])) AS d
         ),
         roster AS (
-          SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id
+          SELECT e.id, e.employee_id, e.first_name, e.last_name, e.designation, e.department_id, e.joining_date
           FROM employees e
           LEFT JOIN users u ON u.email = e.email
           LEFT JOIN roles r ON r.id = u.role_id
@@ -992,9 +1007,10 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         FROM roster r
         CROSS JOIN expected e
         LEFT JOIN departments d ON d.id = r.department_id
-        WHERE NOT EXISTS (
-          SELECT 1 FROM attendance_records a WHERE a.employee_id = r.id AND a.date = e.day
-        )
+        WHERE e.day >= r.joining_date
+          AND NOT EXISTS (
+            SELECT 1 FROM attendance_records a WHERE a.employee_id = r.id AND a.date = e.day
+          )
         ORDER BY e.day DESC, r.employee_id ASC
       `;
       return rows.map((row) => ({

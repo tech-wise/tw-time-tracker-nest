@@ -374,6 +374,26 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
     });
   }
 
+  async setLinkedAccountActive(employeeId: string, active: boolean, now: Date): Promise<void> {
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { email: true } });
+    if (!employee) {
+      return;
+    }
+    const user = await this.prisma.user.findUnique({ where: { email: employee.email }, select: { id: true } });
+    if (!user) {
+      return;
+    }
+    if (active) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { isActive: true } });
+      return;
+    }
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { isActive: false } }),
+      this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+      this.prisma.trustedDevice.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+    ]);
+  }
+
   async listExceptions(employeeId: string): Promise<EmployeeExceptionView[]> {
     const rows = await this.prisma.employeeException.findMany({
       where: { employeeId },

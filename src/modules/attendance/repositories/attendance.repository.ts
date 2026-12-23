@@ -19,6 +19,8 @@ export type AttendanceLogListResult = {
 /** Pre-aggregated dashboard card counts for one from..to window (SQL-side). */
 export type DashboardPeriodAggregate = {
   rosterCount: number;
+  /** Expected working employee-days in the window, skipping days before each employee's joining date. */
+  expectedSlots: number;
   presentCount: number;
   presentPeople: number;
   onLeaveCount: number;
@@ -29,7 +31,7 @@ export type DashboardPeriodAggregate = {
   latePeople: number;
   timedCount: number;
   onTimeCount: number;
-  /** Attendance rows whose date is an expected working day in the window. */
+  /** Attendance rows whose date is an expected working day on or after the employee's joining date. */
   markedOnExpectedDays: number;
   unmarkedPeople: number;
   extraDaysCount: number;

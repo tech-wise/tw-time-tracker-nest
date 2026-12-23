@@ -15,7 +15,7 @@ function record(overrides: Partial<RefreshRecord> = {}): RefreshRecord {
   return { id: "row-1", userId: "user-1", familyId: "family-1", expiresAt: new Date(now.getTime() + 60_000), revokedAt: null, ...overrides };
 }
 
-function build(known: Record<string, RefreshRecord>, reasons: (string | undefined)[] = []) {
+function build(known: Record<string, RefreshRecord>, reasons: (string | undefined)[] = [], canUseSession = true) {
   const revokedFamilies: string[] = [];
   const events: string[] = [];
   const rotated: { familyId: string }[] = [];
@@ -34,7 +34,7 @@ function build(known: Record<string, RefreshRecord>, reasons: (string | undefine
       revokedFamilies.push(familyId);
       return Promise.resolve();
     },
-    userCanUseSession: () => Promise.resolve(true),
+    userCanUseSession: () => Promise.resolve(canUseSession),
     rotateRefresh: (input: { familyId: string }) => {
       rotated.push(input);
       return Promise.resolve();
@@ -124,5 +124,13 @@ describe("SessionService.refresh", () => {
     const { service, revokedFamilies } = build({ "sha:refresh-1": record({ revokedAt: now }) });
     await assert.rejects(() => service.refresh("refresh-1", meta), UnauthenticatedError);
     assert.deepEqual(revokedFamilies, ["family-1"]);
+  });
+
+  it("returns 401 when the account can no longer use a session", async () => {
+    const reasons: (string | undefined)[] = [];
+    const { service, rotated } = build({ "sha:refresh-1": record() }, reasons, false);
+    await assert.rejects(() => service.refresh("refresh-1", meta), UnauthenticatedError);
+    assert.deepEqual(reasons, ["account_unavailable"]);
+    assert.deepEqual(rotated, []);
   });
 });

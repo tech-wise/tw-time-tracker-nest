@@ -4,7 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { AuthRepository } from "../repositories/auth.repository";
 import { InvalidCredentialsError, InvalidOtpError } from "../errors/auth.errors";
 import { AuthUser, ChangePassword, ConfirmReset, LockoutPolicy, OpenReset, RequestMeta, SessionTokens } from "../types";
-import { codeAttemptsExhausted, minutesFromMs, normalizeEmail } from "./sign-in";
+import { accountHasLeft, codeAttemptsExhausted, minutesFromMs, normalizeEmail } from "./sign-in";
 import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapters/ports";
 import { passwordResetEmail, PublicLinks } from "../../../mail/transactional-email";
 import { securityEvent } from "./security-event";
@@ -63,7 +63,7 @@ export class PasswordService {
 
   // Inactive and blocked accounts are not emailed a code.
   private canReceiveReset(user: AuthUser | null): user is AuthUser {
-    return user !== null && user.isActive && user.blockedAt === null;
+    return user !== null && user.isActive && user.blockedAt === null && !accountHasLeft(user.employmentStatus);
   }
 
   // Machine reason for the security log only. Never returned to the client.
@@ -71,7 +71,7 @@ export class PasswordService {
     if (user === null) {
       return "unknown_email";
     }
-    if (!user.isActive) {
+    if (!user.isActive || accountHasLeft(user.employmentStatus)) {
       return "inactive";
     }
     if (user.blockedAt !== null) {

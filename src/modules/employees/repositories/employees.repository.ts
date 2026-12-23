@@ -44,6 +44,8 @@ export abstract class EmployeesRepository {
   abstract listStatusHistoryForEmployees(employeeIds: string[]): Promise<EmployeeStatusChange[]>;
   // Writes the new status on the employee and one history row in one transaction.
   abstract recordStatusChange(command: RecordStatusChangeCommand): Promise<EmployeeStatusChange>;
+  // Linked login only. Deactivating revokes refresh tokens and trusted devices. No-op when the employee has no user.
+  abstract setLinkedAccountActive(employeeId: string, active: boolean, now: Date): Promise<void>;
   // Newest start first.
   abstract listExceptions(employeeId: string): Promise<EmployeeExceptionView[]>;
   abstract findException(id: string): Promise<EmployeeExceptionView | null>;

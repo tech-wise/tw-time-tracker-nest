@@ -2,7 +2,7 @@
 // Boundary: Does not send the code. In development the bypass code stands in for the emailed one, and a code must still be open. The fifth wrong code cancels that code and does not affect the password lockout.
 import { Injectable } from "@nestjs/common";
 import { AuthRepository } from "../repositories/auth.repository";
-import { InvalidOtpError } from "../errors/auth.errors";
+import { AccountInactiveError, InvalidOtpError } from "../errors/auth.errors";
 import { IssuedSession, LoginOtpRecord, RequestMeta, SessionView, VerifyLoginCode } from "../types";
 import { codeAttemptsExhausted } from "./sign-in";
 import { AuthCrypto, Clock, OtpBypass, SecurityLog } from "../adapters/ports";
@@ -25,6 +25,9 @@ export class OtpService {
     const now = this.clock.now();
     const otp = await this.openCode(command, now);
     await this.requireMatchingCode(otp, command, now);
+    if (!(await this.repository.userCanUseSession(otp.userId))) {
+      throw new AccountInactiveError();
+    }
     await this.repository.consumeOtp(otp.id, now);
     const issued = await this.sessions.issue(otp.userId, command.meta, this.deviceToTrust(command));
     this.recordVerification(otp.userId, command);

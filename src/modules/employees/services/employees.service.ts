@@ -24,6 +24,7 @@ import {
   EmployeeQuery,
   EmployeeStatusChange,
   EmployeeView,
+  LEFT_STATUSES,
   UpdateEmployeeCommand,
   UpdateEmployeeExceptionCommand,
 } from "../types";
@@ -252,7 +253,7 @@ export class EmployeesService {
     if (latest && effectiveDate < latest.effectiveDate) {
       throw new InvalidInputError([{ field: "effectiveDate", message: `effectiveDate must not be before the previous change on ${latest.effectiveDate}` }]);
     }
-    return this.employees.recordStatusChange({
+    const change = await this.employees.recordStatusChange({
       employeeId: id,
       fromStatus: employee.employmentStatus,
       status: command.status,
@@ -260,6 +261,14 @@ export class EmployeesService {
       reason: command.reason ?? null,
       changedById: actorId,
     });
+    const wasLeft = (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus);
+    const nowLeft = (LEFT_STATUSES as readonly string[]).includes(command.status);
+    if (nowLeft && !wasLeft) {
+      await this.employees.setLinkedAccountActive(id, false, new Date());
+    } else if (wasLeft && !nowLeft) {
+      await this.employees.setLinkedAccountActive(id, true, new Date());
+    }
+    return change;
   }
 
   // An employee with a user account stays. Deactivate the account instead. Removes any avatar file.

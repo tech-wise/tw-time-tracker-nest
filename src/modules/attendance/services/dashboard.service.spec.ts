@@ -22,6 +22,7 @@ const employee: DailyAttendanceEmployee = {
 function aggregate(overrides: Partial<DashboardPeriodAggregate> = {}): DashboardPeriodAggregate {
   return {
     rosterCount: 1,
+    expectedSlots: 1,
     presentCount: 1,
     presentPeople: 1,
     onLeaveCount: 0,
@@ -47,6 +48,7 @@ function aggregate(overrides: Partial<DashboardPeriodAggregate> = {}): Dashboard
 
 class FakeAttendanceRepository extends AttendanceRepository {
   lastCard: string | null = null;
+  periodAggregate: DashboardPeriodAggregate = aggregate();
 
   async upsert(): Promise<never> {
     throw new Error("unused");
@@ -98,7 +100,7 @@ class FakeAttendanceRepository extends AttendanceRepository {
     return [];
   }
   async aggregateDashboardPeriod(): Promise<DashboardPeriodAggregate> {
-    return aggregate();
+    return this.periodAggregate;
   }
   async listExtraDayMarks() {
     return [];
@@ -171,5 +173,26 @@ describe("DashboardService overtime and late departures", () => {
     const { dashboard } = service();
     const rows = await dashboard.cardEmployees("today", "late_sitting");
     assert.equal(rows.items[0]?.detail, "Out 19:15");
+  });
+
+  it("counts unmarked days from expected slots so days before joining are excluded", async () => {
+    const { dashboard, repository } = service();
+    // Two people, two expected weekdays. One joined on the second day, so only three employee-days are expected.
+    repository.periodAggregate = aggregate({
+      rosterCount: 2,
+      expectedSlots: 3,
+      markedOnExpectedDays: 1,
+      unmarkedPeople: 1,
+      presentCount: 1,
+      presentPeople: 1,
+      timedCount: 1,
+      onTimeCount: 1,
+    });
+    const summary = await dashboard.summary("custom", "2026-12-21", "2026-12-22");
+    const unknown = summary.cards.find((card) => card.key === "unknown");
+    assert.equal(unknown?.count, 2);
+    assert.equal(unknown?.people, 1);
+    assert.equal(summary.mix.find((slice) => slice.key === "unknown")?.count, 2);
+    assert.equal(summary.coveragePercent, 33.3);
   });
 });

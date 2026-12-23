@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AuthRepository } from "../repositories/auth.repository";
-import { InvalidCredentialsError, LoginCooldownError } from "../errors/auth.errors";
+import { AccountInactiveError, InvalidCredentialsError, LoginCooldownError } from "../errors/auth.errors";
 import { AuthUser, LockoutPolicy, RequestMeta, SessionView, TrustedDeviceView } from "../types";
 import { AuthCrypto, Clock, Mailer, PasswordHasher, SecurityLog } from "../adapters/ports";
 import { LoginService } from "./login.service";
@@ -18,6 +18,7 @@ function user(overrides: Partial<AuthUser> = {}): AuthUser {
     email: "ceo@tw.local",
     passwordHash: "hash",
     isActive: true,
+    employmentStatus: "PERMANENT",
     mustChangePassword: false,
     failedLoginCount: 0,
     cooldownUntil: null,
@@ -239,6 +240,16 @@ describe("LoginService", () => {
     repo.found = user({ failedLoginCount: 3, cooldownUntil: new Date(now.getTime() + 60_000) });
     await assert.rejects(() => service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, deviceId: null, meta }), LoginCooldownError);
     assert.equal(repo.attempts.at(-1), "cooldown");
+  });
+
+  it("refuses a resigned administrator even when the user row is still active", async () => {
+    const repo = new FakeRepo();
+    repo.found = user({ employmentStatus: "RESIGNED" });
+    await assert.rejects(
+      () => service(repo).login.login({ email: "ceo@tw.local", password: "correct-password", deviceToken: null, deviceId: null, meta }),
+      AccountInactiveError,
+    );
+    assert.equal(repo.attempts.at(-1), "inactive");
   });
 
   it("asks for a one-time password when the device is not trusted", async () => {
