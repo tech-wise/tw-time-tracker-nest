@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Put, Query } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { crudDeleted, crudUpdated, type ControllerResult } from "../../../common/api-response";
+import { crudCreated, crudDeleted, crudUpdated, type ControllerResult } from "../../../common/api-response";
 import { Messages } from "../../../common/messages";
 import { ApiDataListResponse, ApiDataResponse, ApiEmptyDataResponse, ApiErrorResponses } from "../../../common/swagger";
 import { CompanyCalendar } from "../../../common/company-calendar";
@@ -37,10 +37,11 @@ export class HolidaysController {
   @Put()
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Create or update a company holiday by date" })
-  @ApiDataResponse(200, HolidayResponse, "The holiday after upsert.")
+  @ApiDataResponse(200, HolidayResponse, "The holiday after upsert. A new date returns the creation message; an existing date returns the update message.")
   @ApiErrorResponses([{ status: 400, description: "A field failed validation." }, ...signedIn, needsPermission("attendance.manage")])
   async upsert(@Body() body: UpsertHolidayDto): Promise<ControllerResult<CompanyHolidayView>> {
-    return crudUpdated(await this.holidays.upsert(body));
+    const result = await this.holidays.upsert(body);
+    return result.created ? crudCreated(result.holiday) : crudUpdated(result.holiday);
   }
 
   @Delete(":date")

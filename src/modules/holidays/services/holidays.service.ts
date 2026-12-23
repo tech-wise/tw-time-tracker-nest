@@ -19,7 +19,7 @@ export class HolidaysService {
     return new Set(rows.map((row) => row.date));
   }
 
-  upsert(command: UpsertHolidayCommand): Promise<CompanyHolidayView> {
+  upsert(command: UpsertHolidayCommand): Promise<{ holiday: CompanyHolidayView; created: boolean }> {
     return this.holidays.upsert({ date: command.date, name: command.name.trim() });
   }
 

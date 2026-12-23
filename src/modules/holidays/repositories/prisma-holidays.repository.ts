@@ -41,14 +41,15 @@ export class PrismaHolidaysRepository extends HolidaysRepository {
     return row ? view(row) : null;
   }
 
-  async upsert(command: UpsertHolidayCommand): Promise<CompanyHolidayView> {
+  async upsert(command: UpsertHolidayCommand): Promise<{ holiday: CompanyHolidayView; created: boolean }> {
     const date = toDbDate(command.date);
+    const existing = await this.prisma.companyHoliday.findUnique({ where: { date } });
     const row = await this.prisma.companyHoliday.upsert({
       where: { date },
       create: { date, name: command.name },
       update: { name: command.name },
     });
-    return view(row);
+    return { holiday: view(row), created: existing === null };
   }
 
   async deleteByDate(date: string): Promise<boolean> {
