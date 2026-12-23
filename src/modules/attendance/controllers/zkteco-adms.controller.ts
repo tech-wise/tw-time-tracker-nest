@@ -1,6 +1,6 @@
 // Purpose: Speak ZKTeco ADMS on /iclock and return the plain text the machine expects.
 // Boundary: Serial checks stay in ZktecoDeviceGuard. Punch rules stay in AttendanceService. Replies are not JSON.
-import { Controller, Get, Header, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Controller, Get, Header, HttpCode, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 import type { Request } from "express";
@@ -28,6 +28,7 @@ export class ZktecoAdmsController {
 
   // Attendance upload. table=ATTLOG carries the punch lines. Other tables are acknowledged.
   @Post("cdata")
+  @HttpCode(200)
   @Header("Content-Type", "text/plain")
   async upload(@Query("SN") serial: string, @Query("table") table: string | undefined, @Req() request: Request): Promise<string> {
     if ((table ?? "").toUpperCase() !== "ATTLOG") {
@@ -46,6 +47,7 @@ export class ZktecoAdmsController {
 
   // Some firmware posts command results here.
   @Post("devicecmd")
+  @HttpCode(200)
   @Header("Content-Type", "text/plain")
   deviceCmd(): string {
     return "OK";
@@ -58,6 +60,7 @@ export class ZktecoAdmsController {
   }
 
   @Post("registry")
+  @HttpCode(200)
   @Header("Content-Type", "text/plain")
   registry(): string {
     return "OK";

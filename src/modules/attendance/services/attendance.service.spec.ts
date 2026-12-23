@@ -116,6 +116,7 @@ const deviceConfig = {
   defaultRangeDays: 30,
   maxRangeDays: 366,
   deviceWebhookSecret: "x".repeat(32),
+  zktecoSerials: [] as string[],
 };
 
 function record(employeeId: string, date: string, status: AttendanceRecordView["status"], punches?: Partial<Pick<AttendanceRecordView, "checkInAt" | "checkOutAt" | "source">>): AttendanceRecordView {
