@@ -358,10 +358,14 @@ export type AddAttendanceCommentCommand = {
 
 export type UpdateAttendanceCommentCommand = {
   commentId: string;
+  employeeId: string;
+  date: string;
   body: string;
 };
 
 export type RemoveAttendanceCommentCommand = {
   commentId: string;
+  employeeId: string;
+  date: string;
   actorId: string;
 };

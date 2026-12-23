@@ -803,9 +803,56 @@ describe("AttendanceService.comments", () => {
       authorId: "u1",
       authorRoleSlug: "ADMINISTRATOR",
     });
-    const updated = await setup.service.updateComment({ commentId: created.id, body: "Final note" });
+    const updated = await setup.service.updateComment({
+      commentId: created.id,
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Final note",
+    });
     assert.equal(updated.body, "Final note");
-    await setup.service.removeComment({ commentId: created.id, actorId: "u1" });
+    await setup.service.removeComment({ commentId: created.id, employeeId: "e1", date: "2026-12-14", actorId: "u1" });
+    assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
+  });
+
+  it("refuses a comment update or delete when the URL employee or date does not match", async () => {
+    const setup = service([record("e1", "2026-12-14", "FULL_ONSITE"), record("e2", "2026-12-14", "FULL_ONSITE")]);
+    const created = await setup.service.addComment({
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Draft",
+      authorId: "u1",
+      authorRoleSlug: "ADMINISTRATOR",
+    });
+
+    await assert.rejects(
+      setup.service.updateComment({ commentId: created.id, employeeId: "e2", date: "2026-12-14", body: "Hijack" }),
+      NotFoundError,
+    );
+    await assert.rejects(
+      setup.service.updateComment({ commentId: created.id, employeeId: "e1", date: "2026-12-13", body: "Hijack" }),
+      NotFoundError,
+    );
+    assert.equal(setup.repository.comments[0]?.body, "Draft");
+
+    const updated = await setup.service.updateComment({
+      commentId: created.id,
+      employeeId: "e1",
+      date: "2026-12-14",
+      body: "Final note",
+    });
+    assert.equal(updated.body, "Final note");
+
+    await assert.rejects(
+      setup.service.removeComment({ commentId: created.id, employeeId: "e2", date: "2026-12-14", actorId: "u1" }),
+      NotFoundError,
+    );
+    await assert.rejects(
+      setup.service.removeComment({ commentId: created.id, employeeId: "e1", date: "2026-12-13", actorId: "u1" }),
+      NotFoundError,
+    );
+    assert.equal((await setup.service.listComments("e1", "2026-12-14")).length, 1);
+
+    await setup.service.removeComment({ commentId: created.id, employeeId: "e1", date: "2026-12-14", actorId: "u1" });
     assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
   });
 
@@ -819,7 +866,10 @@ describe("AttendanceService.comments", () => {
       authorRoleSlug: "CEO",
     });
     setup.repository.comments[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
-    await assert.rejects(setup.service.removeComment({ commentId: created.id, actorId: "u1" }), PermissionDeniedError);
+    await assert.rejects(
+      setup.service.removeComment({ commentId: created.id, employeeId: "e1", date: "2026-12-14", actorId: "u1" }),
+      PermissionDeniedError,
+    );
     assert.equal((await setup.service.listComments("e1", "2026-12-14")).length, 1);
   });
 
@@ -833,7 +883,7 @@ describe("AttendanceService.comments", () => {
       authorRoleSlug: "CEO",
     });
     setup.repository.comments[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
-    await setup.service.removeComment({ commentId: created.id, actorId: "u2" });
+    await setup.service.removeComment({ commentId: created.id, employeeId: "e1", date: "2026-12-14", actorId: "u2" });
     assert.deepEqual(await setup.service.listComments("e1", "2026-12-14"), []);
   });
 });

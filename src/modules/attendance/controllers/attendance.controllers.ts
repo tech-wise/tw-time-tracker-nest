@@ -253,12 +253,19 @@ export class EmployeeAttendanceController {
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Update a comment on an attendance day" })
   @ApiDataResponse(200, AttendanceCommentResponse, "The comment after the change.")
-  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No comment has this id." }])
+  @ApiErrorResponses([
+    badInput,
+    signedIn,
+    needsPermission("attendance.manage"),
+    { status: 404, description: "No comment has this id on this employee's attendance for this date." },
+  ])
   async updateComment(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
     @Param("commentId", ParseUUIDPipe) commentId: string,
     @Body() body: UpdateAttendanceCommentDto,
   ): Promise<ControllerResult<AttendanceCommentView>> {
-    return crudUpdated(await this.attendance.updateComment({ commentId, body: body.body }));
+    return crudUpdated(await this.attendance.updateComment({ commentId, employeeId: id, date, body: body.body }));
   }
 
   @Delete(":date/comments/:commentId")
@@ -270,13 +277,15 @@ export class EmployeeAttendanceController {
     signedIn,
     needsPermission("attendance.manage"),
     { status: 403, description: "The author can delete their own comment only within 24 hours." },
-    { status: 404, description: "No comment has this id." },
+    { status: 404, description: "No comment has this id on this employee's attendance for this date." },
   ])
   async removeComment(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
     @Param("commentId", ParseUUIDPipe) commentId: string,
     @Req() req: AuthenticatedRequest,
   ): Promise<ControllerResult<Record<string, never>>> {
-    await this.attendance.removeComment({ commentId, actorId: req.auth.user.id });
+    await this.attendance.removeComment({ commentId, employeeId: id, date, actorId: req.auth.user.id });
     return crudDeleted();
   }
 

@@ -187,27 +187,30 @@ export class AttendanceService {
     return this.attendance.listComments(attendanceRecordId);
   }
 
-  // Updates the comment body. Throws NotFoundError when the comment id is unknown.
+  // Updates the comment body. Throws NotFoundError when the id is unknown or the comment is not on this employee and date.
   async updateComment(command: UpdateAttendanceCommentCommand): Promise<AttendanceCommentView> {
-    const existing = await this.attendance.findCommentById(command.commentId);
-    if (!existing) {
-      throw new NotFoundError("Attendance comment");
-    }
+    await this.requireCommentOnDay(command.commentId, command.employeeId, command.date);
     return this.attendance.updateComment(command);
   }
 
-  // Removes one comment. Authors may delete their own comment only within 24 hours. Throws NotFoundError when the id is unknown.
+  // Removes one comment. Authors may delete their own comment only within 24 hours. Throws NotFoundError when the id is unknown or the comment is not on this employee and date.
   async removeComment(command: RemoveAttendanceCommentCommand): Promise<void> {
-    const existing = await this.attendance.findCommentById(command.commentId);
-    if (!existing) {
-      throw new NotFoundError("Attendance comment");
-    }
+    const existing = await this.requireCommentOnDay(command.commentId, command.employeeId, command.date);
     if (existing.author.id === command.actorId && !ownCommentDeleteOpen(existing.createdAt)) {
       throw new PermissionDeniedError(Messages.attendance.ownCommentDeleteExpired);
     }
     if (!(await this.attendance.removeComment(command.commentId))) {
       throw new NotFoundError("Attendance comment");
     }
+  }
+
+  // The URL names the employee, date, and comment. A comment on another day or employee is treated as missing.
+  private async requireCommentOnDay(commentId: string, employeeId: string, date: string): Promise<AttendanceCommentView> {
+    const existing = await this.attendance.findCommentById(commentId);
+    if (!existing || existing.employeeId !== employeeId || existing.date !== date) {
+      throw new NotFoundError("Attendance comment");
+    }
+    return existing;
   }
 
   private async requireRecordId(employeeId: string, date: string): Promise<string> {
