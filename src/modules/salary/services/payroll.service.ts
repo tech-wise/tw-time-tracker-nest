@@ -1,7 +1,7 @@
 // Purpose: Run the payroll use cases: create a month with its payslips, recalculate a draft, finalize it, generate one employee payslip anytime (including mid-month), and read periods and payslips.
 // Boundary: Reads employees through EmployeesService and attendance through AttendanceService. The arithmetic is in payroll-calculator.ts. A finalized period is never changed. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
-import { monthRange } from "../../../common/calendar";
+import { addDays, monthRange } from "../../../common/calendar";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
 import { AttendanceService } from "../../attendance/services/attendance.service";
@@ -129,7 +129,11 @@ export class PayrollService {
     const employed = await this.employedDuring(first, last);
     const employeeIds = employed.map((entry) => entry.employee.id);
     const rates = new Map((await this.salary.findRatesOn(employeeIds, last)).map((rate) => [rate.employeeId, rate]));
-    const marksByEmployee = await this.attendance.marksByEmployee(employeeIds, first, last);
+    const marksByEmployee = await this.attendance.marksByEmployee(
+      employeeIds,
+      addDays(first, -SALARY_RULES.sandwichMarkPadDays),
+      addDays(last, SALARY_RULES.sandwichMarkPadDays),
+    );
     const payslips: NewPayslip[] = [];
     const skipped: SkippedEmployee[] = [];
     for (const { employee, employedUntil } of employed) {
@@ -186,7 +190,12 @@ export class PayrollService {
     if (!rate || baseCents === null) {
       return null;
     }
-    const marks = (await this.attendance.marksByEmployee([employee.id], first, last)).get(employee.id) ?? new Map<string, AttendanceStatus>();
+    const marks =
+      (await this.attendance.marksByEmployee(
+        [employee.id],
+        addDays(first, -SALARY_RULES.sandwichMarkPadDays),
+        addDays(last, SALARY_RULES.sandwichMarkPadDays),
+      )).get(employee.id) ?? new Map<string, AttendanceStatus>();
     const holidaySet = await this.holidays.holidaySetInRange(first, last);
     const result = calculatePay({
       year,

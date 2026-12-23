@@ -125,7 +125,8 @@ export type PayInput = {
   today: string;
   policy: PayPolicy;
   // leaveOnly: ignore unmarked/half; only LEAVE deducts (first free); bonus if no leave. Payroll always uses standard
-  // (unmarked weekdays on or before today deduct a full day).
+  // (unmarked weekdays on or before today deduct a full day). Sandwich weekend leave still deducts in both modes.
+  // Marks should include the Friday before and Monday after the month so a boundary weekend can sandwich.
   mode?: "standard" | "leaveOnly";
   /** Company holiday dates (YYYY-MM-DD) in the month — excluded from base working days. */
   holidays?: ReadonlySet<string>;

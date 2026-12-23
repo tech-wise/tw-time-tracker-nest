@@ -1,4 +1,4 @@
-// Purpose: Cover pay arithmetic for v2 attendance statuses: first leave free, further leaves, half days, unmarked, bonus gates, Extra Days, joining/leaving, rounding.
+// Purpose: Cover pay arithmetic for v2 attendance statuses: first leave free, further leaves, sandwich weekend leave, half days, unmarked, bonus gates, Extra Days, joining/leaving, rounding.
 // Boundary: Pure function. November 2026 has 21 Monday-to-Friday days (2 to 30 November). No database and no HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -167,6 +167,86 @@ describe("calculatePay", () => {
       unpaidDays: -1,
       extraDays: 0,
       netCents: 2_200_000,
+    });
+  });
+
+  it("counts Saturday and Sunday as leave when Friday and Monday are both LEAVE", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-09", "LEAVE");
+    // Friday is the first leave (free); Saturday, Sunday, and Monday deduct. Bonus skipped.
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 18,
+      unpaidDays: 3,
+      extraDays: 0,
+      netCents: 1_800_000,
+    });
+  });
+
+  it("does not sandwich the weekend when only Friday or only Monday is LEAVE", () => {
+    const fridayOnly = marksFor(WEEKDAYS, "FULL_ONSITE");
+    fridayOnly.set("2026-11-06", "LEAVE");
+    assert.equal(calculatePay(input({ marks: fridayOnly })).payableDays, 21);
+
+    const mondayOnly = marksFor(WEEKDAYS, "FULL_ONSITE");
+    mondayOnly.set("2026-11-09", "LEAVE");
+    assert.equal(calculatePay(input({ marks: mondayOnly })).payableDays, 21);
+  });
+
+  it("does not sandwich the weekend when Friday or Monday is a half day", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-09", "HALF_ONSITE");
+    // First leave free, Monday half deducts 0.5, weekend stays unpaid-off.
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 20.5,
+      unpaidDays: 0.5,
+      extraDays: 0,
+      netCents: 2_050_000,
+    });
+  });
+
+  it("sandwiches a weekend that sits on the month boundary when Friday and Monday are LEAVE", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-10-30", "LEAVE");
+    marks.set("2026-11-02", "LEAVE");
+    // 1 Nov Sunday is sandwich leave and the month's first leave (free); 2 Nov Monday deducts.
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      extraDays: 0,
+      netCents: 2_000_000,
+    });
+  });
+
+  it("does not sandwich a weekend day the employee actually worked", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-07", "FULL_ONSITE");
+    marks.set("2026-11-09", "LEAVE");
+    // Friday free, Sunday sandwich deducts, Monday deducts, Saturday Extra Day pays.
+    assert.deepEqual(calculatePay(input({ marks })), {
+      workingDays: 21,
+      payableDays: 20,
+      unpaidDays: 1,
+      extraDays: 1,
+      netCents: 2_000_000,
+    });
+  });
+
+  it("leaveOnly: sandwich weekend days count as further leaves", () => {
+    const marks = new Map<string, AttendanceStatus>();
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-09", "LEAVE");
+    assert.deepEqual(calculatePay(input({ marks, mode: "leaveOnly" })), {
+      workingDays: 21,
+      payableDays: 18,
+      unpaidDays: 3,
+      extraDays: 0,
+      netCents: 1_800_000,
     });
   });
 

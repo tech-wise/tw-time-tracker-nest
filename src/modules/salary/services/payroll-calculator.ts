@@ -2,11 +2,12 @@
 // Boundary: Pure. Reads no database and no clock: today, holidays, and the attendance marks come in.
 // Standard: unmarked expected working days on or before today deduct 1 full day. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
 // Future unmarked days (after today) in an open month do not deduct yet.
+// Sandwich leave: Friday LEAVE plus Monday LEAVE counts the Saturday and Sunday between them as LEAVE for deduction.
 // Perfect-attendance bonus when the month ended, fully employed, zero LEAVE, and zero unmarked expected days:
 //   0 half days → full bonus; exactly 1 half day → half bonus; 2+ half days → no bonus.
 // Extra Day: each work mark on a weekend or company holiday (while employed) adds policy.extraDayPayDays to payable.
 // leaveOnly: only LEAVE deducts (first free); unmarked/half ignored; bonus when month ended, fully employed, and zero LEAVE. Kept for calculator tests; payroll always uses standard.
-import { eachDay, isNonWorkingDay, monthRange } from "../../../common/calendar";
+import { addDays, eachDay, isNonWorkingDay, isWeekend, mondayOffset, monthRange } from "../../../common/calendar";
 import { DEFAULT_PAY_POLICY } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";
 import { isExtraDayWorkStatus } from "../../attendance/services/extra-day";
@@ -33,6 +34,16 @@ function deductionHalves(status: AttendanceStatus | undefined, leaveIndex: numbe
 
 function isHalfDay(status: AttendanceStatus | undefined): boolean {
   return status === "HALF_ONSITE" || status === "HALF_WFH";
+}
+
+// Saturday/Sunday between a Friday LEAVE and the following Monday LEAVE. Marks may sit outside the payroll month.
+function isSandwichWeekendLeave(day: string, marks: ReadonlyMap<string, AttendanceStatus>): boolean {
+  if (!isWeekend(day)) {
+    return false;
+  }
+  const friday = addDays(day, 4 - mondayOffset(day));
+  const monday = addDays(friday, 3);
+  return marks.get(friday) === "LEAVE" && marks.get(monday) === "LEAVE";
 }
 
 // Full bonus with zero half days; half bonus with exactly one; none otherwise (leave/unmarked/open month also block).
@@ -86,6 +97,11 @@ export function calculatePay(input: PayInput): PayResult {
         const status = input.marks.get(day);
         if (status !== undefined && isExtraDayWorkStatus(status)) {
           extraDays += 1;
+        } else if (isSandwichWeekendLeave(day, input.marks)) {
+          const leaveIndex = leaveCount;
+          leaveCount += 1;
+          hadLeave = true;
+          deductedHalves += deductionHalves("LEAVE", leaveIndex, leaveOnly);
         }
       }
       continue;

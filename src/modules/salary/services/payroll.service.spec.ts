@@ -68,6 +68,8 @@ const employees = {
 
 const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !isWeekend(day));
 
+const markLoads: Array<{ from: string; to: string }> = [];
+
 const attendance = {
   forEmployee: async (id: string, canReadFormer: boolean, from: string, to: string) => {
     assert.equal(canReadFormer, true);
@@ -81,6 +83,7 @@ const attendance = {
     };
   },
   marksByEmployee: async (ids: string[], from: string, to: string) => {
+    markLoads.push({ from, to });
     const days = eachDay(from, to).filter((day) => !isWeekend(day));
     const byEmployee = new Map<string, Map<string, string>>();
     for (const id of ids) {
@@ -191,7 +194,9 @@ function setup(): { service: PayrollService; repository: FakeSalaryRepository } 
 describe("PayrollService.createPeriod", () => {
   it("calculates a payslip for each employee employed in the month that has a rate", async () => {
     const { service, repository } = setup();
+    markLoads.length = 0;
     const run = await service.createPeriod(2026, 11);
+    assert.deepEqual(markLoads, [{ from: "2026-10-29", to: "2026-12-03" }]);
     assert.deepEqual(repository.payslips.map((payslip) => payslip.employeeId), ["a", "b", "d"]);
     const byEmployee = new Map(repository.payslips.map((payslip) => [payslip.employeeId, payslip]));
     assert.equal(byEmployee.get("a")?.netAmount, "22000.00");

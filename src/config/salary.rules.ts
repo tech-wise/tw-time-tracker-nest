@@ -10,11 +10,15 @@ export const SALARY_RULES = {
   extraDayPayDays: 1,
   // How many employees payroll loads per page when calculating a period.
   payrollEmployeePageSize: 100,
+  // Sandwich leave: Friday LEAVE + following Monday LEAVE counts that Saturday and Sunday as LEAVE in payroll.
+  // Days of attendance loaded before/after the payroll month so those Friday/Monday marks can sit in the adjacent month.
+  sandwichMarkPadDays: 3,
 } satisfies {
   defaultCurrency: string;
   perfectAttendanceBonusDays: number;
   extraDayPayDays: number;
   payrollEmployeePageSize: number;
+  sandwichMarkPadDays: number;
 };
 
 export const DEFAULT_PAY_POLICY = {
