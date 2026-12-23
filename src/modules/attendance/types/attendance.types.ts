@@ -134,7 +134,7 @@ export const ATTENDANCE_LOG_SORT_FIELDS = [
   "source",
 ] as const;
 export type AttendanceLogSortField = (typeof ATTENDANCE_LOG_SORT_FIELDS)[number];
-export const UNMARKED_SORT_FIELDS = ["date", "employeeId", "name", "department", "designation", "status", "checkIn", "checkOut", "source"] as const;
+export const UNMARKED_SORT_FIELDS = ["date", "employeeId", "name", "department", "designation"] as const;
 export type UnmarkedSortField = (typeof UNMARKED_SORT_FIELDS)[number];
 
 export type UnmarkedAttendanceQuery = {

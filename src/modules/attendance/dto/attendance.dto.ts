@@ -253,7 +253,7 @@ export class UnmarkedAttendanceQueryDto {
   @Max(100)
   pageSize: number = 20;
 
-  @ApiPropertyOptional({ enum: UNMARKED_SORT_FIELDS, description: "Column to sort by. Defaults to employeeId." })
+  @ApiPropertyOptional({ enum: UNMARKED_SORT_FIELDS, description: "Column to sort by. Defaults to employeeId, then date." })
   @IsOptional()
   @IsIn(UNMARKED_SORT_FIELDS)
   sortBy?: UnmarkedSortField;

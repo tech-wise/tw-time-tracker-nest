@@ -332,7 +332,7 @@ export class AttendanceService {
   // Expected working days in range with no attendance row, for employed (non-leaver) staff.
   // Defaults: current month start..today; while still on/before the grace day of a new month, includes the previous month (e.g. Dec visible through 2 Jan).
   // Dates past the edit deadline are omitted (locked). Weekends and company holidays are excluded.
-  // Anti-join + pagination run in SQL so only employees with gaps are counted and paged.
+  // Anti-join + pagination run in SQL so unmarked employee-date rows are counted and paged.
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
     const today = this.calendar.today();
     const defaults = defaultUnmarkedRange(today);

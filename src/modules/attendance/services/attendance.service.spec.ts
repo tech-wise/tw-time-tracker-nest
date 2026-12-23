@@ -287,7 +287,8 @@ class FakeAttendanceRepository extends AttendanceRepository {
         };
       })
       .filter((row) => row.unmarkedDates.length > 0)
-      .sort((left, right) => left.employee.employeeId.localeCompare(right.employee.employeeId));
+      .flatMap((row) => row.unmarkedDates.map((date) => ({ employee: row.employee, unmarkedDates: [date] })))
+      .sort((left, right) => left.employee.employeeId.localeCompare(right.employee.employeeId) || left.unmarkedDates[0].localeCompare(right.unmarkedDates[0]));
     const start = (query.page - 1) * query.pageSize;
     return { total: items.length, items: items.slice(start, start + query.pageSize) };
   }

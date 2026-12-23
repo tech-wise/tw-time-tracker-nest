@@ -225,7 +225,7 @@ export class UnmarkedAttendancePageResponse {
   @ApiProperty({ example: 20 })
   pageSize!: number;
 
-  @ApiProperty({ example: 3, description: "Employees on this page who have at least one unmarked weekday." })
+  @ApiProperty({ example: 3, description: "Unmarked employee-date rows matching the filters across all pages." })
   total!: number;
 }
 

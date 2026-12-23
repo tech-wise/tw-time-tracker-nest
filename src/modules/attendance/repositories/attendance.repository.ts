@@ -102,7 +102,7 @@ export abstract class AttendanceRepository {
     statuses?: readonly AttendanceStatus[];
     search?: string;
   }): Promise<{ items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView | null }>; total: number }>;
-  // Employees who still have editable unmarked expected days (anti-join), paginated.
+  // Unmarked employee-date rows (anti-join), paginated.
   abstract listUnmarkedEmployees(query: {
     from: string;
     to: string;
