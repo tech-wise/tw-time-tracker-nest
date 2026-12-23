@@ -218,6 +218,13 @@ export class AttendanceService {
     return id;
   }
 
+  // The stored mark for the company day that contains `punchedAt`, or null when that day is unmarked.
+  async markOn(employeeId: string, punchedAt: Date): Promise<AttendanceEntry | null> {
+    const date = todayIn(this.config.timeZone, punchedAt);
+    const record = await this.attendance.findOnDate(employeeId, date);
+    return record ? entry(record) : null;
+  }
+
   // Biometric DEVICE punch: first of the company day is check-in; second is check-out.
   // Status is derived from ATTENDANCE_RULES (late / early / min duration). Admin MANUAL marking does not use these rules.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {

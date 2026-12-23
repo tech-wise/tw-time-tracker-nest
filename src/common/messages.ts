@@ -31,6 +31,8 @@ export const Messages = {
     bulkMarked: "Attendance marked for the selected employees.",
     commentAuthorOnly: "Only an administrator or the CEO can add a comment.",
     ownCommentDeleteExpired: "You can delete your comment only within 24 hours.",
+    deviceMapSaved: "Device user mapped successfully.",
+    deviceMapRemoved: "Device user map removed.",
   },
   errors: {
     invalidCredentials: "Invalid email or password",

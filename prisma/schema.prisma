@@ -107,6 +107,7 @@ model Employee {
   user             User?
   department       Department                   @relation(fields: [departmentId], references: [id])
   attendance       AttendanceRecord[]
+  deviceMaps       DeviceEmployeeMap[]
   statusHistory    EmployeeStatusChange[]
   salaryRates      SalaryRate[]
   payslips         Payslip[]
@@ -190,6 +191,22 @@ model AttendanceRecord {
   @@unique([employeeId, date])
   @@index([date])
   @@map("attendance_records")
+}
+
+// Maps a ZKTeco user number on one machine to the live employee. The machine sends the user number, not employeeId.
+model DeviceEmployeeMap {
+  id           String   @id @default(uuid()) @db.Uuid
+  deviceSerial String   @map("device_serial") @db.VarChar(64)
+  deviceUserId String   @map("device_user_id") @db.VarChar(32)
+  employeeId   String   @map("employee_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceSerial, deviceUserId])
+  @@index([employeeId])
+  @@map("device_employee_maps")
 }
 
 // Admin/CEO notes on a specific attendance day. Cascades when the attendance row is removed.
