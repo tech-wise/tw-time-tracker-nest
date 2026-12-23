@@ -83,7 +83,7 @@ class FakeAttendanceRepository extends AttendanceRepository {
     departureMinutes?: number;
   }> = [];
 
-  async listDashboardCardRows(query: { card: string; page: number; pageSize: number }) {
+  async listDashboardCardRows(query: { card: string; page: number; pageSize: number; sortBy?: string; sortDir?: string }) {
     this.lastCard = query.card;
     const rows =
       this.cardRows.length > 0
@@ -93,8 +93,15 @@ class FakeAttendanceRepository extends AttendanceRepository {
           : query.card === "late_sitting"
             ? [{ employee, date: "2026-12-21", detail: null, status: "FULL_ONSITE" as const, departureMinutes: 19 * 60 + 15 }]
             : [];
+    const ordered =
+      query.sortBy === "department"
+        ? [...rows].sort((left, right) => {
+            const compared = left.employee.department.name.localeCompare(right.employee.department.name);
+            return query.sortDir === "desc" ? -compared : compared;
+          })
+        : rows;
     const start = (query.page - 1) * query.pageSize;
-    return { total: rows.length, items: rows.slice(start, start + query.pageSize) };
+    return { total: ordered.length, items: ordered.slice(start, start + query.pageSize) };
   }
   async aggregateInsightSeries() {
     return { averageArrivalMinutes: null, averageDepartureMinutes: null, averageDurationMinutes: null, daily: [] };
@@ -247,5 +254,20 @@ describe("DashboardService overtime and late departures", () => {
     assert.equal(first.items.length, 20);
     assert.equal(second.page, 2);
     assert.equal(second.items.length, 2);
+  });
+
+  it("sorts card rows by department across pages", async () => {
+    const { dashboard, repository } = service();
+    repository.cardRows = [
+      { employee: { ...employee, id: "e1", employeeId: "TE001", department: { id: "d2", code: "EN", name: "Engineering" } }, date: "2026-12-23", detail: "Not marked" },
+      { employee: { ...employee, id: "e2", employeeId: "TA001", department: { id: "d1", code: "AD", name: "Administration" } }, date: "2026-12-23", detail: "Not marked" },
+      { employee: { ...employee, id: "e3", employeeId: "TQ001", department: { id: "d3", code: "QA", name: "Quality Assurance" } }, date: "2026-12-23", detail: "Not marked" },
+    ];
+    const first = await dashboard.cardEmployees("today", "unknown", undefined, undefined, 1, 2, "department", "asc");
+    const second = await dashboard.cardEmployees("today", "unknown", undefined, undefined, 2, 2, "department", "asc");
+    assert.equal(first.items[0]?.departmentName, "Administration");
+    assert.equal(first.items[1]?.departmentName, "Engineering");
+    assert.equal(second.items[0]?.departmentName, "Quality Assurance");
+    assert.equal(second.total, 3);
   });
 });

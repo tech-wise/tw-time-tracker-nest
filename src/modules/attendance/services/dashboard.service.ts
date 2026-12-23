@@ -165,6 +165,8 @@ export class DashboardService {
     to?: string,
     page = 1,
     pageSize = 20,
+    sortBy?: string,
+    sortDir?: string,
   ): Promise<DashboardCardEmployees> {
     const range = this.resolveCardPeriod(period, from, to);
     const holidays = await this.holidays.holidaySetInRange(range.from, range.to);
@@ -181,6 +183,8 @@ export class DashboardService {
       standardDayMinutes: standardDayMinutes(),
       page,
       pageSize,
+      sortBy,
+      sortDir,
     });
     const items = result.items.map((row) => {
       if (card === "total" || card === "unknown") {
@@ -232,6 +236,8 @@ export class DashboardService {
     to?: string,
     page = 1,
     pageSize = 20,
+    sortBy?: string,
+    sortDir?: string,
   ): Promise<DashboardInsightEmployees> {
     const range = this.resolveInsightPeriod(period, from, to);
     const result = await this.attendance.listInsightEmployeeAverages({
@@ -241,6 +247,8 @@ export class DashboardService {
       timeZone: this.config.timeZone,
       page,
       pageSize,
+      sortBy,
+      sortDir,
     });
     const items = result.items.map((row) => ({
       ...this.toRow(row.employee, null),

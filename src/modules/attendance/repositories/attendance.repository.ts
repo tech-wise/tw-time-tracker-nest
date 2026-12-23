@@ -128,6 +128,8 @@ export abstract class AttendanceRepository {
     standardDayMinutes: number;
     page: number;
     pageSize: number;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<{
     total: number;
     items: Array<{
@@ -155,6 +157,8 @@ export abstract class AttendanceRepository {
     timeZone: string;
     page: number;
     pageSize: number;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<{ total: number; items: DashboardInsightEmployeeRow[] }>;
   // Marked attendance rows in a date range, newest day first, with employee + department for the log screen.
   abstract listLog(

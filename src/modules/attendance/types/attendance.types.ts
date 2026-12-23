@@ -136,6 +136,10 @@ export const ATTENDANCE_LOG_SORT_FIELDS = [
 export type AttendanceLogSortField = (typeof ATTENDANCE_LOG_SORT_FIELDS)[number];
 export const UNMARKED_SORT_FIELDS = ["date", "employeeId", "name", "department", "designation"] as const;
 export type UnmarkedSortField = (typeof UNMARKED_SORT_FIELDS)[number];
+export const DASHBOARD_CARD_SORT_FIELDS = ["name", "employeeId", "date", "designation", "department", "detail"] as const;
+export type DashboardCardSortField = (typeof DASHBOARD_CARD_SORT_FIELDS)[number];
+export const DASHBOARD_INSIGHT_SORT_FIELDS = ["name", "designation", "department", "value"] as const;
+export type DashboardInsightSortField = (typeof DASHBOARD_INSIGHT_SORT_FIELDS)[number];
 
 export type UnmarkedAttendanceQuery = {
   from?: string;

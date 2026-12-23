@@ -13,11 +13,15 @@ import {
   AttendanceSortDirection,
   AttendanceStatus,
   DASHBOARD_CARD_KEYS,
+  DASHBOARD_CARD_SORT_FIELDS,
   DASHBOARD_INSIGHT_PERIODS,
+  DASHBOARD_INSIGHT_SORT_FIELDS,
   DASHBOARD_PERIODS,
   DashboardCardKey,
+  DashboardCardSortField,
   DashboardInsightMetric,
   DashboardInsightPeriod,
+  DashboardInsightSortField,
   DashboardPeriod,
   UNMARKED_SORT_FIELDS,
   UnmarkedSortField,
@@ -318,6 +322,16 @@ export class DashboardCardEmployeesQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 20;
+
+  @ApiPropertyOptional({ enum: DASHBOARD_CARD_SORT_FIELDS, description: "Column to sort by. Omit to keep the card's default order." })
+  @IsOptional()
+  @IsIn(DASHBOARD_CARD_SORT_FIELDS)
+  sortBy?: DashboardCardSortField;
+
+  @ApiPropertyOptional({ enum: ATTENDANCE_SORT_DIRECTIONS, default: "asc" })
+  @IsOptional()
+  @IsIn(ATTENDANCE_SORT_DIRECTIONS)
+  sortDir?: AttendanceSortDirection;
 }
 
 export class DashboardInsightsQueryDto {
@@ -374,6 +388,16 @@ export class DashboardInsightEmployeesQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 20;
+
+  @ApiPropertyOptional({ enum: DASHBOARD_INSIGHT_SORT_FIELDS, description: "Column to sort by. Omit to keep median value, then employee id." })
+  @IsOptional()
+  @IsIn(DASHBOARD_INSIGHT_SORT_FIELDS)
+  sortBy?: DashboardInsightSortField;
+
+  @ApiPropertyOptional({ enum: ATTENDANCE_SORT_DIRECTIONS, default: "asc" })
+  @IsOptional()
+  @IsIn(ATTENDANCE_SORT_DIRECTIONS)
+  sortDir?: AttendanceSortDirection;
 }
 
 export class AttendanceLogQueryDto {

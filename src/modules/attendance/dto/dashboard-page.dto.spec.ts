@@ -42,4 +42,20 @@ describe("dashboard drill-down page query", () => {
     assert.equal((await validate(low)).length, 0);
     assert.equal((await validate(high)).length, 0);
   });
+
+  it("accepts a department sort and rejects an unknown sort field", async () => {
+    const card = plainToInstance(DashboardCardEmployeesQueryDto, {
+      period: "today",
+      card: "unknown",
+      sortBy: "department",
+      sortDir: "asc",
+    });
+    const insight = plainToInstance(DashboardInsightEmployeesQueryDto, {
+      period: "this_week",
+      metric: "arrival",
+      sortBy: "nope",
+    });
+    assert.equal((await validate(card)).length, 0);
+    assert.equal((await validate(insight)).some((error) => error.property === "sortBy"), true);
+  });
 });

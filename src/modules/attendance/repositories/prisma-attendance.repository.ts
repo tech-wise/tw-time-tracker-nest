@@ -66,6 +66,57 @@ function logOrderBy(
   }
 }
 
+function dashboardSortDir(sortDir?: string): Prisma.Sql {
+  return sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+}
+
+function dashboardCardOrderBy(card: string, sortBy?: string, sortDir?: string): Prisma.Sql {
+  const dir = dashboardSortDir(sortDir);
+  const dateColumn = card === "unknown" ? Prisma.sql`day` : Prisma.sql`date`;
+  switch (sortBy) {
+    case "name":
+      return Prisma.sql`first_name ${dir}, last_name ${dir}, employee_code ASC`;
+    case "employeeId":
+      return Prisma.sql`employee_code ${dir}`;
+    case "date":
+      return card === "total"
+        ? Prisma.sql`employee_code ASC`
+        : Prisma.sql`${dateColumn} ${dir}, employee_code ASC`;
+    case "designation":
+      return Prisma.sql`designation ${dir} NULLS LAST, employee_code ASC`;
+    case "department":
+      return card === "total"
+        ? Prisma.sql`department_name ${dir} NULLS LAST, employee_code ASC`
+        : Prisma.sql`department_name ${dir} NULLS LAST, ${dateColumn} DESC, employee_code ASC`;
+    case "detail":
+      if (card === "late") return Prisma.sql`arrival_minutes ${dir} NULLS LAST, employee_code ASC`;
+      if (card === "overtime") return Prisma.sql`overtime_minutes ${dir} NULLS LAST, employee_code ASC`;
+      if (card === "late_sitting") return Prisma.sql`departure_minutes ${dir} NULLS LAST, employee_code ASC`;
+      if (card === "unknown" || card === "total") return Prisma.sql`employee_code ASC`;
+      return Prisma.sql`status ${dir}, ${dateColumn} DESC, employee_code ASC`;
+    default:
+      if (card === "total") return Prisma.sql`employee_code ASC`;
+      if (card === "unknown") return Prisma.sql`day DESC, employee_code ASC`;
+      return Prisma.sql`date DESC, employee_code ASC`;
+  }
+}
+
+function dashboardInsightOrderBy(sortBy?: string, sortDir?: string): Prisma.Sql {
+  const dir = dashboardSortDir(sortDir);
+  switch (sortBy) {
+    case "name":
+      return Prisma.sql`first_name ${dir}, last_name ${dir}, employee_code ASC`;
+    case "designation":
+      return Prisma.sql`designation ${dir} NULLS LAST, employee_code ASC`;
+    case "department":
+      return Prisma.sql`department_name ${dir} NULLS LAST, employee_code ASC`;
+    case "value":
+      return Prisma.sql`value_minutes ${dir}, employee_code ASC`;
+    default:
+      return Prisma.sql`value_minutes ASC, employee_code ASC`;
+  }
+}
+
 function unmarkedDayOrderBy(sortBy?: UnmarkedSortField, sortDir?: AttendanceSortDirection): Prisma.Sql {
   const dir = sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
   switch (sortBy) {
@@ -842,6 +893,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     standardDayMinutes: number;
     page: number;
     pageSize: number;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<{
     total: number;
     items: Array<{
@@ -889,7 +942,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         }>
       >`
         SELECT * FROM (${filtered}) AS page_rows
-        ORDER BY employee_code ASC
+        ORDER BY ${dashboardCardOrderBy("total", query.sortBy, query.sortDir)}
         LIMIT ${query.pageSize}
         OFFSET ${offset}
       `;
@@ -942,7 +995,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
         }>
       >`
         SELECT * FROM (${filtered}) AS page_rows
-        ORDER BY day DESC, employee_code ASC
+        ORDER BY ${dashboardCardOrderBy("unknown", query.sortBy, query.sortDir)}
         LIMIT ${query.pageSize}
         OFFSET ${offset}
       `;
@@ -1060,7 +1113,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       }>
     >`
       SELECT * FROM (${filtered}) AS page_rows
-      ORDER BY date DESC, employee_code ASC
+      ORDER BY ${dashboardCardOrderBy(query.card, query.sortBy, query.sortDir)}
       LIMIT ${query.pageSize}
       OFFSET ${offset}
     `;
@@ -1199,6 +1252,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     timeZone: string;
     page: number;
     pageSize: number;
+    sortBy?: string;
+    sortDir?: string;
   }): Promise<{ total: number; items: DashboardInsightEmployeeRow[] }> {
     const filtered = Prisma.sql`
       WITH punches AS (
@@ -1266,7 +1321,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
       }>
     >`
       SELECT * FROM (${filtered}) AS page_rows
-      ORDER BY value_minutes ASC, employee_code ASC
+      ORDER BY ${dashboardInsightOrderBy(query.sortBy, query.sortDir)}
       LIMIT ${query.pageSize}
       OFFSET ${(query.page - 1) * query.pageSize}
     `;

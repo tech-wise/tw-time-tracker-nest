@@ -90,10 +90,19 @@ export class AttendanceController {
   @Get("dashboard/employees")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "One page of employees behind a dashboard attendance card" })
-  @ApiDataResponse(200, DashboardCardEmployeesResponse, "One page of rows matching the card for the period, with page, pageSize, and total.")
+  @ApiDataResponse(200, DashboardCardEmployeesResponse, "One page of rows matching the card for the period, with page, pageSize, and total. Optional sortBy and sortDir order the full matching set before the page is cut.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardEmployees(@Query() query: DashboardCardEmployeesQueryDto): Promise<DashboardCardEmployees> {
-    return this.dashboard.cardEmployees(query.period, query.card, query.from, query.to, query.page, query.pageSize);
+    return this.dashboard.cardEmployees(
+      query.period,
+      query.card,
+      query.from,
+      query.to,
+      query.page,
+      query.pageSize,
+      query.sortBy,
+      query.sortDir,
+    );
   }
 
   @Get("dashboard/insights")
@@ -108,10 +117,19 @@ export class AttendanceController {
   @Get("dashboard/insights/employees")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "One page of per-employee averages for an insight metric" })
-  @ApiDataResponse(200, DashboardInsightEmployeesResponse, "One page of employees with a value for arrival, departure, or duration, with page, pageSize, and total.")
+  @ApiDataResponse(200, DashboardInsightEmployeesResponse, "One page of employees with a value for arrival, departure, or duration, with page, pageSize, and total. Optional sortBy and sortDir order the full matching set before the page is cut.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardInsightEmployees(@Query() query: DashboardInsightEmployeesQueryDto): Promise<DashboardInsightEmployees> {
-    return this.dashboard.insightEmployees(query.period, query.metric, query.from, query.to, query.page, query.pageSize);
+    return this.dashboard.insightEmployees(
+      query.period,
+      query.metric,
+      query.from,
+      query.to,
+      query.page,
+      query.pageSize,
+      query.sortBy,
+      query.sortDir,
+    );
   }
 
   @Get("unmarked")
