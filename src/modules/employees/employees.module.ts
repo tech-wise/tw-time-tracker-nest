@@ -5,7 +5,8 @@ import { ConfigModule } from "@nestjs/config";
 import { CompanyCalendarModule } from "../../common/company-calendar";
 import { employeesConfig } from "../../config/employees.config";
 import { AuthModule } from "../auth/auth.module";
-import { DiskAvatarStorage } from "./adapters/avatar-storage";
+import { AvatarStorage, DiskAvatarStorage } from "./adapters/avatar-storage";
+import { PostgresAvatarStorage } from "./adapters/postgres-avatar-storage";
 import { EmployeesController } from "./controllers/employees.controller";
 import { EmployeesRepository } from "./repositories/employees.repository";
 import { PrismaEmployeesRepository } from "./repositories/prisma-employees.repository";
@@ -14,7 +15,11 @@ import { EmployeesService } from "./services/employees.service";
 @Module({
   imports: [CompanyCalendarModule, AuthModule, ConfigModule.forFeature(employeesConfig)],
   controllers: [EmployeesController],
-  providers: [EmployeesService, DiskAvatarStorage, { provide: EmployeesRepository, useClass: PrismaEmployeesRepository }],
+  providers: [
+    EmployeesService,
+    { provide: AvatarStorage, useClass: process.env.VERCEL === "1" ? PostgresAvatarStorage : DiskAvatarStorage },
+    { provide: EmployeesRepository, useClass: PrismaEmployeesRepository },
+  ],
   exports: [EmployeesService],
 })
 export class EmployeesModule {}

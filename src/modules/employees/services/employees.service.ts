@@ -11,7 +11,7 @@ import { nextEmployeeCode } from "../employee-code";
 import { CEO_WORKFORCE_MESSAGES, ROLES_RULES } from "../../../config/roles.rules";
 import { accountWelcomeEmail, PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
-import { DiskAvatarStorage } from "../adapters/avatar-storage";
+import { AvatarStorage } from "../adapters/avatar-storage";
 import { EmployeesRepository } from "../repositories/employees.repository";
 import {
   AvatarFile,
@@ -47,7 +47,7 @@ export class EmployeesService {
     private readonly passwords: PasswordHasher,
     private readonly mail: Mailer,
     private readonly links: PublicLinks,
-    private readonly avatars: DiskAvatarStorage,
+    private readonly avatars: AvatarStorage,
   ) {}
 
   // One page of employees with the filters applied.
@@ -55,7 +55,8 @@ export class EmployeesService {
   async list(query: EmployeeQuery): Promise<EmployeePage> {
     const excludeRoleSlugs = [...new Set([...(query.excludeRoleSlugs ?? []), ROLES_RULES.ceoRoleSlug])];
     const page = await this.employees.list({ ...query, excludeRoleSlugs });
-    return { ...page, items: await Promise.all(page.items.map((item) => this.withAvatar(item))) };
+    const avatarIds = await this.avatars.existingIds(page.items.map((item) => item.id));
+    return { ...page, items: page.items.map((item) => this.withAvatarUrl(item, avatarIds.has(item.id))) };
   }
 
   // True when this employee row is the CEO login (excluded from payroll and workforce lists).
@@ -148,7 +149,7 @@ export class EmployeesService {
   }
 
   // Creates an employee. isAdmin true → also creates an ADMINISTRATOR login (email + temp password); false → employee only (no user).
-  // CEO is never assigned here. Optional avatar is stored on disk after the row exists. Every user is an employee; not every employee is a user.
+  // CEO is never assigned here. Optional avatar is stored after the row exists. Every user is an employee; not every employee is a user.
   async create(command: CreateEmployeeCommand, actorId: string | null, avatar?: AvatarFile | null): Promise<EmployeeView> {
     await this.requireDepartment(command.departmentId);
     this.requireJoiningDateNotFuture(command.joiningDate);
@@ -391,10 +392,11 @@ export class EmployeesService {
   }
 
   private async withAvatar(employee: EmployeeView): Promise<EmployeeView> {
-    return {
-      ...employee,
-      avatarUrl: (await this.avatars.exists(employee.id)) ? this.avatars.publicPath(employee.id) : null,
-    };
+    return this.withAvatarUrl(employee, await this.avatars.exists(employee.id));
+  }
+
+  private withAvatarUrl(employee: EmployeeView, exists: boolean): EmployeeView {
+    return { ...employee, avatarUrl: exists ? this.avatars.publicPath(employee.id) : null };
   }
 
   // Joining today is allowed. A later calendar day is refused so the roster cannot start in the future.
