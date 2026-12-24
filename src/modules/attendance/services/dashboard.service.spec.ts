@@ -125,8 +125,26 @@ class FakeAttendanceRepository extends AttendanceRepository {
   async aggregateDashboardPeriod(): Promise<DashboardPeriodAggregate> {
     return this.periodAggregate;
   }
+  extraDayMarks: Array<{
+    employee: DailyAttendanceEmployee;
+    record: { date: string; status: "FULL_ONSITE" | "HALF_WFH" };
+  }> = [];
+
   async listExtraDayMarks() {
-    return [];
+    return this.extraDayMarks.map((item) => ({
+      employee: item.employee,
+      record: {
+        employeeId: item.employee.id,
+        date: item.record.date,
+        status: item.record.status,
+        note: null,
+        source: "MANUAL" as const,
+        checkInAt: null,
+        checkOutAt: null,
+        markedBy: null,
+        updatedAt: "2026-12-22T00:00:00.000Z",
+      },
+    }));
   }
   async findOnDate() {
     return null;
@@ -255,6 +273,28 @@ describe("DashboardService overtime and late departures", () => {
     assert.equal(first.items.length, 20);
     assert.equal(second.page, 2);
     assert.equal(second.items.length, 2);
+  });
+
+  it("groups Extra Day marks by date for the summary chart", async () => {
+    const { dashboard, repository } = service();
+    repository.extraDayMarks = [
+      { employee: { ...employee, id: "e2", employeeId: "TE002", firstName: "Ali", lastName: "Raza" }, record: { date: "2026-12-20", status: "FULL_ONSITE" } },
+      { employee, record: { date: "2026-12-19", status: "HALF_WFH" } },
+      { employee: { ...employee, id: "e3", employeeId: "TE003", firstName: "Noor", lastName: "Fatima" }, record: { date: "2026-12-20", status: "FULL_ONSITE" } },
+    ];
+    const summary = await dashboard.summary("custom", "2026-12-19", "2026-12-20");
+    assert.equal(summary.extraDays?.series.length, 2);
+    assert.deepEqual(
+      summary.extraDays?.series.map((point) => ({ date: point.date, count: point.count, people: point.people })),
+      [
+        { date: "2026-12-19", count: 1, people: 1 },
+        { date: "2026-12-20", count: 2, people: 2 },
+      ],
+    );
+    assert.deepEqual(
+      summary.extraDays?.series[1]?.employees.map((row) => row.employeeId),
+      ["TE002", "TE003"],
+    );
   });
 
   it("sorts card rows by department across pages", async () => {

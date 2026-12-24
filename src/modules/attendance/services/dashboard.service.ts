@@ -24,6 +24,7 @@ import {
   DashboardCardEmployees,
   DashboardCardKey,
   DashboardEmployeeRow,
+  DashboardExtraDayPoint,
   DashboardInsightEmployees,
   DashboardInsightMetric,
   DashboardInsightPeriod,
@@ -101,6 +102,35 @@ function median(values: number[]): number | null {
   return (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
+function extraDaySeries(items: DashboardEmployeeRow[]): DashboardExtraDayPoint[] {
+  const byDate = new Map<string, DashboardExtraDayPoint>();
+  const ordered = [...items].sort((left, right) => {
+    const byDateValue = (left.date ?? "").localeCompare(right.date ?? "");
+    return byDateValue !== 0 ? byDateValue : left.employeeId.localeCompare(right.employeeId);
+  });
+  for (const item of ordered) {
+    const date = item.date;
+    if (!date) continue;
+    let point = byDate.get(date);
+    if (!point) {
+      point = { date, count: 0, people: 0, employees: [] };
+      byDate.set(date, point);
+    }
+    point.employees.push({
+      id: item.id,
+      employeeId: item.employeeId,
+      firstName: item.firstName,
+      lastName: item.lastName,
+      designation: item.designation,
+      departmentName: item.departmentName,
+      detail: item.detail,
+    });
+    point.count += 1;
+    point.people = new Set(point.employees.map((employee) => employee.id)).size;
+  }
+  return [...byDate.values()];
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -125,7 +155,6 @@ export class DashboardService {
             from: range.from,
             to: range.to,
             holidayDays,
-            limit: 12,
           })
         : Promise.resolve([]),
     ]);
@@ -137,6 +166,9 @@ export class DashboardService {
         ...card,
         delta: card.count - (priorByKey.get(card.key) ?? 0),
       }));
+    const extraDayItems = extraItems.map((item) =>
+      this.toRow(item.employee, labelFor(item.record.status), item.record.date),
+    );
     return {
       period,
       from: range.from,
@@ -151,9 +183,8 @@ export class DashboardService {
         ? {
             from: range.from,
             to: range.to,
-            items: extraItems.map((item) =>
-              this.toRow(item.employee, labelFor(item.record.status), item.record.date),
-            ),
+            items: extraDayItems,
+            series: extraDaySeries(extraDayItems),
           }
         : null,
     };

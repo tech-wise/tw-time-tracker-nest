@@ -334,6 +334,43 @@ export class DashboardEmployeeRowResponse {
   detail?: string | null;
 }
 
+export class DashboardExtraDayEmployeeResponse {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "TE001" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "Sara" })
+  firstName!: string;
+
+  @ApiProperty({ example: "Khan" })
+  lastName!: string;
+
+  @ApiProperty({ example: "Software Engineer" })
+  designation!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: "Engineering" })
+  departmentName!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "Full on-site" })
+  detail?: string | null;
+}
+
+export class DashboardExtraDayPointResponse {
+  @ApiProperty({ example: "2026-12-13" })
+  date!: string;
+
+  @ApiProperty({ example: 3, description: "Extra Day marks on this date." })
+  count!: number;
+
+  @ApiProperty({ example: 3, description: "Unique employees with an Extra Day mark on this date." })
+  people!: number;
+
+  @ApiProperty({ type: [DashboardExtraDayEmployeeResponse], description: "Employees who worked this weekend or holiday." })
+  employees!: DashboardExtraDayEmployeeResponse[];
+}
+
 export class DashboardExtraDaysResponse {
   @ApiProperty({ example: "2026-12-01" })
   from!: string;
@@ -343,6 +380,12 @@ export class DashboardExtraDaysResponse {
 
   @ApiProperty({ type: [DashboardEmployeeRowResponse], description: "Work marks on weekends or company holidays." })
   items!: DashboardEmployeeRowResponse[];
+
+  @ApiProperty({
+    type: [DashboardExtraDayPointResponse],
+    description: "Extra Day counts by date, oldest first, with the employees who worked that day.",
+  })
+  series!: DashboardExtraDayPointResponse[];
 }
 
 export class DashboardSummaryResponse {

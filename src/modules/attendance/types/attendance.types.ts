@@ -247,6 +247,25 @@ export type DashboardMixSlice = {
   percent: number | null;
 };
 
+export type DashboardExtraDayEmployee = {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  designation: string;
+  departmentName: string | null;
+  detail?: string | null;
+};
+
+export type DashboardExtraDayPoint = {
+  date: string;
+  /** Extra Day marks on this date. */
+  count: number;
+  /** Unique employees with an Extra Day mark on this date. */
+  people: number;
+  employees: DashboardExtraDayEmployee[];
+};
+
 export type DashboardSummary = {
   period: DashboardPeriod;
   from: string;
@@ -265,6 +284,8 @@ export type DashboardSummary = {
     from: string;
     to: string;
     items: DashboardEmployeeRow[];
+    /** One point per date that had Extra Day work, oldest first. */
+    series: DashboardExtraDayPoint[];
   } | null;
 };
 

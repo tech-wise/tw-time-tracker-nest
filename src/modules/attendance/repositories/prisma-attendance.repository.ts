@@ -544,9 +544,10 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     from: string;
     to: string;
     holidayDays: readonly string[];
-    limit: number;
+    limit?: number;
   }): Promise<AttendanceLogListResult["items"]> {
     const holidayDays = [...query.holidayDays];
+    const limitSql = query.limit != null ? Prisma.sql`LIMIT ${query.limit}` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<
       Array<{
         employee_uuid: string;
@@ -600,7 +601,7 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
           OR a.date IN (SELECT day FROM holidays)
         )
       ORDER BY a.date DESC, e.employee_id ASC
-      LIMIT ${query.limit}
+      ${limitSql}
     `;
     return rows.map((row) => ({
       record: {

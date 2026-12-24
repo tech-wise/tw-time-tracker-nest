@@ -190,12 +190,13 @@ export abstract class AttendanceRepository {
     officeEndMinutes: number;
     standardDayMinutes: number;
   }): Promise<DashboardPeriodAggregate>;
-  // Extra-day marks with employee payload (for the summary strip), newest first.
+  // Extra-day marks with employee payload (for the summary chart), newest first.
+  // Omit limit to return every Extra Day mark in the range.
   abstract listExtraDayMarks(query: {
     from: string;
     to: string;
     holidayDays: readonly string[];
-    limit: number;
+    limit?: number;
   }): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
