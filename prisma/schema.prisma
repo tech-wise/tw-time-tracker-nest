@@ -105,6 +105,7 @@ model Employee {
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user             User?
+  avatar           EmployeeAvatar?
   department       Department                   @relation(fields: [departmentId], references: [id])
   attendance       AttendanceRecord[]
   statusHistory    EmployeeStatusChange[]
@@ -116,6 +117,15 @@ model Employee {
   @@index([departmentId])
   @@index([employmentStatus])
   @@map("employees")
+}
+
+model EmployeeAvatar {
+  employeeId String   @id @map("employee_id") @db.Uuid
+  mimeType   String   @map("mime_type") @db.VarChar(32)
+  data       Bytes
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("employee_avatars")
 }
 
 // Permanent when ends_on is null; temporary when ends_on is set.

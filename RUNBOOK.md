@@ -158,11 +158,13 @@ Login-code emails include an **Enter your code** button → `{APP_PUBLIC_URL}/ve
 | `APP_PUBLIC_URL` | Links in emails |
 | `APP_TIMEZONE` | “Today” for attendance (default `Asia/Karachi`) |
 | `SMTP_*` | Mailpit on the host |
-| `AVATAR_UPLOAD_DIR` | Optional. On-disk folder for employee avatars (default `uploads/avatars`). Not a DB column. |
+| `AVATAR_UPLOAD_DIR` | Optional. Local avatar folder (default `uploads/avatars`). Vercel uses PostgreSQL. |
 
 Business rules (late/early cutoffs, pay bonus, lockout counts, avatar size/mime) live in `src/config/*.rules.ts`, not `.env`.
 
-Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`). `avatarUrl` includes `?v=` from the file time and size, and avatar downloads send `Cache-Control: private, no-cache`, so a replaced photo is not kept from the previous response.
+Apply Prisma migrations to the production database before deploying the Vercel backend. Vercel stores avatars in the `employee_avatars` table. Local deployments continue to use the configured upload folder.
+
+Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`). `avatarUrl` includes `?v=`, and that version changes when the avatar is replaced. Avatar downloads send `Cache-Control: private, no-cache`, so a replaced photo is not kept from the previous response.
 
 Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches` (timely → `FULL_ONSITE`, late/early → `HALF_ONSITE`, short span → `LEAVE`). Admin MANUAL attendance marks do not use them.
 

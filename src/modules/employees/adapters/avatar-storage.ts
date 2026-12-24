@@ -1,5 +1,4 @@
-// Purpose: Store employee avatars on disk keyed by employee UUID (no employees-table column).
-// Boundary: Validates mime and size against EMPLOYEES_RULES. Does not touch Prisma.
+// Purpose: Define the avatar storage contract and its local disk implementation.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { createReadStream } from "node:fs";
@@ -34,9 +33,16 @@ const MIME_BY_EXT: Record<string, string> = {
 
 const AVATAR_EXTS = ["jpg", "png", "webp"] as const;
 
-@Injectable()
-export class DiskAvatarStorage {
-  constructor(@Inject(employeesConfig.KEY) private readonly config: ConfigType<typeof employeesConfig>) {}
+export abstract class AvatarStorage {
+  abstract exists(employeeId: string): Promise<boolean>;
+  abstract save(employeeId: string, file: AvatarUpload): Promise<void>;
+  abstract remove(employeeId: string): Promise<void>;
+  abstract read(employeeId: string): Promise<StoredAvatar | null>;
+
+  async existingIds(employeeIds: string[]): Promise<Set<string>> {
+    const matches = await Promise.all(employeeIds.map(async (id) => ({ id, exists: await this.exists(id) })));
+    return new Set(matches.filter((match) => match.exists).map((match) => match.id));
+  }
 
   // Version query changes when the file is replaced, so clients do not keep the previous image.
   async publicPath(employeeId: string): Promise<string | null> {
@@ -46,6 +52,26 @@ export class DiskAvatarStorage {
     }
     const info = await stat(found.path);
     return `/api/v1/employees/${employeeId}/avatar?v=${Math.trunc(info.mtimeMs)}-${info.size}`;
+  }
+
+  protected requireAllowed(file: AvatarUpload): void {
+    if (!EMPLOYEES_RULES.avatarMimeTypes.includes(file.mimeType as (typeof EMPLOYEES_RULES.avatarMimeTypes)[number])) {
+      throw new InvalidInputError([{ field: "avatar", message: "avatar must be a JPEG, PNG, or WebP image" }]);
+    }
+    if (file.buffer.length === 0) {
+      throw new InvalidInputError([{ field: "avatar", message: "avatar file is empty" }]);
+    }
+    if (file.buffer.length > EMPLOYEES_RULES.avatarMaxBytes) {
+      throw new InvalidInputError([{ field: "avatar", message: `avatar must be at most ${EMPLOYEES_RULES.avatarMaxBytes} bytes` }]);
+    }
+  }
+
+}
+
+@Injectable()
+export class DiskAvatarStorage extends AvatarStorage {
+  constructor(@Inject(employeesConfig.KEY) private readonly config: ConfigType<typeof employeesConfig>) {
+    super();
   }
 
   async exists(employeeId: string): Promise<boolean> {
@@ -78,18 +104,6 @@ export class DiskAvatarStorage {
       return null;
     }
     return { stream: createReadStream(found.path), mimeType: found.mimeType };
-  }
-
-  private requireAllowed(file: AvatarUpload): void {
-    if (!EMPLOYEES_RULES.avatarMimeTypes.includes(file.mimeType as (typeof EMPLOYEES_RULES.avatarMimeTypes)[number])) {
-      throw new InvalidInputError([{ field: "avatar", message: "avatar must be a JPEG, PNG, or WebP image" }]);
-    }
-    if (file.buffer.length === 0) {
-      throw new InvalidInputError([{ field: "avatar", message: "avatar file is empty" }]);
-    }
-    if (file.buffer.length > EMPLOYEES_RULES.avatarMaxBytes) {
-      throw new InvalidInputError([{ field: "avatar", message: `avatar must be at most ${EMPLOYEES_RULES.avatarMaxBytes} bytes` }]);
-    }
   }
 
   private async ensureDir(): Promise<void> {

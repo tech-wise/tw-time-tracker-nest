@@ -7,7 +7,7 @@ import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError 
 import { ROLES_RULES } from "../../../config/roles.rules";
 import { PublicLinks } from "../../../mail/transactional-email";
 import { Mailer, PasswordHasher } from "../../auth/adapters/ports";
-import { DiskAvatarStorage } from "../adapters/avatar-storage";
+import { AvatarStorage } from "../adapters/avatar-storage";
 import { EmployeesRepository } from "../repositories/employees.repository";
 import {
   CreateEmployeeCommand,
@@ -210,7 +210,7 @@ class FakeMail extends Mailer {
   }
 }
 
-class FakeAvatars {
+class FakeAvatars extends AvatarStorage {
   saved: { id: string; mimeType: string }[] = [];
   removed: string[] = [];
   files = new Map<string, { buffer: Buffer; mimeType: string }>();
@@ -267,7 +267,7 @@ function setup(rows: EmployeeView[] = []): {
     hasher,
     mail,
     new PublicLinks("http://localhost:5173"),
-    avatars as unknown as DiskAvatarStorage,
+    avatars,
   );
   return { service, repository, hasher, mail, avatars };
 }
