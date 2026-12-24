@@ -33,6 +33,14 @@ function requiredSecret(name: string): string {
   return value;
 }
 
+// Comma-separated ZKTeco serials. An empty value accepts no machine.
+export function readZktecoSerials(raw = process.env.ZKTECO_DEVICE_SERIALS): string[] {
+  return (raw ?? "")
+    .split(",")
+    .map((serial) => serial.trim())
+    .filter(Boolean);
+}
+
 export const attendanceConfig = registerAs("attendance", () => ({
   timeZone: readTimeZone(),
   officeStartMinutes: parseClockTime("ATTENDANCE_RULES.officeStart", ATTENDANCE_RULES.officeStart),
@@ -43,4 +51,5 @@ export const attendanceConfig = registerAs("attendance", () => ({
   defaultRangeDays: ATTENDANCE_RULES.defaultRangeDays,
   maxRangeDays: ATTENDANCE_RULES.maxRangeDays,
   deviceWebhookSecret: requiredSecret("DEVICE_WEBHOOK_SECRET"),
+  zktecoSerials: readZktecoSerials(),
 }));

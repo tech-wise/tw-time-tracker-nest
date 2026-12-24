@@ -69,6 +69,29 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   updatedAt!: string;
 }
 
+export class DeviceMapResponse {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "SIMULATED-K50" })
+  deviceSerial!: string;
+
+  @ApiProperty({ example: "1001" })
+  deviceUserId!: string;
+
+  @ApiProperty({ format: "uuid" })
+  employeeId!: string;
+
+  @ApiProperty({ example: "TE2501010" })
+  employeeCode!: string;
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ format: "date-time" })
+  updatedAt!: string;
+}
+
 export class DevicePunchResponse {
   @ApiProperty({ enum: ["IN", "OUT"], example: "IN" })
   punch!: "IN" | "OUT";

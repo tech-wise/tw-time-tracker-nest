@@ -1,5 +1,5 @@
 // Purpose: Wrap a successful JSON body as { success, requestId, message, data }.
-// Boundary: 204 responses and bodies already sent, including /metrics, are left unchanged. Controllers that return ControllerResult keep their own message; otherwise create/update/delete use the common catalog strings.
+// Boundary: 204 responses, bodies already sent, /metrics, and /iclock plain-text replies are left unchanged. Controllers that return ControllerResult keep their own message; otherwise create/update/delete use the common catalog strings.
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Observable, map } from "rxjs";
@@ -13,7 +13,8 @@ export class ResponseEnvelopeInterceptor implements NestInterceptor {
     return next.handle().pipe(
       map((data: unknown) => {
         const response = context.switchToHttp().getResponse<Response>();
-        if (response.headersSent || response.statusCode === 204 || data === undefined) {
+        const request = context.switchToHttp().getRequest<Request>();
+        if (response.headersSent || response.statusCode === 204 || data === undefined || request.path.startsWith("/iclock")) {
           return data;
         }
         if (isControllerResult(data)) {

@@ -98,6 +98,28 @@ export type DevicePunchResult = {
   attendance: AttendanceEntry;
 };
 
+export type DeviceEmployeeMapView = {
+  id: string;
+  deviceSerial: string;
+  deviceUserId: string;
+  employeeId: string;
+  employeeCode: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UpsertDeviceEmployeeMapCommand = {
+  deviceSerial: string;
+  deviceUserId: string;
+  employeeId: string;
+};
+
+export type ZktecoAttlogLine = {
+  deviceUserId: string;
+  punchedAt: Date;
+  raw: string;
+};
+
 export type AttendanceSummary = Record<AttendanceStatus, number>;
 
 export type EmployeeAttendance = {
