@@ -123,6 +123,7 @@ model EmployeeAvatar {
   employeeId String   @id @map("employee_id") @db.Uuid
   mimeType   String   @map("mime_type") @db.VarChar(32)
   data       Bytes
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@map("employee_avatars")

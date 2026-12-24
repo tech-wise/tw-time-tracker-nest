@@ -38,20 +38,17 @@ export abstract class AvatarStorage {
   abstract save(employeeId: string, file: AvatarUpload): Promise<void>;
   abstract remove(employeeId: string): Promise<void>;
   abstract read(employeeId: string): Promise<StoredAvatar | null>;
+  // Version query changes when the avatar is replaced, so clients do not keep the previous image.
+  abstract publicPath(employeeId: string): Promise<string | null>;
 
   async existingIds(employeeIds: string[]): Promise<Set<string>> {
     const matches = await Promise.all(employeeIds.map(async (id) => ({ id, exists: await this.exists(id) })));
     return new Set(matches.filter((match) => match.exists).map((match) => match.id));
   }
 
-  // Version query changes when the file is replaced, so clients do not keep the previous image.
-  async publicPath(employeeId: string): Promise<string | null> {
-    const found = await this.findPath(employeeId);
-    if (!found) {
-      return null;
-    }
-    const info = await stat(found.path);
-    return `/api/v1/employees/${employeeId}/avatar?v=${Math.trunc(info.mtimeMs)}-${info.size}`;
+  async publicPaths(employeeIds: string[]): Promise<Map<string, string>> {
+    const entries = await Promise.all(employeeIds.map(async (id) => [id, await this.publicPath(id)] as const));
+    return new Map(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null));
   }
 
   protected requireAllowed(file: AvatarUpload): void {
@@ -76,6 +73,15 @@ export class DiskAvatarStorage extends AvatarStorage {
 
   async exists(employeeId: string): Promise<boolean> {
     return (await this.findPath(employeeId)) !== null;
+  }
+
+  async publicPath(employeeId: string): Promise<string | null> {
+    const found = await this.findPath(employeeId);
+    if (!found) {
+      return null;
+    }
+    const info = await stat(found.path);
+    return `/api/v1/employees/${employeeId}/avatar?v=${Math.trunc(info.mtimeMs)}-${info.size}`;
   }
 
   async save(employeeId: string, file: AvatarUpload): Promise<void> {

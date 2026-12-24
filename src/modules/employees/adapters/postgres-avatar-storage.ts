@@ -26,6 +26,25 @@ export class PostgresAvatarStorage extends AvatarStorage {
     return new Set(avatars.map((avatar) => avatar.employeeId));
   }
 
+  async publicPath(employeeId: string): Promise<string | null> {
+    const avatar = await this.prisma.employeeAvatar.findUnique({
+      where: { employeeId },
+      select: { updatedAt: true },
+    });
+    return avatar ? `/api/v1/employees/${employeeId}/avatar?v=${avatar.updatedAt.getTime()}` : null;
+  }
+
+  async publicPaths(employeeIds: string[]): Promise<Map<string, string>> {
+    if (employeeIds.length === 0) {
+      return new Map();
+    }
+    const avatars = await this.prisma.employeeAvatar.findMany({
+      where: { employeeId: { in: employeeIds } },
+      select: { employeeId: true, updatedAt: true },
+    });
+    return new Map(avatars.map((avatar) => [avatar.employeeId, `/api/v1/employees/${avatar.employeeId}/avatar?v=${avatar.updatedAt.getTime()}`]));
+  }
+
   async save(employeeId: string, file: AvatarUpload): Promise<void> {
     this.requireAllowed(file);
     const content = { data: new Uint8Array(file.buffer), mimeType: file.mimeType };
