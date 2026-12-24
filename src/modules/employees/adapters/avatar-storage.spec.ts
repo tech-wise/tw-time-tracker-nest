@@ -24,7 +24,7 @@ describe("DiskAvatarStorage", () => {
   it("saves a jpeg and reports exists and public path", async () => {
     await storage.save("e1", { buffer: Buffer.from([0xff, 0xd8, 0xff]), mimeType: "image/jpeg" });
     assert.equal(await storage.exists("e1"), true);
-    assert.equal(storage.publicPath("e1"), "/api/v1/employees/e1/avatar");
+    assert.match((await storage.publicPath("e1")) ?? "", /^\/api\/v1\/employees\/e1\/avatar\?v=\d+-\d+$/);
     const read = await storage.read("e1");
     assert.equal(read?.mimeType, "image/jpeg");
     assert.deepEqual(read?.buffer, Buffer.from([0xff, 0xd8, 0xff]));
@@ -32,10 +32,12 @@ describe("DiskAvatarStorage", () => {
 
   it("replaces a previous file when saving again", async () => {
     await storage.save("e2", { buffer: Buffer.from("png-bytes"), mimeType: "image/png" });
+    const firstPath = await storage.publicPath("e2");
     await storage.save("e2", { buffer: Buffer.from("webp-bytes"), mimeType: "image/webp" });
     const read = await storage.read("e2");
     assert.equal(read?.mimeType, "image/webp");
     assert.deepEqual(read?.buffer, Buffer.from("webp-bytes"));
+    assert.notEqual(await storage.publicPath("e2"), firstPath);
   });
 
   it("rejects an unsupported mime type and an oversize file", async () => {
@@ -50,5 +52,6 @@ describe("DiskAvatarStorage", () => {
     await storage.remove("e4");
     assert.equal(await storage.exists("e4"), false);
     assert.equal(await storage.read("e4"), null);
+    assert.equal(await storage.publicPath("e4"), null);
   });
 });

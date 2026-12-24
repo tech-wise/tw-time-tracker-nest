@@ -162,7 +162,7 @@ Login-code emails include an **Enter your code** button → `{APP_PUBLIC_URL}/ve
 
 Business rules (late/early cutoffs, pay bonus, lockout counts, avatar size/mime) live in `src/config/*.rules.ts`, not `.env`.
 
-Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`).
+Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`). `avatarUrl` includes `?v=` from the file time and size, and avatar downloads send `Cache-Control: private, no-cache`, so a replaced photo is not kept from the previous response.
 
 Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches` (timely → `FULL_ONSITE`, late/early → `HALF_ONSITE`, short span → `LEAVE`). Admin MANUAL attendance marks do not use them.
 

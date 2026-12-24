@@ -37,7 +37,7 @@ export type EmployeeView = {
   // Login user id when a User row shares this email; null when the employee has no login.
   userId: string | null;
   emergencyContact: EmergencyContactView | null;
-  // Derived from disk storage; null when no avatar file exists. Not a column on employees.
+  // Derived from disk storage, with a version query that changes when the file is replaced. Null when no avatar file exists. Not a column on employees.
   avatarUrl: string | null;
   createdAt: string;
   updatedAt: string;

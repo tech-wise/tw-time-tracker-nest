@@ -84,8 +84,8 @@ export class EmployeeResponse implements EmployeeView {
   @ApiProperty({
     nullable: true,
     type: String,
-    example: "/api/v1/employees/3f1c0b4e-6a2d-4f7a-9c1e-8b0d2a6e5f41/avatar",
-    description: "Path to GET the avatar when one was uploaded. null when none. Not stored on the employees table.",
+    example: "/api/v1/employees/3f1c0b4e-6a2d-4f7a-9c1e-8b0d2a6e5f41/avatar?v=1735000000000-5625",
+    description: "Path to GET the avatar when one was uploaded. The v query changes when the file is replaced. null when none. Not stored on the employees table.",
   })
   avatarUrl!: string | null;
 

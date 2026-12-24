@@ -100,7 +100,7 @@ export class EmployeesController {
   ): Promise<void> {
     const file = await this.employees.readAvatar(id, req.auth.user.role.slug);
     res.setHeader("Content-Type", file.mimeType);
-    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("Cache-Control", "private, no-cache");
     res.send(file.buffer);
   }
 

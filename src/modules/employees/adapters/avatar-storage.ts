@@ -3,7 +3,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { createReadStream } from "node:fs";
-import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { employeesConfig } from "../../../config/employees.config";
@@ -38,8 +38,14 @@ const AVATAR_EXTS = ["jpg", "png", "webp"] as const;
 export class DiskAvatarStorage {
   constructor(@Inject(employeesConfig.KEY) private readonly config: ConfigType<typeof employeesConfig>) {}
 
-  publicPath(employeeId: string): string {
-    return `/api/v1/employees/${employeeId}/avatar`;
+  // Version query changes when the file is replaced, so clients do not keep the previous image.
+  async publicPath(employeeId: string): Promise<string | null> {
+    const found = await this.findPath(employeeId);
+    if (!found) {
+      return null;
+    }
+    const info = await stat(found.path);
+    return `/api/v1/employees/${employeeId}/avatar?v=${Math.trunc(info.mtimeMs)}-${info.size}`;
   }
 
   async exists(employeeId: string): Promise<boolean> {

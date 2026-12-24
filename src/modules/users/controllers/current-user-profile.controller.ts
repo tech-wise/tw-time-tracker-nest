@@ -56,7 +56,7 @@ export class CurrentUserProfileController {
   async getAvatar(@Req() req: AuthenticatedRequest, @Res({ passthrough: false }) res: Response): Promise<void> {
     const file = await this.users.readOwnAvatar(req.auth.user.id);
     res.setHeader("Content-Type", file.mimeType);
-    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("Cache-Control", "private, no-cache");
     res.send(file.buffer);
   }
 

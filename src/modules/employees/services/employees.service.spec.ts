@@ -215,8 +215,12 @@ class FakeAvatars {
   removed: string[] = [];
   files = new Map<string, { buffer: Buffer; mimeType: string }>();
 
-  publicPath(employeeId: string): string {
-    return `/api/v1/employees/${employeeId}/avatar`;
+  async publicPath(employeeId: string): Promise<string | null> {
+    const file = this.files.get(employeeId);
+    if (!file) {
+      return null;
+    }
+    return `/api/v1/employees/${employeeId}/avatar?v=${file.buffer.length}`;
   }
   async exists(employeeId: string): Promise<boolean> {
     return this.files.has(employeeId);
@@ -316,20 +320,20 @@ describe("EmployeesService.create and update", () => {
     const { service, avatars } = setup();
     const created = await service.create(command, null, { buffer: Buffer.from("img"), mimeType: "image/png" });
     assert.deepEqual(avatars.saved, [{ id: "new", mimeType: "image/png" }]);
-    assert.equal(created.avatarUrl, "/api/v1/employees/new/avatar");
+    assert.equal(created.avatarUrl, "/api/v1/employees/new/avatar?v=3");
   });
 
   it("replaces the avatar on update without other field changes", async () => {
     const { service, avatars } = setup([employee("e1", null)]);
     const updated = await service.update("e1", {}, { buffer: Buffer.from("img"), mimeType: "image/jpeg" });
     assert.deepEqual(avatars.saved, [{ id: "e1", mimeType: "image/jpeg" }]);
-    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar");
+    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar?v=3");
   });
 
   it("lets a signed-in user update and clear their own avatar", async () => {
     const { service, avatars } = setup([employee("e1", "u-self")]);
     const updated = await service.updateOwnAvatar("u-self", { buffer: Buffer.from("img"), mimeType: "image/png" });
-    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar");
+    assert.equal(updated.avatarUrl, "/api/v1/employees/e1/avatar?v=3");
     assert.deepEqual(avatars.saved, [{ id: "e1", mimeType: "image/png" }]);
     const cleared = await service.removeOwnAvatar("u-self");
     assert.equal(cleared.avatarUrl, null);

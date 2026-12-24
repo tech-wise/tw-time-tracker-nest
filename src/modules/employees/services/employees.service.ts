@@ -393,7 +393,7 @@ export class EmployeesService {
   private async withAvatar(employee: EmployeeView): Promise<EmployeeView> {
     return {
       ...employee,
-      avatarUrl: (await this.avatars.exists(employee.id)) ? this.avatars.publicPath(employee.id) : null,
+      avatarUrl: await this.avatars.publicPath(employee.id),
     };
   }
 
