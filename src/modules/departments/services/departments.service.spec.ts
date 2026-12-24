@@ -3,40 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConflictError, NotFoundError } from "../../../common/domain-errors";
-import { DepartmentsRepository } from "../repositories/departments.repository";
-import { CreateDepartmentCommand, DepartmentView, UpdateDepartmentCommand } from "../types";
 import { DepartmentsService } from "./departments.service";
-
-const engineering: DepartmentView = { id: "d1", code: "TE", name: "Engineering", createdAt: "2026-12-15T00:00:00.000Z", updatedAt: "2026-12-15T00:00:00.000Z" };
-
-class FakeDepartmentsRepository extends DepartmentsRepository {
-  removed: string[] = [];
-  updates: UpdateDepartmentCommand[] = [];
-
-  constructor(private readonly employees: number) {
-    super();
-  }
-
-  async list(): Promise<DepartmentView[]> {
-    return [engineering];
-  }
-  async findById(id: string): Promise<DepartmentView | null> {
-    return id === engineering.id ? engineering : null;
-  }
-  async create(input: CreateDepartmentCommand): Promise<DepartmentView> {
-    return { ...engineering, ...input };
-  }
-  async update(_id: string, input: UpdateDepartmentCommand): Promise<DepartmentView> {
-    this.updates.push(input);
-    return { ...engineering, ...input };
-  }
-  async remove(id: string): Promise<void> {
-    this.removed.push(id);
-  }
-  async countEmployees(): Promise<number> {
-    return this.employees;
-  }
-}
+import { engineering, FakeDepartmentsRepository } from "./departments-test-support";
 
 describe("DepartmentsService", () => {
   it("refuses to delete a department that still has employees", async () => {

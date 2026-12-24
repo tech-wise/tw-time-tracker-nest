@@ -1,5 +1,5 @@
 // Purpose: List the database operations attendance services may call.
-// Boundary: No SQL. PrismaAttendanceRepository is the only implementation. Day-board, unmarked, dashboard card, and insight paths join employees in SQL so filters/aggregates stay in the database.
+// Boundary: No SQL. PrismaAttendanceRepository is the only implementation and delegates to the Prisma query files. Day-board, unmarked, dashboard card, and insight paths join employees in SQL so filters/aggregates stay in the database.
 import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
