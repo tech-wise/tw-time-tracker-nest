@@ -112,6 +112,7 @@ export const deviceConfig = {
   defaultRangeDays: 30,
   maxRangeDays: 366,
   deviceWebhookSecret: "x".repeat(32),
+  zktecoSerials: [] as string[],
 };
 
 export function record(
