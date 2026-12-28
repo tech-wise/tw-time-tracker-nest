@@ -57,7 +57,12 @@ import { ParseIsoDatePipe } from "./iso-date.pipe";
 const signedIn = { status: 401, description: "The access cookie is missing or expired." };
 const needsPermission = (slug: string) => ({ status: 403, description: `The role lacks ${slug}, or a password change is required first.` });
 const badInput = { status: 400, description: "An id is not a UUID, a date is not a real YYYY-MM-DD date, the date is in the future, or a field failed validation." };
-const leaver = { status: 409, description: "The employee has resigned or been terminated, so their attendance is closed." };
+const leaver = { status: 409, description: "The employee has resigned or been terminated and was not employed on this date." };
+const formerEdit = { status: 403, description: "The employee has resigned or been terminated and the role lacks attendance.read_former." };
+
+function canReadFormer(req: AuthenticatedRequest): boolean {
+  return req.auth.user.permissions.some((permission) => permission.slug === "attendance.read_former");
+}
 const noEmployee = { status: 404, description: "No employee has this id." };
 
 @ApiTags("attendance")
@@ -222,8 +227,7 @@ export class EmployeeAttendanceController {
     { status: 403, description: "The employee has resigned or been terminated and the role lacks attendance.read_former." },
   ])
   forEmployee(@Param("id", ParseUUIDPipe) id: string, @Query() query: EmployeeAttendanceQueryDto, @Req() req: AuthenticatedRequest): Promise<EmployeeAttendance> {
-    const canReadFormer = req.auth.user.permissions.some((permission) => permission.slug === "attendance.read_former");
-    return this.attendance.forEmployee(id, canReadFormer, query.from, query.to);
+    return this.attendance.forEmployee(id, canReadFormer(req), query.from, query.to);
   }
 
   @Get(":date/comments")
@@ -315,7 +319,7 @@ export class EmployeeAttendanceController {
     AttendanceEntryResponse,
     "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00. Late/early/min-duration cutoffs apply only to device punches. Marking the same date again replaces the earlier mark.",
   )
-  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
   async mark(
     @Param("id", ParseUUIDPipe) id: string,
     @Param("date", new ParseIsoDatePipe()) date: string,
@@ -332,7 +336,7 @@ export class EmployeeAttendanceController {
         checkInTime: body.checkInTime,
         checkOutTime: body.checkOutTime,
         markedById: req.auth.user.id,
-      }),
+      }, canReadFormer(req)),
     );
   }
 
@@ -340,9 +344,13 @@ export class EmployeeAttendanceController {
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Remove an employee's mark for a date" })
   @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked. Comments on that day are removed with it.", Messages.common.deleted)
-  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No employee has this id, or the date has no mark." }, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
-  async unmark(@Param("id", ParseUUIDPipe) id: string, @Param("date", new ParseIsoDatePipe()) date: string): Promise<ControllerResult<Record<string, never>>> {
-    await this.attendance.unmark(id, date);
+  @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No employee has this id, or the date has no mark." }, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
+  async unmark(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<ControllerResult<Record<string, never>>> {
+    await this.attendance.unmark(id, date, canReadFormer(req));
     return crudDeleted();
   }
 }

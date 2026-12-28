@@ -10,6 +10,8 @@ export const permissions: PermissionRecord[] = [
   "permissions.read",
   "roles.manage",
   "roles.read",
+  "salary.manage",
+  "salary.read",
 ].map((slug) => ({ id: `id-${slug}`, slug, description: slug }));
 
 export const ceoLocked = [...ROLES_RULES.ceoLockedPermissionSlugs];

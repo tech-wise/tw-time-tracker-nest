@@ -200,7 +200,7 @@ export abstract class AttendanceRepository {
   }): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
-  // Creates or replaces the device mark for the day (in only, or in and out).
+  // Creates or completes the device mark for the day (in only, or in and out). Fails when the day changed since it was read, including a MANUAL mark.
   abstract writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView>;
   // Null when there is no attendance row for that employee and date.
   abstract findRecordId(employeeId: string, date: string): Promise<string | null>;

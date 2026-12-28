@@ -30,6 +30,7 @@ export class SalaryRatesService {
 
   // The new rate starts on effectiveFrom (default today) and the open rate ends the day before.
   // The start must be after the open rate's start, so earlier rows are never rewritten. The same amount and currency again is refused.
+  // Without a currency, a change keeps the open rate's currency and a first rate uses the default.
   async set(employeeId: string, command: SetSalaryRateCommand, setByUserId: string, viewerRoleSlug?: string): Promise<SalaryRateView> {
     await this.employees.get(employeeId, viewerRoleSlug);
     await this.employees.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noSalary);
@@ -38,9 +39,9 @@ export class SalaryRatesService {
       throw new InvalidInputError([{ field: "amount", message: "amount must be greater than 0, with at most 10 whole digits and 2 decimals" }]);
     }
     const amount = formatMoney(cents);
-    const currencyCode = command.currencyCode ?? DEFAULT_CURRENCY;
     const effectiveFrom = command.effectiveFrom ?? this.calendar.today();
     const open = await this.salary.findOpenRate(employeeId);
+    const currencyCode = command.currencyCode ?? open?.currencyCode ?? DEFAULT_CURRENCY;
     if (open) {
       if (effectiveFrom <= open.effectiveFrom) {
         throw new InvalidInputError([{ field: "effectiveFrom", message: `effectiveFrom must be after the current rate's start date ${open.effectiveFrom}` }]);

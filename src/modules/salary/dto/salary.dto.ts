@@ -17,7 +17,7 @@ export class SetSalaryRateDto {
   @Matches(/^\d{1,10}(\.\d{1,2})?$/, { message: "amount must be a decimal with up to 10 whole digits and 2 decimals" })
   amount!: string;
 
-  @ApiPropertyOptional({ example: DEFAULT_CURRENCY, description: `Three-letter ISO code. Defaults to ${DEFAULT_CURRENCY}.` })
+  @ApiPropertyOptional({ example: DEFAULT_CURRENCY, description: `Three-letter ISO code. Defaults to the current rate's currency, or ${DEFAULT_CURRENCY} for a first rate.` })
   @IsOptional()
   @Transform(upper)
   @IsString()

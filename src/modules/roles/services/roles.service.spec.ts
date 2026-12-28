@@ -54,7 +54,25 @@ describe("RolesService.replacePermissions", () => {
       "id-permissions.read",
       "id-roles.manage",
       "id-roles.read",
+      "id-salary.manage",
+      "id-salary.read",
     ]);
+  });
+
+  it("refuses to grant salary permissions to a non-CEO role", async () => {
+    for (const slug of ["salary.read", "salary.manage"]) {
+      const repository = new FakeRolesRepository([role("admin", true, [])], {}, 1);
+      await assert.rejects(new RolesService(repository).replacePermissions("admin", ["employees.read", slug]), ConflictError);
+      assert.equal(repository.replaced, null);
+    }
+  });
+
+  it("refuses to remove salary permissions from the CEO role", async () => {
+    for (const slug of ["salary.read", "salary.manage"]) {
+      const repository = new FakeRolesRepository([role("ceo", true, ceoLocked)], {}, 1);
+      await assert.rejects(new RolesService(repository).replacePermissions("ceo", ceoLocked.filter((held) => held !== slug)), ConflictError);
+      assert.equal(repository.replaced, null);
+    }
   });
 
   it("refuses to remove permissions.assign when no other active user holds it", async () => {

@@ -11,6 +11,7 @@ import { HolidaysService } from "../services/holidays.service";
 import { CompanyHolidayView } from "../types/holiday.types";
 
 const signedIn = [{ status: 401, description: "The access cookie is missing or expired." }];
+const locked = { status: 409, description: "The date is past the attendance edit deadline, or its payroll month is finalized." };
 const needsPermission = (slug: string) => ({ status: 403, description: `The role lacks ${slug}, or a password change is required first.` });
 
 @ApiTags("holidays")
@@ -38,7 +39,7 @@ export class HolidaysController {
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Create or update a company holiday by date" })
   @ApiDataResponse(200, HolidayResponse, "The holiday after upsert. A new date returns the creation message; an existing date returns the update message.")
-  @ApiErrorResponses([{ status: 400, description: "A field failed validation." }, ...signedIn, needsPermission("attendance.manage")])
+  @ApiErrorResponses([{ status: 400, description: "A field failed validation." }, ...signedIn, needsPermission("attendance.manage"), locked])
   async upsert(@Body() body: UpsertHolidayDto): Promise<ControllerResult<CompanyHolidayView>> {
     const result = await this.holidays.upsert(body);
     return result.created ? crudCreated(result.holiday) : crudUpdated(result.holiday);
@@ -53,6 +54,7 @@ export class HolidaysController {
     ...signedIn,
     needsPermission("attendance.manage"),
     { status: 404, description: "No holiday on this date." },
+    locked,
   ])
   async remove(@Param("date") date: string): Promise<ControllerResult<Record<string, never>>> {
     await this.holidays.remove(date);

@@ -1,4 +1,4 @@
-// Purpose: Run the attendance use cases: mark, remove, read one employee's days, read one day for everyone, and apply a device punch. Employees who have left are left out of the day view, closed to changes, and readable only with attendance.read_former.
+// Purpose: Run the attendance use cases: mark, remove, read one employee's days, read one day for everyone, and apply a device punch. Employees who have left are left out of the day view, readable only with attendance.read_former, and manually correctable only on days they were employed and only with that permission.
 // Boundary: Looks employees up through EmployeesService, never their tables. Decides the default dates and the range limit. Device cutoffs come from attendanceConfig. Does not know HTTP or SQL.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
@@ -10,6 +10,7 @@ import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
 import { CEO_WORKFORCE_MESSAGES } from "../../../config/roles.rules";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { HolidaysService } from "../../holidays/services/holidays.service";
+import { employmentIntervals, isEmployedOn } from "../../employees/employment-intervals";
 import { EmployeeView, LEFT_STATUSES } from "../../employees/types";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { AttendanceRepository } from "../repositories/attendance.repository";
@@ -108,8 +109,9 @@ export class AttendanceService {
   // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
   // Omitted times become 09:00–18:00, except leave or an active ATTENDANCE_WITHOUT_TIMES exception (null times). Marking the same day again replaces the earlier mark.
   // Future dates cannot be marked. Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
-  async mark(command: MarkAttendanceCommand): Promise<AttendanceEntry> {
-    await this.requireAttendanceRecordable(command.employeeId, command.date, command.status);
+  // A leaver's day may be corrected only when canEditFormer is true and the employee was employed on that date.
+  async mark(command: MarkAttendanceCommand, canEditFormer = false): Promise<AttendanceEntry> {
+    await this.requireAttendanceRecordable(command.employeeId, command.date, canEditFormer);
     this.requireEditableDate(command.date);
     const allowEmptyTimes =
       command.status === "LEAVE" ||
@@ -151,7 +153,7 @@ export class AttendanceService {
           }),
         );
       } catch (error) {
-        if (error instanceof NotFoundError || error instanceof ConflictError) {
+        if (error instanceof NotFoundError || error instanceof ConflictError || error instanceof PermissionDeniedError) {
           skipped.push({ employeeId, reason: error.message });
           continue;
         }
@@ -162,8 +164,8 @@ export class AttendanceService {
   }
 
   // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
-  async unmark(employeeId: string, date: string): Promise<void> {
-    await this.requireAttendanceRecordable(employeeId, date, null);
+  async unmark(employeeId: string, date: string, canEditFormer = false): Promise<void> {
+    await this.requireAttendanceRecordable(employeeId, date, canEditFormer);
     this.requireEditableDate(date);
     if (!(await this.attendance.remove(employeeId, date))) {
       throw new NotFoundError("Attendance record");
@@ -230,6 +232,7 @@ export class AttendanceService {
 
   // Biometric DEVICE punch: first of the company day is check-in; second is check-out.
   // Status is derived from ATTENDANCE_RULES (late / early / min duration). Admin MANUAL marking does not use these rules.
+  // A punch never replaces a MANUAL mark and follows the same date limits as manual marks. A repeat scan soon after check-in is ignored.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
     const employee = await this.resolveDeviceEmployee(command);
     await this.employees.requireNotCeoOperational(employee.id, CEO_WORKFORCE_MESSAGES.noAttendance);
@@ -237,7 +240,11 @@ export class AttendanceService {
       throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
     }
     const date = todayIn(this.config.timeZone, command.punchedAt);
+    this.requireEditableDate(date);
     const existing = await this.attendance.findOnDate(employee.id, date);
+    if (existing?.source === "MANUAL") {
+      throw new ConflictError("This day has a manual attendance mark, so a device punch cannot change it");
+    }
     const punchMinutes = minutesInZone(command.punchedAt, this.config.timeZone);
     const rules = {
       lateAfterMinutes: this.config.lateAfterMinutes,
@@ -262,6 +269,10 @@ export class AttendanceService {
     }
 
     const checkInAt = new Date(existing.checkInAt);
+    // A punch before the stored check-in is also ignored, so it cannot close the day.
+    if (command.punchedAt.getTime() - checkInAt.getTime() < ATTENDANCE_RULES.repeatScanMinutes * 60_000) {
+      return { punch: "IGNORED", attendance: entry(existing) };
+    }
     const checkInMinutes = minutesInZone(checkInAt, this.config.timeZone);
     const status = deriveDeviceStatus(checkInMinutes, punchMinutes, rules);
     const record = await this.attendance.writeDevicePunch({
@@ -400,16 +411,20 @@ export class AttendanceService {
     }
   }
 
-  // Refuses a change to the attendance of an employee who has resigned or been terminated.
-  private async requireActive(employeeId: string): Promise<void> {
-    if (hasLeft(await this.employees.get(employeeId))) {
-      throw new ConflictError("The employee has left, so their attendance is closed. Change the employee status first to reopen it");
-    }
-  }
-
-  private async requireAttendanceRecordable(employeeId: string, _date: string, _status: AttendanceStatus | null): Promise<void> {
+  // Active employees may be marked on any editable date. A leaver needs canEditFormer and a date inside their employment.
+  private async requireAttendanceRecordable(employeeId: string, date: string, canEditFormer: boolean): Promise<void> {
     await this.employees.requireNotCeoOperational(employeeId, CEO_WORKFORCE_MESSAGES.noAttendance);
-    await this.requireActive(employeeId);
+    const employee = await this.employees.get(employeeId);
+    if (!hasLeft(employee)) {
+      return;
+    }
+    if (!canEditFormer) {
+      throw new PermissionDeniedError("The attendance of an employee who has left can be changed only with attendance.read_former");
+    }
+    const history = (await this.employees.statusHistoryFor([employeeId])).get(employeeId) ?? [];
+    if (!isEmployedOn(employmentIntervals(employee.joiningDate, history), date)) {
+      throw new ConflictError(`The employee was not employed on ${date}, so that day's attendance cannot be changed`);
+    }
   }
 
   // Resolves the employee from employee code and/or email. At least one is required; both must name the same person when both are sent.

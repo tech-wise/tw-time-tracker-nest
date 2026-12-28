@@ -93,8 +93,13 @@ export type DevicePunchCommand = {
   punchedAt: Date;
 };
 
+export const DEVICE_PUNCH_KINDS = ["IN", "OUT", "IGNORED"] as const;
+
+export type DevicePunchKind = (typeof DEVICE_PUNCH_KINDS)[number];
+
+// IGNORED is a repeat scan soon after check-in; the attendance is returned unchanged.
 export type DevicePunchResult = {
-  punch: "IN" | "OUT";
+  punch: DevicePunchKind;
   attendance: AttendanceEntry;
 };
 

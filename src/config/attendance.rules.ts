@@ -15,11 +15,13 @@ export const ATTENDANCE_RULES = {
   earlyLeaveBefore: "18:00",
   // DEVICE only: in/out span at most this many minutes counts as leave for the day.
   minDurationMinutes: 120,
+  // DEVICE only: a punch within this many minutes of check-in is a repeat scan and is ignored.
+  repeatScanMinutes: 5,
   // Default employee attendance window when from/to are omitted (days before today, inclusive of today → 31 calendar days).
   defaultRangeDays: 30,
   // Hard cap on from..to span for GET employee attendance.
   maxRangeDays: 366,
-  // Manual mark/unmark for a calendar day stays open through this day-of-month in the following month
+  // Attendance marks, device punches, and holiday edits for a calendar day stays open through this day-of-month in the following month
   // (December days editable through 2 January; locked from 3 January).
   unmarkedEditGraceDay: 2,
   // PUT /attendance/bulk: max distinct employee ids in one request (matches list pageSize max).
@@ -34,6 +36,7 @@ export const ATTENDANCE_RULES = {
   lateAfter: string;
   earlyLeaveBefore: string;
   minDurationMinutes: number;
+  repeatScanMinutes: number;
   defaultRangeDays: number;
   maxRangeDays: number;
   unmarkedEditGraceDay: number;

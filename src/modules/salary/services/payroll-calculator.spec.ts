@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AttendanceStatus } from "../../attendance/types";
+import { formatMoney } from "./money";
 import { calculatePay } from "./payroll-calculator";
 import { input, marksFor, WEEKDAYS } from "./payroll-calculator-test-support";
 
@@ -119,7 +120,7 @@ describe("calculatePay", () => {
   });
 
   it("leaves out the days before the joining date and skips the bonus for a mid-month joiner", () => {
-    const result = calculatePay(input({ employedFrom: "2026-11-16" }));
+    const result = calculatePay(input({ employment: [{ from: "2026-11-16", until: null }] }));
     assert.deepEqual(result, {
       workingDays: 21,
       payableDays: 11,
@@ -130,10 +131,29 @@ describe("calculatePay", () => {
   });
 
   it("leaves out the leaving day and every day after it and skips the bonus", () => {
-    const result = calculatePay(input({ employedUntil: "2026-11-10" }));
+    const result = calculatePay(input({ employment: [{ from: "2025-01-01", until: "2026-11-10" }] }));
     assert.equal(result.payableDays, 6);
     assert.equal(result.extraDays, 0);
     assert.equal(result.netCents, 600_000);
+  });
+
+  it("leaves out the gap before a rehire and skips the bonus", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    for (const day of WEEKDAYS.filter((date) => date >= "2026-11-09" && date < "2026-11-16")) {
+      marks.delete(day);
+    }
+    const result = calculatePay(
+      input({
+        marks,
+        employment: [
+          { from: "2025-01-01", until: "2026-11-09" },
+          { from: "2026-11-16", until: null },
+        ],
+      }),
+    );
+    // 5 weekdays before leaving and 11 after returning. The unmarked gap is neither paid nor deducted.
+    assert.equal(result.payableDays, 16);
+    assert.equal(result.unpaidDays, 5);
   });
 
   it("ignores LEAVE marks on a weekend for deductions and Extra Days", () => {
@@ -214,6 +234,46 @@ describe("calculatePay", () => {
       extraDays: 1,
       netCents: 2_000_000,
     });
+  });
+
+  it("does not sandwich the weekend when Friday is before the joining date", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-09", "LEAVE");
+    marks.set("2026-11-10", "LEAVE");
+    // Monday is the first leave (free) and Tuesday deducts. 16 employed weekdays.
+    const result = calculatePay(input({ marks, employment: [{ from: "2026-11-07", until: null }] }));
+    assert.equal(result.payableDays, 15);
+  });
+
+  it("does not sandwich the weekend when Monday is on or after the leaving day", () => {
+    const marks = marksFor(WEEKDAYS, "FULL_ONSITE");
+    marks.set("2026-11-06", "LEAVE");
+    marks.set("2026-11-09", "LEAVE");
+    // Friday is the only leave and is free. 5 employed weekdays.
+    const result = calculatePay(input({ marks, employment: [{ from: "2025-01-01", until: "2026-11-09" }] }));
+    assert.equal(result.payableDays, 5);
+  });
+
+  it("caps deductions at the employed working days so a short employment cannot go negative", () => {
+    // August 2026 starts on a Saturday. Saturday is free, then Sunday and Monday would deduct 2 from 1 employed weekday.
+    const marks = new Map<string, AttendanceStatus>([
+      ["2026-07-31", "LEAVE"],
+      ["2026-08-03", "LEAVE"],
+    ]);
+    const employment = [{ from: "2025-01-01", until: "2026-08-04" }];
+    const result = calculatePay(input({ month: 8, marks, employment }));
+    assert.equal(result.payableDays, 0);
+    assert.equal(result.netCents, 0);
+    assert.equal(formatMoney(result.netCents), "0.00");
+
+    // Extra Day pay is added after the cap.
+    marks.set("2026-08-04", "FULL_ONSITE");
+    const withExtra = calculatePay(
+      input({ month: 8, marks, employment: [{ from: "2025-01-01", until: "2026-08-05" }], holidays: new Set(["2026-08-04"]) }),
+    );
+    assert.equal(withExtra.payableDays, 1);
+    assert.equal(withExtra.extraDays, 1);
   });
 
   it("leaveOnly: sandwich weekend days count as further leaves", () => {
@@ -339,7 +399,7 @@ describe("calculatePay", () => {
   });
 
   it("pays nothing when the employee was not employed in the month", () => {
-    assert.equal(calculatePay(input({ employedFrom: "2026-12-01" })).netCents, 0);
+    assert.equal(calculatePay(input({ employment: [{ from: "2026-12-01", until: null }] })).netCents, 0);
   });
 
   it("leaveOnly: unmarked weekdays still get full pay and the bonus when there is no leave", () => {

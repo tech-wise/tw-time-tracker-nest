@@ -24,10 +24,10 @@ export class DeviceWebhookController {
   @ApiOperation({ summary: "Record a biometric punch (first = in, second = out)" })
   @ApiDataResponse(201, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules.")
   @ApiErrorResponses([
-    { status: 400, description: "Neither employeeCode nor email was sent, they disagree, or punchedAt is not ISO-8601." },
+    { status: 400, description: "Neither employeeCode nor email was sent, they disagree, or punchedAt is not ISO-8601 or is on a future date." },
     { status: 401, description: "x-device-secret is missing or wrong." },
     { status: 404, description: "No employee matches the code or email." },
-    { status: 409, description: "The employee has left, or already has check-in and check-out for today." },
+    { status: 409, description: "The employee has left, already has check-in and check-out, has a manual mark that day, or the day is past the attendance edit deadline." },
   ])
   async punch(@Body() body: DevicePunchDto): Promise<ControllerResult<DevicePunchResult>> {
     return ok(

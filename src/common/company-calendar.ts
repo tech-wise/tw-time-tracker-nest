@@ -8,6 +8,9 @@ import { todayIn } from "./calendar";
 export abstract class CompanyCalendar {
   // Today's date as YYYY-MM-DD in the company time zone.
   abstract today(): string;
+
+  // The company date, as YYYY-MM-DD, on which `instant` falls.
+  abstract dateOf(instant: Date): string;
 }
 
 export class ConfiguredCompanyCalendar extends CompanyCalendar {
@@ -17,6 +20,10 @@ export class ConfiguredCompanyCalendar extends CompanyCalendar {
 
   today(): string {
     return todayIn(this.timeZone);
+  }
+
+  dateOf(instant: Date): string {
+    return todayIn(this.timeZone, instant);
   }
 }
 

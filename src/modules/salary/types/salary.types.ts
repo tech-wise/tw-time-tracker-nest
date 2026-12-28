@@ -2,6 +2,7 @@
 // Boundary: No Prisma models and no HTTP types. Money travels as a decimal string with two places ("50000.00"), never as a float. Dates are YYYY-MM-DD strings.
 import { SALARY_RULES } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";
+import { EmploymentInterval } from "../../employees/employment-intervals";
 
 export const PAYROLL_STATUSES = ["DRAFT", "FINALIZED"] as const;
 
@@ -97,14 +98,25 @@ export type SkippedEmployee = {
   reason: SkipReason;
 };
 
+// The period, its payslips, and the employees the last full calculation left out.
 export type PayrollPeriodDetail = {
   period: PayrollPeriodView;
   items: PayslipView[];
+  skipped: SkippedEmployee[];
 };
 
-// What creating or recalculating a period returns: the period, its payslips, and the employees that got none.
-export type PayrollRun = PayrollPeriodDetail & {
-  skipped: SkippedEmployee[];
+export type PayrollRun = PayrollPeriodDetail;
+
+// What a full calculation stores beside its payslips.
+export type FullCalculation = {
+  fingerprint: string;
+  skipped: { employeeId: string; reason: SkipReason }[];
+};
+
+// What finalizing checked. The period is frozen only while it still holds exactly this.
+export type CheckedCalculation = {
+  fingerprint: string;
+  payslipIds: string[];
 };
 
 // Perfect-attendance bonus + Extra Day pay multipliers from company policy.
@@ -118,9 +130,8 @@ export type PayInput = {
   year: number;
   month: number;
   baseCents: number;
-  employedFrom: string;
-  // The first day the employee is no longer employed, or null while still employed.
-  employedUntil: string | null;
+  // Spans of employment from the status history. Only days inside a span are paid.
+  employment: readonly EmploymentInterval[];
   marks: ReadonlyMap<string, AttendanceStatus>;
   today: string;
   policy: PayPolicy;

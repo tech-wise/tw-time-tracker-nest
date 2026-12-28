@@ -225,13 +225,22 @@ export class PrismaAttendanceRecords {
       checkInAt: command.checkInAt,
       checkOutAt: command.checkOutAt,
     };
-    const row = await this.prisma.attendanceRecord.upsert({
-      where: { employeeId_date: { employeeId: command.employeeId, date } },
-      create: { employeeId: command.employeeId, date, ...values },
-      update: values,
-      include: withMarker,
+    const key = { employeeId: command.employeeId, date };
+    return this.prisma.$transaction(async (tx) => {
+      // Only the device row the caller read is updated, so a MANUAL mark or a concurrent punch is never overwritten.
+      const updated = await tx.attendanceRecord.updateMany({
+        where: { ...key, source: "DEVICE", checkInAt: command.checkOutAt ? command.checkInAt : null, checkOutAt: null },
+        data: values,
+      });
+      if (updated.count === 0) {
+        if (command.checkOutAt) {
+          throw new Error("The attendance day changed while the device punch was being stored");
+        }
+        // Fails on the unique key when another row appeared in the meantime.
+        return recordView(await tx.attendanceRecord.create({ data: { ...key, ...values }, include: withMarker }));
+      }
+      return recordView(await tx.attendanceRecord.findUniqueOrThrow({ where: { employeeId_date: key }, include: withMarker }));
     });
-    return recordView(row);
   }
 
   async findRecordId(employeeId: string, date: string): Promise<string | null> {

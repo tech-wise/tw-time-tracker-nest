@@ -14,6 +14,16 @@ describe("SalaryRatesService.set", () => {
     assert.deepEqual([rate.amount, rate.currencyCode, rate.effectiveFrom, rate.effectiveTo, rate.setByUserId], ["150000.00", "PKR", "2026-12-15", null, "u1"]);
   });
 
+  it("keeps the current rate's currency when an update leaves currencyCode out", async () => {
+    const { service } = setup();
+    await service.set("e1", { amount: "2000", currencyCode: "USD", effectiveFrom: "2026-01-01" }, "u1");
+    const updated = await service.set("e1", { amount: "2500", effectiveFrom: "2026-06-01" }, "u1");
+    assert.equal(updated.currencyCode, "USD");
+    await assert.rejects(service.set("e1", { amount: "2500", effectiveFrom: "2026-07-01" }, "u1"), ConflictError);
+    const switched = await service.set("e1", { amount: "700000", currencyCode: "PKR", effectiveFrom: "2026-08-01" }, "u1");
+    assert.equal(switched.currencyCode, "PKR");
+  });
+
   it("keeps the old rate as history when the salary changes", async () => {
     const { service } = setup();
     await service.set("e1", { amount: "150000", effectiveFrom: "2026-01-01" }, "u1");

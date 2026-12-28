@@ -112,6 +112,7 @@ model Employee {
   statusHistory    EmployeeStatusChange[]
   salaryRates      SalaryRate[]
   payslips         Payslip[]
+  skippedPayroll   PayrollSkippedEmployee[]
   emergencyContact EmployeeEmergencyContact?
   exceptions       EmployeeException[]
 
@@ -397,9 +398,12 @@ model PayrollPeriod {
   finalizedAt   DateTime? @map("finalized_at") @db.Timestamptz(6)
   finalizedById String?   @map("finalized_by_user_id") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // Hash of the inputs of the last full calculation. Null until a full calculation has run.
+  calculationFingerprint String? @map("calculation_fingerprint") @db.Char(64)
 
   finalizedBy User?     @relation(fields: [finalizedById], references: [id], onDelete: SetNull)
   payslips    Payslip[]
+  skipped     PayrollSkippedEmployee[]
 
   @@unique([year, month])
   @@map("payroll_periods")
@@ -436,4 +440,18 @@ model Payslip {
   @@unique([employeeId, payrollPeriodId])
   @@index([payrollPeriodId])
   @@map("payslips")
+}
+
+// Employees left out of the last full calculation of a period.
+model PayrollSkippedEmployee {
+  payrollPeriodId String @map("payroll_period_id") @db.Uuid
+  employeeId      String @map("employee_id") @db.Uuid
+  reason          String @db.VarChar(30)
+
+  period   PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Cascade)
+  employee Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([payrollPeriodId, employeeId])
+  @@index([employeeId])
+  @@map("payroll_skipped_employees")
 }

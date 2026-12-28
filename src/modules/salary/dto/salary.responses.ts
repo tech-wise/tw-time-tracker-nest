@@ -162,6 +162,9 @@ export class PayrollPeriodDetailResponse implements PayrollPeriodDetail {
 
   @ApiProperty({ type: [PayslipResponse], description: "Ordered by employee id." })
   items!: PayslipResponse[];
+
+  @ApiProperty({ type: [SkippedEmployeeResponse], description: "Employed employees the last full calculation left out because no salary rate applies." })
+  skipped!: SkippedEmployeeResponse[];
 }
 
 export class PayrollRunResponse implements PayrollRun {

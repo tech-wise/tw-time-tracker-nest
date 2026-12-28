@@ -22,5 +22,7 @@ describe("money", () => {
     assert.equal(formatMoney(5_000_050), "50000.50");
     assert.equal(formatMoney(7), "0.07");
     assert.equal(formatMoney(0), "0.00");
+    assert.equal(formatMoney(-250), "-2.50");
+    assert.equal(formatMoney(-50), "-0.50");
   });
 });

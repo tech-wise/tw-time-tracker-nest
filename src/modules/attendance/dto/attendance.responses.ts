@@ -4,6 +4,8 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { EmployeeDepartmentResponse } from "../../employees/dto/employees.responses";
 import {
   ATTENDANCE_SOURCES,
+  DEVICE_PUNCH_KINDS,
+  DevicePunchKind,
   ATTENDANCE_STATUSES,
   AttendanceCommentAuthor,
   AttendanceCommentView,
@@ -93,8 +95,8 @@ export class DeviceMapResponse {
 }
 
 export class DevicePunchResponse {
-  @ApiProperty({ enum: ["IN", "OUT"], example: "IN" })
-  punch!: "IN" | "OUT";
+  @ApiProperty({ enum: DEVICE_PUNCH_KINDS, example: "IN", description: "IGNORED is a repeat scan soon after check-in. The attendance is unchanged." })
+  punch!: DevicePunchKind;
 
   @ApiProperty({ type: AttendanceEntryResponse })
   attendance!: AttendanceEntryResponse;

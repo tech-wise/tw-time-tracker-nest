@@ -1,19 +1,23 @@
 // Purpose: Shared in-memory payroll fakes for PayrollService specs.
 // Boundary: Stands in for PostgreSQL, employees, attendance, holidays, and the clock. No HTTP.
 import assert from "node:assert/strict";
-import { CompanyCalendar } from "../../../common/company-calendar";
+import { CompanyCalendar, ConfiguredCompanyCalendar } from "../../../common/company-calendar";
 import { NotFoundError } from "../../../common/domain-errors";
 import { eachDay, isWeekend } from "../../../common/calendar";
 import { AttendanceService } from "../../attendance/services/attendance.service";
 import { EmployeesService } from "../../employees/services/employees.service";
-import { EmployeeStatusChange, EmployeeView } from "../../employees/types";
+import { EmployeeStatusChange, EmployeeView, EmploymentStatus } from "../../employees/types";
 import { SalaryRepository } from "../repositories/salary.repository";
-import { NewPayslip, NewSalaryRate, PayrollPeriodView, PayslipView, SalaryRateView } from "../types";
+import { CheckedCalculation, FullCalculation, NewPayslip, NewSalaryRate, PayrollPeriodView, PayslipView, SalaryRateView, SkippedEmployee } from "../types";
 import { PayrollService } from "./payroll.service";
 
 export class FixedCalendar extends CompanyCalendar {
   today(): string {
     return "2026-12-15";
+  }
+
+  dateOf(instant: Date): string {
+    return new ConfiguredCompanyCalendar("Asia/Karachi").dateOf(instant);
   }
 }
 
@@ -37,39 +41,54 @@ export function employee(id: string, joiningDate: string, status: EmployeeView["
   };
 }
 
-const people = [employee("a", "2025-01-01"), employee("b", "2025-01-01"), employee("c", "2026-12-01"), employee("d", "2025-01-01", "RESIGNED")];
+export function statusChange(employeeId: string, fromStatus: EmploymentStatus | null, status: EmploymentStatus, effectiveDate: string): EmployeeStatusChange {
+  return { id: `h-${employeeId}-${effectiveDate}`, employeeId, fromStatus, status, effectiveDate, reason: null, changedById: null, createdAt: "" };
+}
 
-const employees = {
-  get: async (id: string) => {
-    const found = people.find((person) => person.id === id);
-    if (!found) {
-      throw new NotFoundError("Employee");
-    }
-    return found;
-  },
-  list: async (query: { page: number; pageSize: number }) => ({ items: people, page: query.page, pageSize: query.pageSize, total: people.length }),
-  isCeo: async () => false,
-  statusHistory: async (id: string): Promise<EmployeeStatusChange[]> => [
-    { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
-  ],
-  statusHistoryFor: async (ids: string[]): Promise<Map<string, EmployeeStatusChange[]>> => {
-    const map = new Map<string, EmployeeStatusChange[]>();
-    for (const id of ids) {
-      map.set(id, [
-        { id: "h", employeeId: id, fromStatus: "PERMANENT", status: "RESIGNED", effectiveDate: "2026-11-10", reason: null, changedById: null, createdAt: "" },
-      ]);
-    }
-    return map;
-  },
-  hasActiveException: async () => false,
-  employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
-} as unknown as EmployeesService;
+export type Roster = {
+  people: EmployeeView[];
+  histories: Map<string, EmployeeStatusChange[]>;
+};
+
+function roster(): Roster {
+  const people = [employee("a", "2025-01-01"), employee("b", "2025-01-01"), employee("c", "2026-12-01"), employee("d", "2025-01-01", "RESIGNED")];
+  const histories = new Map(people.map((person) => [person.id, [statusChange(person.id, null, "PERMANENT", person.joiningDate)]]));
+  histories.get("d")!.push(statusChange("d", "PERMANENT", "RESIGNED", "2026-11-10"));
+  return { people, histories };
+}
+
+function employeesOf({ people, histories }: Roster): EmployeesService {
+  return {
+    get: async (id: string) => {
+      const found = people.find((person) => person.id === id);
+      if (!found) {
+        throw new NotFoundError("Employee");
+      }
+      return found;
+    },
+    list: async (query: { page: number; pageSize: number }) => ({ items: people, page: query.page, pageSize: query.pageSize, total: people.length }),
+    isCeo: async () => false,
+    statusHistoryFor: async (ids: string[]): Promise<Map<string, EmployeeStatusChange[]>> => {
+      const map = new Map<string, EmployeeStatusChange[]>();
+      for (const id of ids) {
+        const rows = histories.get(id);
+        if (rows) {
+          map.set(id, rows);
+        }
+      }
+      return map;
+    },
+    hasActiveException: async () => false,
+    employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
+  } as unknown as EmployeesService;
+}
 
 const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !isWeekend(day));
 
 export const markLoads: Array<{ from: string; to: string }> = [];
 
-const attendance = {
+function attendanceOf(overrides: Map<string, string>): AttendanceService {
+  return {
   forEmployee: async (id: string, canReadFormer: boolean, from: string, to: string) => {
     assert.equal(canReadFormer, true);
     const days = eachDay(from, to).filter((day) => !isWeekend(day));
@@ -88,14 +107,15 @@ const attendance = {
     for (const id of ids) {
       byEmployee.set(
         id,
-        new Map(days.map((date) => [date, id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE"])),
+        new Map(days.map((date) => [date, overrides.get(`${id}:${date}`) ?? (id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE")])),
       );
     }
     return byEmployee;
   },
 } as unknown as AttendanceService;
+}
 
-function rate(employeeId: string, amount: string): SalaryRateView {
+export function rate(employeeId: string, amount: string): SalaryRateView {
   return { id: `rate-${employeeId}`, employeeId, amount, currencyCode: "PKR", effectiveFrom: "2025-01-01", effectiveTo: null, setByUserId: "u1", createdAt: "" };
 }
 
@@ -104,6 +124,9 @@ export class FakeSalaryRepository extends SalaryRepository {
   periods: PayrollPeriodView[] = [];
   payslips: NewPayslip[] = [];
   asked: string[] = [];
+  calculatedAt = new Map<string, string>();
+  fingerprint: string | null = null;
+  skipped: FullCalculation["skipped"] = [];
 
   async listRates(): Promise<SalaryRateView[]> {
     return [];
@@ -127,17 +150,26 @@ export class FakeSalaryRepository extends SalaryRepository {
   async findPeriodByMonth(year: number, month: number): Promise<PayrollPeriodView | null> {
     return this.periods.find((period) => period.year === year && period.month === month) ?? null;
   }
-  async createPeriod(year: number, month: number, payslips: NewPayslip[]): Promise<PayrollPeriodView> {
+  async createPeriod(year: number, month: number, payslips: NewPayslip[], _calculatedAt: Date, full?: FullCalculation): Promise<PayrollPeriodView> {
     this.payslips = payslips;
+    this.fingerprint = full?.fingerprint ?? null;
+    this.skipped = full?.skipped ?? [];
     const period: PayrollPeriodView = { id: `p${this.periods.length + 1}`, year, month, status: "DRAFT", payslipCount: payslips.length, finalizedAt: null, finalizedById: null, createdAt: "" };
     this.periods.push(period);
     return period;
   }
-  async replacePayslips(_id: string, payslips: NewPayslip[]): Promise<void> {
+  async replacePayslips(_id: string, payslips: NewPayslip[], _calculatedAt: Date, full: FullCalculation): Promise<void> {
     this.payslips = payslips;
+    this.fingerprint = full.fingerprint;
+    this.skipped = full.skipped;
+    this.calculatedAt.clear();
   }
   async upsertPayslip(periodId: string, payslip: NewPayslip): Promise<PayslipView> {
     this.payslips = this.payslips.filter((row) => row.employeeId !== payslip.employeeId).concat(payslip);
+    this.skipped = this.skipped.filter((row) => row.employeeId !== payslip.employeeId);
+    return this.view(periodId, payslip);
+  }
+  private view(periodId: string, payslip: NewPayslip): PayslipView {
     const period = this.periods.find((candidate) => candidate.id === periodId)!;
     return {
       id: `slip-${payslip.employeeId}`,
@@ -153,30 +185,51 @@ export class FakeSalaryRepository extends SalaryRepository {
       unpaidDays: payslip.unpaidDays,
       extraDays: payslip.extraDays,
       netAmount: payslip.netAmount,
-      calculatedAt: "2026-12-15T00:00:00.000Z",
+      calculatedAt: this.calculatedAt.get(payslip.employeeId) ?? "2026-12-15T00:00:00.000Z",
     };
   }
-  async finalizePeriod(id: string, userId: string): Promise<PayrollPeriodView> {
+  async findCalculationFingerprint(): Promise<string | null> {
+    return this.fingerprint;
+  }
+  async listSkipped(): Promise<SkippedEmployee[]> {
+    return this.skipped.map((row) => ({
+      employee: { id: row.employeeId, employeeId: `TE${row.employeeId}`, firstName: "First", lastName: "Last" },
+      reason: row.reason,
+    }));
+  }
+  async finalizePeriod(id: string, userId: string, _finalizedAt: Date, checked: CheckedCalculation): Promise<PayrollPeriodView> {
+    assert.equal(checked.fingerprint, this.fingerprint);
     const period = this.periods.find((candidate) => candidate.id === id)!;
     period.status = "FINALIZED";
     period.finalizedById = userId;
     return period;
   }
-  async listPayslips(): Promise<PayslipView[]> {
-    return [];
+  async listPayslips(periodId: string): Promise<PayslipView[]> {
+    return this.payslips.map((payslip) => this.view(periodId, payslip));
   }
   async listPayslipsForEmployee(): Promise<PayslipView[]> {
     return [];
   }
-  async findPayslip(): Promise<PayslipView | null> {
-    return null;
+  async findPayslip(periodId: string, employeeId: string): Promise<PayslipView | null> {
+    const found = this.payslips.find((payslip) => payslip.employeeId === employeeId);
+    return found ? this.view(periodId, found) : null;
   }
 }
 
-export function setup(): { service: PayrollService; repository: FakeSalaryRepository } {
+export function setup(): {
+  service: PayrollService;
+  repository: FakeSalaryRepository;
+  roster: Roster;
+  // Keyed "employeeId:YYYY-MM-DD".
+  marks: Map<string, string>;
+  holidayDates: Set<string>;
+} {
   const repository = new FakeSalaryRepository();
+  const staff = roster();
+  const marks = new Map<string, string>();
+  const holidayDates = new Set<string>();
   const holidays = {
-    holidaySetInRange: async () => new Set<string>(),
+    holidaySetInRange: async () => new Set(holidayDates),
     listInRange: async () => [],
     listMarksInRange: async () => [],
     upsert: async () => {
@@ -185,7 +238,10 @@ export function setup(): { service: PayrollService; repository: FakeSalaryReposi
     remove: async () => undefined,
   };
   return {
-    service: new PayrollService(repository, employees, attendance, new FixedCalendar(), holidays as never),
+    service: new PayrollService(repository, employeesOf(staff), attendanceOf(marks), new FixedCalendar(), holidays as never),
     repository,
+    roster: staff,
+    marks,
+    holidayDates,
   };
 }

@@ -12,6 +12,10 @@ export class FixedCalendar extends CompanyCalendar {
   today(): string {
     return "2026-12-15";
   }
+
+  dateOf(instant: Date): string {
+    return instant.toISOString().slice(0, 10);
+  }
 }
 
 export const employees = {
@@ -61,6 +65,12 @@ export class FakeSalaryRepository extends SalaryRepository {
   async replacePayslips(): Promise<void> {}
   async upsertPayslip(): Promise<never> {
     throw new Error("not used");
+  }
+  async findCalculationFingerprint(): Promise<null> {
+    return null;
+  }
+  async listSkipped(): Promise<never[]> {
+    return [];
   }
   async finalizePeriod(): Promise<never> {
     throw new Error("not used");

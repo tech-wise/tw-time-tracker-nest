@@ -4,7 +4,7 @@ export const EMPLOYMENT_STATUSES = ["PERMANENT", "CONTRACT", "PROBATION", "TERMI
 
 export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
 
-// An employee in one of these has left. Attendance of a leaver is closed, and only a holder of attendance.read_former can read it.
+// An employee in one of these has left. Only a holder of attendance.read_former can read a leaver's attendance or correct days they were employed.
 export const LEFT_STATUSES = ["TERMINATED", "RESIGNED"] as const satisfies readonly EmploymentStatus[];
 
 // A new employee starts in one of these. TERMINATED and RESIGNED arrive later through a status change.

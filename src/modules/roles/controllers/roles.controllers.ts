@@ -80,7 +80,7 @@ export class RolesController {
     {
       status: 409,
       description:
-        "The change would leave no active user with permissions.assign, or it would remove roles.read, roles.manage, permissions.read, or permissions.assign from the CEO role.",
+        "The change would leave no active user with permissions.assign, it would remove roles.read, roles.manage, permissions.read, permissions.assign, salary.read, or salary.manage from the CEO role, or it would grant salary.read or salary.manage to another role.",
     },
   ])
   async replacePermissions(@Param("id", ParseUUIDPipe) id: string, @Body() body: ReplaceRolePermissionsDto): Promise<ControllerResult<RoleDetail>> {

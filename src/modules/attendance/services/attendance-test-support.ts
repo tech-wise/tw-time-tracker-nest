@@ -3,7 +3,7 @@
 import { ConflictError, NotFoundError } from "../../../common/domain-errors";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { EmployeesService } from "../../employees/services/employees.service";
-import { EmployeePage, EmployeeQuery, EmployeeView } from "../../employees/types";
+import { EmployeePage, EmployeeQuery, EmployeeStatusChange, EmployeeView } from "../../employees/types";
 import {
   AttendanceRepository,
   DashboardInsightAggregate,
@@ -92,6 +92,26 @@ export const employees = {
       throw new ConflictError(message);
     }
   },
+  statusHistoryFor: async (ids: string[]): Promise<Map<string, EmployeeStatusChange[]>> => {
+    const change = (employeeId: string, fromStatus: EmployeeStatusChange["fromStatus"], status: EmployeeStatusChange["status"], effectiveDate: string): EmployeeStatusChange => ({
+      id: `h-${employeeId}-${effectiveDate}`,
+      employeeId,
+      fromStatus,
+      status,
+      effectiveDate,
+      reason: null,
+      changedById: null,
+      createdAt: "",
+    });
+    return new Map(
+      ids.map((id) => [
+        id,
+        id === "e3"
+          ? [change(id, null, "PERMANENT", "2026-01-05"), change(id, "PERMANENT", "RESIGNED", "2026-12-10")]
+          : [change(id, null, "PERMANENT", "2026-01-05")],
+      ]),
+    );
+  },
   hasActiveException: async () => false,
   employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
 } as unknown as EmployeesService;
@@ -99,6 +119,10 @@ export const employees = {
 export class FixedCalendar extends CompanyCalendar {
   today(): string {
     return "2026-12-15";
+  }
+
+  dateOf(instant: Date): string {
+    return instant.toISOString().slice(0, 10);
   }
 }
 

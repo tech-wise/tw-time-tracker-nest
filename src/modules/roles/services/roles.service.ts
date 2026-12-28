@@ -67,12 +67,13 @@ export class RolesService {
       throw new InvalidInputError(unknown.map((slug) => ({ field: "permissions", message: `Unknown permission ${slug}` })));
     }
     this.keepCeoRoleAccess(role, wanted);
+    this.keepCeoOnlyPermissions(role, wanted);
     await this.keepOneAssigner(role, wanted);
     await this.roles.replacePermissions(id, wanted.map((slug) => known.get(slug)!.id));
     return this.get(id);
   }
 
-  // The CEO role must always keep role and permission view/manage. Other roles are unaffected.
+  // The CEO role must always keep its locked permissions. Other roles are unaffected.
   private keepCeoRoleAccess(role: RoleDetail, wanted: string[]): void {
     if (role.slug !== ROLES_RULES.ceoRoleSlug) {
       return;
@@ -80,6 +81,17 @@ export class RolesService {
     const missing = ROLES_RULES.ceoLockedPermissionSlugs.filter((slug) => !wanted.includes(slug));
     if (missing.length > 0) {
       throw new ConflictError(`The ${ROLES_RULES.ceoRoleSlug} role must keep ${missing.join(", ")}`);
+    }
+  }
+
+  // Salary permissions belong to the CEO role alone.
+  private keepCeoOnlyPermissions(role: RoleDetail, wanted: string[]): void {
+    if (role.slug === ROLES_RULES.ceoRoleSlug) {
+      return;
+    }
+    const refused = ROLES_RULES.ceoOnlyPermissionSlugs.filter((slug) => wanted.includes(slug));
+    if (refused.length > 0) {
+      throw new ConflictError(`Only the ${ROLES_RULES.ceoRoleSlug} role can hold ${refused.join(", ")}`);
     }
   }
 

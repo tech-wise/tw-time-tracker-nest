@@ -114,7 +114,7 @@ export class PayrollPeriodsController {
   @Get(":id")
   @RequirePermissions("salary.read")
   @ApiOperation({ summary: "Read a payroll period with its payslips" })
-  @ApiDataResponse(200, PayrollPeriodDetailResponse, "The period and its payslips, ordered by employee id.")
+  @ApiDataResponse(200, PayrollPeriodDetailResponse, "The period, its payslips ordered by employee id, and the skipped employees.")
   @ApiErrorResponses([badId, signedIn, needsPermission("salary.read"), noPeriod])
   get(@Param("id", ParseUUIDPipe) id: string): Promise<PayrollPeriodDetail> {
     return this.payroll.getPeriod(id);
@@ -125,7 +125,7 @@ export class PayrollPeriodsController {
   @RequirePermissions("salary.manage")
   @ApiOperation({ summary: "Calculate a DRAFT period again from the current rates and attendance" })
   @ApiDataResponse(200, PayrollRunResponse, "The period with freshly calculated payslips and the skipped employees.")
-  @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is finalized." }])
+  @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is finalized, or it changed at the same moment." }])
   async recalculate(@Param("id", ParseUUIDPipe) id: string): Promise<ControllerResult<PayrollRun>> {
     return crudUpdated(await this.payroll.recalculate(id));
   }
@@ -134,8 +134,8 @@ export class PayrollPeriodsController {
   @HttpCode(200)
   @RequirePermissions("salary.manage")
   @ApiOperation({ summary: "Finalize a DRAFT period after its month has ended" })
-  @ApiDataResponse(200, PayrollPeriodDetailResponse, "The FINALIZED period and its payslips. They are never recalculated.")
-  @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is already finalized, or its month has not ended." }])
+  @ApiDataResponse(200, PayrollPeriodDetailResponse, "The FINALIZED period, its payslips, and the skipped employees. They are never recalculated.")
+  @ApiErrorResponses([badId, signedIn, needsPermission("salary.manage"), noPeriod, { status: 409, description: "The period is already finalized, its month has not ended, or it must be recalculated because a payslip predates the month end, no full calculation has run, or attendance, holidays, salary rates, or employment status changed since." }])
   async finalize(@Param("id", ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest): Promise<ControllerResult<PayrollPeriodDetail>> {
     return crudUpdated(await this.payroll.finalize(id, req.auth.user.id));
   }

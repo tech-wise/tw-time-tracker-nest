@@ -1,14 +1,19 @@
 // Purpose: Company holiday calendar for expected working days and Extra Day detection.
-// Boundary: CRUD + range lookups as a Set of YYYY-MM-DD. Does not know attendance or payroll.
+// Boundary: CRUD + range lookups as a Set of YYYY-MM-DD. Edits follow the attendance edit deadline and are refused in a finalized payroll month. Future holidays are allowed.
 import { Injectable } from "@nestjs/common";
 import { isRealDate } from "../../../common/calendar";
-import { InvalidInputError, NotFoundError } from "../../../common/domain-errors";
-import { HolidaysRepository } from "../repositories/holidays.repository";
+import { CompanyCalendar } from "../../../common/company-calendar";
+import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
+import { isPastUnmarkedEditDeadline, unmarkedEditDeadline } from "../../attendance/services/unmarked-lock";
+import { finalizedMonthError, HolidaysRepository } from "../repositories/holidays.repository";
 import { CompanyHolidayView, UpsertHolidayCommand } from "../types/holiday.types";
 
 @Injectable()
 export class HolidaysService {
-  constructor(private readonly holidays: HolidaysRepository) {}
+  constructor(
+    private readonly holidays: HolidaysRepository,
+    private readonly calendar: CompanyCalendar,
+  ) {}
 
   listInRange(from: string, to: string): Promise<CompanyHolidayView[]> {
     return this.holidays.listInRange(from, to);
@@ -19,7 +24,8 @@ export class HolidaysService {
     return new Set(rows.map((row) => row.date));
   }
 
-  upsert(command: UpsertHolidayCommand): Promise<{ holiday: CompanyHolidayView; created: boolean }> {
+  async upsert(command: UpsertHolidayCommand): Promise<{ holiday: CompanyHolidayView; created: boolean }> {
+    await this.requireEditable(command.date);
     return this.holidays.upsert({ date: command.date, name: command.name.trim() });
   }
 
@@ -27,9 +33,19 @@ export class HolidaysService {
     if (!isRealDate(date)) {
       throw new InvalidInputError([{ field: "date", message: "date must be a real date written as YYYY-MM-DD" }]);
     }
+    await this.requireEditable(date);
     const deleted = await this.holidays.deleteByDate(date);
     if (!deleted) {
       throw new NotFoundError("Holiday");
+    }
+  }
+
+  private async requireEditable(date: string): Promise<void> {
+    if (isPastUnmarkedEditDeadline(date, this.calendar.today())) {
+      throw new ConflictError(`Holidays for ${date.slice(0, 7)} are locked after ${unmarkedEditDeadline(date)}`);
+    }
+    if (await this.holidays.isPayrollMonthFinalized(date)) {
+      throw finalizedMonthError(date);
     }
   }
 }

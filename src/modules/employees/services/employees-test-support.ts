@@ -25,6 +25,10 @@ export class FixedCalendar extends CompanyCalendar {
   today(): string {
     return "2026-12-15";
   }
+
+  dateOf(instant: Date): string {
+    return instant.toISOString().slice(0, 10);
+  }
 }
 
 export function employee(id: string, userId: string | null): EmployeeView {

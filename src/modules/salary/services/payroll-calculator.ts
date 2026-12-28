@@ -2,7 +2,8 @@
 // Boundary: Pure. Reads no database and no clock: today, holidays, and the attendance marks come in.
 // Standard: unmarked expected working days on or before today deduct 1 full day. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
 // Future unmarked days (after today) in an open month do not deduct yet.
-// Sandwich leave: Friday LEAVE plus Monday LEAVE counts the Saturday and Sunday between them as LEAVE for deduction.
+// Sandwich leave: Friday LEAVE plus Monday LEAVE, both while employed, counts the Saturday and Sunday between them as LEAVE for deduction.
+// Total deductions never exceed the employed working days.
 // Perfect-attendance bonus when the month ended, fully employed, zero LEAVE, and zero unmarked expected days:
 //   0 half days → full bonus; exactly 1 half day → half bonus; 2+ half days → no bonus.
 // Extra Day: each work mark on a weekend or company holiday (while employed) adds policy.extraDayPayDays to payable.
@@ -11,6 +12,7 @@ import { addDays, eachDay, isNonWorkingDay, isWeekend, mondayOffset, monthRange 
 import { DEFAULT_PAY_POLICY } from "../../../config/salary.rules";
 import { AttendanceStatus } from "../../attendance/types";
 import { isExtraDayWorkStatus } from "../../attendance/services/extra-day";
+import { EmploymentInterval, isEmployedOn, isEmployedThroughout } from "../../employees/employment-intervals";
 import { PayInput, PayPolicy, PayResult } from "../types";
 
 export { DEFAULT_PAY_POLICY };
@@ -36,14 +38,24 @@ function isHalfDay(status: AttendanceStatus | undefined): boolean {
   return status === "HALF_ONSITE" || status === "HALF_WFH";
 }
 
-// Saturday/Sunday between a Friday LEAVE and the following Monday LEAVE. Marks may sit outside the payroll month.
-function isSandwichWeekendLeave(day: string, marks: ReadonlyMap<string, AttendanceStatus>): boolean {
+// Saturday/Sunday between a Friday LEAVE and the following Monday LEAVE. Marks may sit outside the payroll month,
+// but both Friday and Monday must be employed days.
+function isSandwichWeekendLeave(
+  day: string,
+  marks: ReadonlyMap<string, AttendanceStatus>,
+  employment: readonly EmploymentInterval[],
+): boolean {
   if (!isWeekend(day)) {
     return false;
   }
   const friday = addDays(day, 4 - mondayOffset(day));
   const monday = addDays(friday, 3);
-  return marks.get(friday) === "LEAVE" && marks.get(monday) === "LEAVE";
+  return (
+    marks.get(friday) === "LEAVE" &&
+    marks.get(monday) === "LEAVE" &&
+    isEmployedOn(employment, friday) &&
+    isEmployedOn(employment, monday)
+  );
 }
 
 // Full bonus with zero half days; half bonus with exactly one; none otherwise (leave/unmarked/open month also block).
@@ -91,13 +103,13 @@ export function calculatePay(input: PayInput): PayResult {
   let extraDays = 0;
 
   for (const day of eachDay(first, last)) {
-    const employed = day >= input.employedFrom && (input.employedUntil === null || day < input.employedUntil);
+    const employed = isEmployedOn(input.employment, day);
     if (isNonWorkingDay(day, holidays)) {
       if (employed) {
         const status = input.marks.get(day);
         if (status !== undefined && isExtraDayWorkStatus(status)) {
           extraDays += 1;
-        } else if (isSandwichWeekendLeave(day, input.marks)) {
+        } else if (isSandwichWeekendLeave(day, input.marks, input.employment)) {
           const leaveIndex = leaveCount;
           leaveCount += 1;
           hadLeave = true;
@@ -133,7 +145,7 @@ export function calculatePay(input: PayInput): PayResult {
     deductedHalves += deductionHalves(status, leaveIndex, leaveOnly);
   }
 
-  const fullyEmployed = input.employedFrom <= first && (input.employedUntil === null || input.employedUntil > last);
+  const fullyEmployed = isEmployedThroughout(input.employment, first, last);
   const bonusDays = attendanceBonusDays({
     leaveOnly,
     monthComplete,
@@ -144,7 +156,9 @@ export function calculatePay(input: PayInput): PayResult {
     fullBonusDays: input.policy.perfectAttendanceBonusDays,
   });
   const extraPayDays = extraDays * input.policy.extraDayPayDays;
-  const payableHalves = employedWeekdays * 2 - deductedHalves + bonusDays * 2 + extraPayDays * 2;
+  // Sandwich weekends can deduct more than the employed working days in a short span, so pay is floored at zero.
+  const cappedDeductedHalves = Math.min(deductedHalves, employedWeekdays * 2);
+  const payableHalves = employedWeekdays * 2 - cappedDeductedHalves + bonusDays * 2 + extraPayDays * 2;
   const payableDays = payableHalves / 2;
   const unpaidDays = workingDays - payableDays;
   const netCents = workingDays === 0 ? 0 : roundedQuotient(input.baseCents * payableHalves, workingDays * 2);

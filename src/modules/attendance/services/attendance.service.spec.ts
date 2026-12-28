@@ -150,10 +150,30 @@ describe("AttendanceService.forEmployee", () => {
 });
 
 describe("employees who have left", () => {
-  it("closes marking and removing for everyone", async () => {
+  it("refuses marking and removing without attendance.read_former", async () => {
     const { service: attendance } = service([record("e3", "2026-12-01", "FULL_ONSITE")]);
-    await assert.rejects(attendance.mark({ employeeId: "e3", date: "2026-12-14", status: "FULL_ONSITE", markedById: "u1" }), ConflictError);
-    await assert.rejects(attendance.unmark("e3", "2026-12-01"), ConflictError);
+    await assert.rejects(attendance.mark({ employeeId: "e3", date: "2026-12-02", status: "FULL_ONSITE", markedById: "u1" }), PermissionDeniedError);
+    await assert.rejects(attendance.unmark("e3", "2026-12-01"), PermissionDeniedError);
+  });
+
+  it("lets a holder of attendance.read_former correct days the leaver was employed", async () => {
+    const { service: attendance, repository } = service([record("e3", "2026-12-01", "FULL_ONSITE")]);
+    const marked = await attendance.mark({ employeeId: "e3", date: "2026-12-09", status: "FULL_WFH", markedById: "u1" }, true);
+    assert.equal(marked.status, "FULL_WFH");
+    assert.equal(repository.lastUpsert?.employeeId, "e3");
+    await attendance.unmark("e3", "2026-12-01", true);
+    assert.equal(await repository.findRecordId("e3", "2026-12-01"), null);
+  });
+
+  it("refuses corrections on or after the leaving day and after the edit deadline", async () => {
+    const { service: attendance } = service([record("e3", "2026-12-10", "FULL_ONSITE"), record("e3", "2026-11-10", "FULL_ONSITE")]);
+    await assert.rejects(attendance.mark({ employeeId: "e3", date: "2026-12-10", status: "LEAVE", markedById: "u1" }, true), ConflictError);
+    await assert.rejects(attendance.unmark("e3", "2026-12-10", true), ConflictError);
+    await assert.rejects(
+      attendance.mark({ employeeId: "e3", date: "2026-11-10", status: "LEAVE", markedById: "u1" }, true),
+      (error: unknown) => error instanceof ConflictError && /locked/.test(error.message),
+    );
+    await assert.rejects(attendance.unmark("e3", "2026-11-10", true), (error: unknown) => error instanceof ConflictError && /locked/.test(error.message));
   });
 
   it("shows their days only to a caller who may read former employees", async () => {

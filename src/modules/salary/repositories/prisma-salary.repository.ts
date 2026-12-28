@@ -6,7 +6,7 @@ import { fromDbDate, toDbDate, addDays } from "../../../common/calendar";
 import { ConflictError, NotFoundError } from "../../../common/domain-errors";
 import { isRecordMissing, isUniqueViolation } from "../../../database/prisma-errors";
 import { PrismaService } from "../../../database/prisma.service";
-import { NewPayslip, NewSalaryRate, PayrollPeriodView, PayrollStatus, PayslipView, SalaryRateView } from "../types";
+import { CheckedCalculation, FullCalculation, NewPayslip, NewSalaryRate, PayrollPeriodView, PayrollStatus, PayslipView, SalaryRateView, SkippedEmployee, SkipReason } from "../types";
 import { SalaryRepository } from "./salary.repository";
 
 const withPayslipCount = { _count: { select: { payslips: true } } } satisfies Prisma.PayrollPeriodInclude;
@@ -65,6 +65,31 @@ function payslipView(row: PayslipRow): PayslipView {
 
 function payslipData(periodId: string, calculatedAt: Date, payslip: NewPayslip): Prisma.PayslipCreateManyInput {
   return { ...payslip, payrollPeriodId: periodId, calculatedAt };
+}
+
+// Locks the period row until the transaction ends, so recalculation, single payslips, and finalizing run one at a time.
+async function lockPeriod(tx: Prisma.TransactionClient, periodId: string): Promise<{ status: string; fingerprint: string | null }> {
+  const rows = await tx.$queryRaw<{ status: string; fingerprint: string | null }[]>`
+    SELECT "status", "calculation_fingerprint" AS "fingerprint" FROM "payroll_periods" WHERE "id" = ${periodId}::uuid FOR UPDATE
+  `;
+  const row = rows[0];
+  if (!row) {
+    throw new NotFoundError("Payroll period");
+  }
+  return row;
+}
+
+async function lockDraft(tx: Prisma.TransactionClient, periodId: string): Promise<void> {
+  if ((await lockPeriod(tx, periodId)).status !== "DRAFT") {
+    throw new ConflictError("The payroll period is finalized and cannot be recalculated");
+  }
+}
+
+async function writeSkipped(tx: Prisma.TransactionClient, periodId: string, full: FullCalculation): Promise<void> {
+  await tx.payrollSkippedEmployee.deleteMany({ where: { payrollPeriodId: periodId } });
+  await tx.payrollSkippedEmployee.createMany({
+    data: full.skipped.map((entry) => ({ payrollPeriodId: periodId, employeeId: entry.employeeId, reason: entry.reason })),
+  });
 }
 
 @Injectable()
@@ -134,11 +159,14 @@ export class PrismaSalaryRepository extends SalaryRepository {
   }
 
   // A second period for the same month hits the unique key and becomes ConflictError.
-  async createPeriod(year: number, month: number, payslips: NewPayslip[], calculatedAt: Date): Promise<PayrollPeriodView> {
+  async createPeriod(year: number, month: number, payslips: NewPayslip[], calculatedAt: Date, full?: FullCalculation): Promise<PayrollPeriodView> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const period = await tx.payrollPeriod.create({ data: { year, month } });
+        const period = await tx.payrollPeriod.create({ data: { year, month, calculationFingerprint: full?.fingerprint ?? null } });
         await tx.payslip.createMany({ data: payslips.map((payslip) => payslipData(period.id, calculatedAt, payslip)) });
+        if (full) {
+          await writeSkipped(tx, period.id, full);
+        }
         return periodView(await tx.payrollPeriod.findUniqueOrThrow({ where: { id: period.id }, include: withPayslipCount }));
       });
     } catch (error) {
@@ -146,46 +174,67 @@ export class PrismaSalaryRepository extends SalaryRepository {
     }
   }
 
-  // The status is read inside the transaction, so a period finalized a moment ago is not overwritten.
-  async replacePayslips(periodId: string, payslips: NewPayslip[], calculatedAt: Date): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const period = await tx.payrollPeriod.findUnique({ where: { id: periodId } });
-      if (!period) {
-        throw new NotFoundError("Payroll period");
-      }
-      if (period.status !== "DRAFT") {
-        throw new ConflictError("The payroll period is finalized and cannot be recalculated");
-      }
-      await tx.payslip.deleteMany({ where: { payrollPeriodId: periodId } });
-      await tx.payslip.createMany({ data: payslips.map((payslip) => payslipData(periodId, calculatedAt, payslip)) });
-    });
+  async replacePayslips(periodId: string, payslips: NewPayslip[], calculatedAt: Date, full: FullCalculation): Promise<void> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await lockDraft(tx, periodId);
+        await tx.payslip.deleteMany({ where: { payrollPeriodId: periodId } });
+        await tx.payslip.createMany({ data: payslips.map((payslip) => payslipData(periodId, calculatedAt, payslip)) });
+        await writeSkipped(tx, periodId, full);
+        await tx.payrollPeriod.update({ where: { id: periodId }, data: { calculationFingerprint: full.fingerprint } });
+      });
+    } catch (error) {
+      throw this.translate(error);
+    }
   }
 
   async upsertPayslip(periodId: string, payslip: NewPayslip, calculatedAt: Date): Promise<PayslipView> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await lockDraft(tx, periodId);
+        await tx.payslip.deleteMany({ where: { payrollPeriodId: periodId, employeeId: payslip.employeeId } });
+        await tx.payrollSkippedEmployee.deleteMany({ where: { payrollPeriodId: periodId, employeeId: payslip.employeeId } });
+        const created = await tx.payslip.create({ data: payslipData(periodId, calculatedAt, payslip), include: withPayslipOwners });
+        return payslipView(created);
+      });
+    } catch (error) {
+      throw this.translate(error);
+    }
+  }
+
+  async findCalculationFingerprint(periodId: string): Promise<string | null> {
+    const row = await this.prisma.payrollPeriod.findUnique({ where: { id: periodId }, select: { calculationFingerprint: true } });
+    return row?.calculationFingerprint ?? null;
+  }
+
+  async finalizePeriod(periodId: string, userId: string, finalizedAt: Date, checked: CheckedCalculation): Promise<PayrollPeriodView> {
     return this.prisma.$transaction(async (tx) => {
-      const period = await tx.payrollPeriod.findUnique({ where: { id: periodId } });
-      if (!period) {
-        throw new NotFoundError("Payroll period");
-      }
+      const period = await lockPeriod(tx, periodId);
       if (period.status !== "DRAFT") {
-        throw new ConflictError("The payroll period is finalized and cannot be recalculated");
+        throw new ConflictError("The payroll period is already finalized");
       }
-      await tx.payslip.deleteMany({ where: { payrollPeriodId: periodId, employeeId: payslip.employeeId } });
-      const created = await tx.payslip.create({ data: payslipData(periodId, calculatedAt, payslip), include: withPayslipOwners });
-      return payslipView(created);
+      const payslips = await tx.payslip.findMany({ where: { payrollPeriodId: periodId }, select: { id: true } });
+      const expected = new Set(checked.payslipIds);
+      const samePayslips = payslips.length === expected.size && payslips.every((payslip) => expected.has(payslip.id));
+      if (period.fingerprint !== checked.fingerprint || !samePayslips) {
+        throw new ConflictError("The payroll period changed while it was being finalized. Review it and try again");
+      }
+      const updated = await tx.payrollPeriod.update({
+        where: { id: periodId },
+        data: { status: "FINALIZED", finalizedAt, finalizedById: userId },
+        include: withPayslipCount,
+      });
+      return periodView(updated);
     });
   }
 
-  // The update matches only a DRAFT, so two finalize calls cannot both succeed.
-  async finalizePeriod(periodId: string, userId: string, finalizedAt: Date): Promise<PayrollPeriodView> {
-    const updated = await this.prisma.payrollPeriod.updateMany({
-      where: { id: periodId, status: "DRAFT" },
-      data: { status: "FINALIZED", finalizedAt, finalizedById: userId },
+  async listSkipped(periodId: string): Promise<SkippedEmployee[]> {
+    const rows = await this.prisma.payrollSkippedEmployee.findMany({
+      where: { payrollPeriodId: periodId },
+      include: { employee: { select: { id: true, employeeId: true, firstName: true, lastName: true } } },
+      orderBy: { employee: { employeeId: "asc" } },
     });
-    if (updated.count === 0) {
-      throw new ConflictError("The payroll period is already finalized");
-    }
-    return periodView(await this.prisma.payrollPeriod.findUniqueOrThrow({ where: { id: periodId }, include: withPayslipCount }));
+    return rows.map((row) => ({ employee: row.employee, reason: row.reason as SkipReason }));
   }
 
   async listPayslips(periodId: string): Promise<PayslipView[]> {
