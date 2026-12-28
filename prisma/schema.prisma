@@ -199,10 +199,27 @@ model AttendanceRecord {
   employee Employee             @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   markedBy User?                @relation(fields: [markedById], references: [id], onDelete: SetNull)
   comments AttendanceComment[]
+  sessions AttendanceSession[]
 
   @@unique([employeeId, date])
   @@index([date])
   @@map("attendance_records")
+}
+
+// One device check-in/check-out pair on an attendance day. Open while check_out_at is null.
+// Manual edits of the attendance row leave sessions as they are. Cascades when the attendance row is removed.
+model AttendanceSession {
+  id                 String    @id @default(uuid()) @db.Uuid
+  attendanceRecordId String    @map("attendance_record_id") @db.Uuid
+  checkInAt          DateTime  @map("check_in_at") @db.Timestamptz(6)
+  checkOutAt         DateTime? @map("check_out_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+
+  @@unique([attendanceRecordId, checkInAt])
+  @@map("attendance_sessions")
 }
 
 // Maps a ZKTeco user number on one machine to the live employee. The machine sends the user number, not employeeId.

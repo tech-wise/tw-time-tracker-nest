@@ -17,6 +17,7 @@ import {
   AddAttendanceCommentCommand,
   AttendanceCommentView,
   AttendanceRecordView,
+  AttendanceSessionView,
   AttendanceStatus,
   DailyAttendanceEmployee,
   MarkAttendanceWrite,
@@ -130,9 +131,7 @@ export const deviceConfig = {
   timeZone: "UTC",
   officeStartMinutes: 9 * 60,
   officeEndMinutes: 18 * 60,
-  lateAfterMinutes: 9 * 60 + 15,
-  earlyLeaveBeforeMinutes: 18 * 60,
-  minDurationMinutes: 120,
+  lateAfterMinutes: 9 * 60 + 30,
   defaultRangeDays: 30,
   maxRangeDays: 366,
   deviceWebhookSecret: "x".repeat(32),
@@ -162,6 +161,7 @@ export class FakeAttendanceRepository extends AttendanceRepository {
   ranges: { from: string; to: string }[] = [];
   rows: AttendanceRecordView[];
   comments: AttendanceCommentView[] = [];
+  sessions: AttendanceSessionView[] = [];
   recordIds = new Map<string, string>();
 
   constructor(rows: AttendanceRecordView[] = []) {
@@ -190,6 +190,7 @@ export class FakeAttendanceRepository extends AttendanceRepository {
     const recordId = this.recordIds.get(key);
     if (recordId) {
       this.comments = this.comments.filter((comment) => comment.attendanceRecordId !== recordId);
+      this.sessions = this.sessions.filter((session) => session.attendanceRecordId !== recordId);
       this.recordIds.delete(key);
     }
     return this.rows.some((row) => row.employeeId === employeeId && row.date === date);
@@ -477,8 +478,29 @@ export class FakeAttendanceRepository extends AttendanceRepository {
       checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,
     });
     this.rows = this.rows.filter((row) => !(row.employeeId === command.employeeId && row.date === command.date)).concat(next);
-    this.recordIds.set(`${command.employeeId}:${command.date}`, `rec-${command.employeeId}-${command.date}`);
+    const attendanceRecordId = `rec-${command.employeeId}-${command.date}`;
+    this.recordIds.set(`${command.employeeId}:${command.date}`, attendanceRecordId);
+    const add = (checkInAt: Date, checkOutAt: Date | null) =>
+      this.sessions.push({
+        id: `s${this.sessions.length + 1}`,
+        attendanceRecordId,
+        checkInAt: checkInAt.toISOString(),
+        checkOutAt: checkOutAt ? checkOutAt.toISOString() : null,
+      });
+    if (command.legacySession) {
+      add(command.legacySession.checkInAt, command.legacySession.checkOutAt);
+    }
+    if (command.session.kind === "OPEN") {
+      add(command.session.checkInAt, null);
+    } else {
+      const open = this.sessions.find((session) => session.attendanceRecordId === attendanceRecordId && session.checkOutAt === null)!;
+      open.checkOutAt = command.session.checkOutAt.toISOString();
+    }
     return next;
+  }
+  async listSessions(employeeId: string, date: string): Promise<AttendanceSessionView[]> {
+    const recordId = this.recordIds.get(`${employeeId}:${date}`);
+    return this.sessions.filter((session) => session.attendanceRecordId === recordId).map((session) => ({ ...session }));
   }
   async findRecordId(employeeId: string, date: string): Promise<string | null> {
     return this.recordIds.get(`${employeeId}:${date}`) ?? null;

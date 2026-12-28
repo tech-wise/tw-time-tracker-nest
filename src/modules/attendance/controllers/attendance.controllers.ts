@@ -26,6 +26,7 @@ import {
   AttendanceCommentResponse,
   AttendanceEntryResponse,
   AttendanceLogPageResponse,
+  AttendanceSessionListResponse,
   AttendanceStatusOptionResponse,
   BulkMarkAttendanceResponse,
   DailyAttendancePageResponse,
@@ -42,6 +43,7 @@ import {
   AttendanceCommentView,
   AttendanceEntry,
   AttendanceLogPage,
+  AttendanceSessionView,
   AttendanceStatusOption,
   BulkMarkAttendanceResult,
   DailyAttendancePage,
@@ -86,7 +88,7 @@ export class AttendanceController {
   @Get("dashboard/summary")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "Dashboard attendance card counts for a period or custom from/to" })
-  @ApiDataResponse(200, DashboardSummaryResponse, "Mark-based card counts for the period. Coverage uses expected working days (weekends and holidays excluded). Extra days are weekend/holiday work marks. Overtime is presence beyond the 09:00–18:00 office span. Late arrivals are check-ins after 09:15. Late departures are check-outs after 18:00.")
+  @ApiDataResponse(200, DashboardSummaryResponse, "Mark-based card counts for the period. Coverage uses expected working days (weekends and holidays excluded). Extra days are weekend/holiday work marks. Overtime is presence beyond the 09:00–18:00 office span. Late arrivals are check-ins after 09:30. Late departures are check-outs after 18:00.")
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.read")])
   dashboardSummary(@Query() query: DashboardSummaryQueryDto): Promise<DashboardSummary> {
     return this.dashboard.summary(query.period, query.from, query.to);
@@ -230,6 +232,25 @@ export class EmployeeAttendanceController {
     return this.attendance.forEmployee(id, canReadFormer(req), query.from, query.to);
   }
 
+  @Get(":date/sessions")
+  @RequirePermissions("attendance.read")
+  @ApiOperation({ summary: "List device check-in/check-out sessions for an employee on a date" })
+  @ApiDataResponse(200, AttendanceSessionListResponse, "Sessions oldest first. Empty when the day has none.")
+  @ApiErrorResponses([
+    badInput,
+    signedIn,
+    needsPermission("attendance.read"),
+    noEmployee,
+    { status: 403, description: "The employee has resigned or been terminated and the role lacks attendance.read_former." },
+  ])
+  async listSessions(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("date", new ParseIsoDatePipe()) date: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<{ items: AttendanceSessionView[] }> {
+    return { items: await this.attendance.listSessions(id, date, canReadFormer(req)) };
+  }
+
   @Get(":date/comments")
   @RequirePermissions("attendance.read")
   @ApiOperation({ summary: "List comments on an employee's attendance for a date" })
@@ -313,11 +334,11 @@ export class EmployeeAttendanceController {
 
   @Put(":date")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric late/early/duration rules do not apply)" })
+  @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric status rules do not apply)" })
   @ApiDataResponse(
     200,
     AttendanceEntryResponse,
-    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00. Late/early/min-duration cutoffs apply only to device punches. Marking the same date again replaces the earlier mark.",
+    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00. Status cutoffs apply only to device punches. Marking the same date again replaces the earlier mark. Device sessions on that day are kept unchanged.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
   async mark(
@@ -343,7 +364,7 @@ export class EmployeeAttendanceController {
   @Delete(":date")
   @RequirePermissions("attendance.manage")
   @ApiOperation({ summary: "Remove an employee's mark for a date" })
-  @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked. Comments on that day are removed with it.", Messages.common.deleted)
+  @ApiEmptyDataResponse(200, "The mark is removed and the date reads as unmarked. Comments and device sessions on that day are removed with it.", Messages.common.deleted)
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), { status: 404, description: "No employee has this id, or the date has no mark." }, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
   async unmark(
     @Param("id", ParseUUIDPipe) id: string,

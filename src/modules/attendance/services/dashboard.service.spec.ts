@@ -26,6 +26,18 @@ describe("DashboardService overtime and late departures", () => {
     );
   });
 
+  it("counts late arrivals after 09:30", async () => {
+    const { dashboard, repository } = service();
+    let cutoff: number | undefined;
+    const original = repository.aggregateDashboardPeriod.bind(repository);
+    repository.aggregateDashboardPeriod = async (query?: { lateAfterMinutes: number }) => {
+      cutoff = query?.lateAfterMinutes;
+      return original();
+    };
+    await dashboard.summary("today");
+    assert.equal(cutoff, 9 * 60 + 30);
+  });
+
   it("labels overtime drill-down rows with the extra duration", async () => {
     const { dashboard } = service();
     const rows = await dashboard.cardEmployees("today", "overtime");

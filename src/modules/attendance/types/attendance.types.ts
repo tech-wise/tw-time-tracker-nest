@@ -97,10 +97,18 @@ export const DEVICE_PUNCH_KINDS = ["IN", "OUT", "IGNORED"] as const;
 
 export type DevicePunchKind = (typeof DEVICE_PUNCH_KINDS)[number];
 
-// IGNORED is a repeat scan soon after check-in; the attendance is returned unchanged.
+// IGNORED is a repeat scan soon after the latest punch; the attendance is returned unchanged.
 export type DevicePunchResult = {
   punch: DevicePunchKind;
   attendance: AttendanceEntry;
+};
+
+// One device check-in/check-out pair. checkOutAt is null while the session is open.
+export type AttendanceSessionView = {
+  id: string;
+  attendanceRecordId: string;
+  checkInAt: string;
+  checkOutAt: string | null;
 };
 
 export type DeviceEmployeeMapView = {

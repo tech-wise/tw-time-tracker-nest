@@ -16,6 +16,7 @@ import { CompanyCalendar } from "../../../common/company-calendar";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
+import { MACHINE_ATTENDANCE_RULES } from "../../../config/machine-attendance.rules";
 import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView } from "../../employees/types";
@@ -47,7 +48,7 @@ type PeriodTotals = {
 };
 
 function lateAfterMinutes(): number {
-  const [h, m] = ATTENDANCE_RULES.lateAfter.split(":").map(Number);
+  const [h, m] = MACHINE_ATTENDANCE_RULES.lateAfter.split(":").map(Number);
   return h! * 60 + m!;
 }
 

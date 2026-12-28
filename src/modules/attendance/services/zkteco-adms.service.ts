@@ -66,7 +66,7 @@ export class ZktecoAdmsService {
     return `OK: ${accepted}`;
   }
 
-  // True when this line created or completed a punch. A retry, a finished day, a refused punch, or an unknown user returns false and is acknowledged by the caller.
+  // True when this line opened or closed a session. A retry, a repeat scan, a refused punch, or an unknown user returns false and is acknowledged by the caller.
   private async applyLine(serial: string, deviceUserId: string, punchedAt: Date): Promise<boolean> {
     const map = await this.maps.find(serial, deviceUserId);
     if (!map) {
@@ -80,10 +80,6 @@ export class ZktecoAdmsService {
     }
     if (existing?.source === "MANUAL") {
       this.log.warn(`ZKTeco punch ignored; ${map.employeeCode} has a manual attendance mark on ${existing.date}`);
-      return false;
-    }
-    if (existing?.checkInAt && existing.checkOutAt) {
-      this.log.warn(`ZKTeco punch ignored; ${map.employeeCode} already has check-in and check-out`);
       return false;
     }
     try {

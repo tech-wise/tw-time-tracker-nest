@@ -7,6 +7,7 @@ import {
   AttendanceCommentView,
   AttendanceLogQuery,
   AttendanceRecordView,
+  AttendanceSessionView,
   AttendanceStatus,
   DailyAttendanceEmployee,
   MarkAttendanceWrite,
@@ -198,6 +199,10 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
 
   writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView> {
     return this.records.writeDevicePunch(command);
+  }
+
+  listSessions(employeeId: string, date: string): Promise<AttendanceSessionView[]> {
+    return this.records.listSessions(employeeId, date);
   }
 
   findRecordId(employeeId: string, date: string): Promise<string | null> {

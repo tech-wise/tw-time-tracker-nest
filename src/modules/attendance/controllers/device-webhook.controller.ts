@@ -1,4 +1,4 @@
-// Purpose: Accept biometric device punches. First thumb of the day is check-in; second is check-out.
+// Purpose: Accept biometric device punches. Punches alternate between opening and closing a session.
 // Boundary: Public to session auth; secured by x-device-secret. Applies no attendance rule beyond calling the service.
 import { Body, Controller, Post, UseGuards } from "@nestjs/common";
 import { ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -21,13 +21,13 @@ export class DeviceWebhookController {
   constructor(private readonly attendance: AttendanceService) {}
 
   @Post()
-  @ApiOperation({ summary: "Record a biometric punch (first = in, second = out)" })
+  @ApiOperation({ summary: "Record a biometric punch (opens a session, or closes the open one)" })
   @ApiDataResponse(201, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules.")
   @ApiErrorResponses([
     { status: 400, description: "Neither employeeCode nor email was sent, they disagree, or punchedAt is not ISO-8601 or is on a future date." },
     { status: 401, description: "x-device-secret is missing or wrong." },
     { status: 404, description: "No employee matches the code or email." },
-    { status: 409, description: "The employee has left, already has check-in and check-out, has a manual mark that day, or the day is past the attendance edit deadline." },
+    { status: 409, description: "The employee has left, has a manual mark that day, or the day is past the attendance edit deadline." },
   ])
   async punch(@Body() body: DevicePunchDto): Promise<ControllerResult<DevicePunchResult>> {
     return ok(

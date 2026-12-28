@@ -2,6 +2,7 @@
 // Boundary: An unknown zone or a missing webhook secret stops the process. Business cutoffs are not read from .env.
 import { registerAs } from "@nestjs/config";
 import { ATTENDANCE_RULES } from "./attendance.rules";
+import { MACHINE_ATTENDANCE_RULES } from "./machine-attendance.rules";
 
 export const DEFAULT_TIME_ZONE = "Asia/Karachi";
 
@@ -41,15 +42,22 @@ export function readZktecoSerials(raw = process.env.ZKTECO_DEVICE_SERIALS): stri
     .filter(Boolean);
 }
 
-export const attendanceConfig = registerAs("attendance", () => ({
-  timeZone: readTimeZone(),
-  officeStartMinutes: parseClockTime("ATTENDANCE_RULES.officeStart", ATTENDANCE_RULES.officeStart),
-  officeEndMinutes: parseClockTime("ATTENDANCE_RULES.officeEnd", ATTENDANCE_RULES.officeEnd),
-  lateAfterMinutes: parseClockTime("ATTENDANCE_RULES.lateAfter", ATTENDANCE_RULES.lateAfter),
-  earlyLeaveBeforeMinutes: parseClockTime("ATTENDANCE_RULES.earlyLeaveBefore", ATTENDANCE_RULES.earlyLeaveBefore),
-  minDurationMinutes: ATTENDANCE_RULES.minDurationMinutes,
-  defaultRangeDays: ATTENDANCE_RULES.defaultRangeDays,
-  maxRangeDays: ATTENDANCE_RULES.maxRangeDays,
-  deviceWebhookSecret: requiredSecret("DEVICE_WEBHOOK_SECRET"),
-  zktecoSerials: readZktecoSerials(),
-}));
+// Stops startup when a machine attendance cutoff is not a valid HH:MM time.
+function checkMachineAttendanceRules(): void {
+  parseClockTime("MACHINE_ATTENDANCE_RULES.lateArrivalAfter", MACHINE_ATTENDANCE_RULES.lateArrivalAfter);
+  parseClockTime("MACHINE_ATTENDANCE_RULES.earlyLeaveUntil", MACHINE_ATTENDANCE_RULES.earlyLeaveUntil);
+}
+
+export const attendanceConfig = registerAs("attendance", () => {
+  checkMachineAttendanceRules();
+  return {
+    timeZone: readTimeZone(),
+    officeStartMinutes: parseClockTime("ATTENDANCE_RULES.officeStart", ATTENDANCE_RULES.officeStart),
+    officeEndMinutes: parseClockTime("ATTENDANCE_RULES.officeEnd", ATTENDANCE_RULES.officeEnd),
+    lateAfterMinutes: parseClockTime("MACHINE_ATTENDANCE_RULES.lateAfter", MACHINE_ATTENDANCE_RULES.lateAfter),
+    defaultRangeDays: ATTENDANCE_RULES.defaultRangeDays,
+    maxRangeDays: ATTENDANCE_RULES.maxRangeDays,
+    deviceWebhookSecret: requiredSecret("DEVICE_WEBHOOK_SECRET"),
+    zktecoSerials: readZktecoSerials(),
+  };
+});

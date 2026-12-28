@@ -5,6 +5,7 @@ import {
   AttendanceCommentView,
   AttendanceLogQuery,
   AttendanceRecordView,
+  AttendanceSessionView,
   AttendanceStatus,
   DailyAttendanceEmployee,
   MarkAttendanceWrite,
@@ -80,6 +81,14 @@ export type DevicePunchWrite = {
   status: AttendanceStatus;
   checkInAt: Date;
   checkOutAt: Date | null;
+  // The device row the caller read, or null when the day was unmarked.
+  previous: { checkInAt: Date | null; checkOutAt: Date | null } | null;
+  // The stored sessions the caller read, oldest first.
+  previousSessions: AttendanceSessionView[];
+  // A device day stored without sessions. Written as the first session before `session` is applied.
+  legacySession?: { checkInAt: Date; checkOutAt: Date | null };
+  // OPEN starts a session; CLOSE ends the open one.
+  session: { kind: "OPEN"; checkInAt: Date } | { kind: "CLOSE"; checkOutAt: Date };
 };
 
 export abstract class AttendanceRepository {
@@ -200,8 +209,10 @@ export abstract class AttendanceRepository {
   }): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
-  // Creates or completes the device mark for the day (in only, or in and out). Fails when the day changed since it was read, including a MANUAL mark.
+  // Creates or updates the device mark for the day and its session together. Fails when the day or its sessions changed since they were read, including a MANUAL mark.
   abstract writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView>;
+  // Device sessions for that employee and date, oldest first. Empty when there are none.
+  abstract listSessions(employeeId: string, date: string): Promise<AttendanceSessionView[]>;
   // Null when there is no attendance row for that employee and date.
   abstract findRecordId(employeeId: string, date: string): Promise<string | null>;
   abstract addComment(command: AddAttendanceCommentCommand & { attendanceRecordId: string }): Promise<AttendanceCommentView>;

@@ -1,12 +1,13 @@
 // Purpose: Run the attendance use cases: mark, remove, read one employee's days, read one day for everyone, and apply a device punch. Employees who have left are left out of the day view, readable only with attendance.read_former, and manually correctable only on days they were employed and only with that permission.
-// Boundary: Looks employees up through EmployeesService, never their tables. Decides the default dates and the range limit. Device cutoffs come from attendanceConfig. Does not know HTTP or SQL.
+// Boundary: Looks employees up through EmployeesService, never their tables. Decides the default dates and the range limit. Machine punch rules come from machine-attendance.rules. Does not know HTTP or SQL.
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { Messages } from "../../../common/messages";
-import { addDays, daysBetween, eachExpectedWorkingDay, instantInZone, minutesInZone, todayIn } from "../../../common/calendar";
+import { addDays, daysBetween, eachExpectedWorkingDay, instantInZone, todayIn } from "../../../common/calendar";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
+import { MACHINE_ATTENDANCE_RULES } from "../../../config/machine-attendance.rules";
 import { CEO_WORKFORCE_MESSAGES } from "../../../config/roles.rules";
 import { EmployeesService } from "../../employees/services/employees.service";
 import { HolidaysService } from "../../holidays/services/holidays.service";
@@ -22,6 +23,7 @@ import {
   AttendanceLogPage,
   AttendanceLogQuery,
   AttendanceRecordView,
+  AttendanceSessionView,
   AttendanceStatus,
   AttendanceStatusOption,
   AttendanceSummary,
@@ -106,8 +108,9 @@ export class AttendanceService {
     return statusOptions();
   }
 
-  // Admin MANUAL mark: stores the status as sent. Late / early / min-duration cutoffs are not applied (those are DEVICE-only).
+  // Admin MANUAL mark: stores the status as sent. Device status cutoffs are not applied.
   // Omitted times become 09:00–18:00, except leave or an active ATTENDANCE_WITHOUT_TIMES exception (null times). Marking the same day again replaces the earlier mark.
+  // Device sessions already on that day are kept unchanged.
   // Future dates cannot be marked. Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
   // A leaver's day may be corrected only when canEditFormer is true and the employee was employed on that date.
   async mark(command: MarkAttendanceCommand, canEditFormer = false): Promise<AttendanceEntry> {
@@ -163,7 +166,7 @@ export class AttendanceService {
     return { date: command.date, items, skipped };
   }
 
-  // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments cascade with the row.
+  // Removes the mark so the day reads as unmarked. Throws NotFoundError when the day had none. Comments and device sessions cascade with the row.
   async unmark(employeeId: string, date: string, canEditFormer = false): Promise<void> {
     await this.requireAttendanceRecordable(employeeId, date, canEditFormer);
     this.requireEditableDate(date);
@@ -230,9 +233,19 @@ export class AttendanceService {
     return record ? entry(record) : null;
   }
 
-  // Biometric DEVICE punch: first of the company day is check-in; second is check-out.
-  // Status is derived from ATTENDANCE_RULES (late / early / min duration). Admin MANUAL marking does not use these rules.
-  // A punch never replaces a MANUAL mark and follows the same date limits as manual marks. A repeat scan soon after check-in is ignored.
+  // Device sessions for one employee's day, oldest first. Empty when the day has none.
+  async listSessions(employeeId: string, date: string, canReadFormer: boolean): Promise<AttendanceSessionView[]> {
+    const employee = await this.employees.get(employeeId);
+    if (hasLeft(employee) && !canReadFormer) {
+      throw new PermissionDeniedError("The attendance of an employee who has left can be read only with attendance.read_former");
+    }
+    return this.attendance.listSessions(employeeId, date);
+  }
+
+  // Biometric DEVICE punch: opens a session when none is open and closes the open one otherwise.
+  // The mark keeps the first session's check-in and the latest closed session's check-out and status, also while a later session is open.
+  // Status is derived from those two times and the span between them with MACHINE_ATTENDANCE_RULES. Admin MANUAL marking does not use these rules.
+  // A punch never replaces a MANUAL mark and follows the same date limits as manual marks. A repeat scan soon after the latest punch is ignored.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
     const employee = await this.resolveDeviceEmployee(command);
     await this.employees.requireNotCeoOperational(employee.id, CEO_WORKFORCE_MESSAGES.noAttendance);
@@ -245,44 +258,40 @@ export class AttendanceService {
     if (existing?.source === "MANUAL") {
       throw new ConflictError("This day has a manual attendance mark, so a device punch cannot change it");
     }
-    const punchMinutes = minutesInZone(command.punchedAt, this.config.timeZone);
-    const rules = {
-      lateAfterMinutes: this.config.lateAfterMinutes,
-      earlyLeaveBeforeMinutes: this.config.earlyLeaveBeforeMinutes,
-      minDurationMinutes: this.config.minDurationMinutes,
-    };
+    const instant = (value: string | null): Date | null => (value ? new Date(value) : null);
+    const previous = existing ? { checkInAt: instant(existing.checkInAt), checkOutAt: instant(existing.checkOutAt) } : null;
+    const stored = existing ? await this.attendance.listSessions(employee.id, date) : [];
+    const legacySession =
+      stored.length === 0 && previous?.checkInAt ? { checkInAt: previous.checkInAt, checkOutAt: previous.checkOutAt } : undefined;
+    const sessions = legacySession
+      ? [legacySession]
+      : stored.map((session) => ({ checkInAt: new Date(session.checkInAt), checkOutAt: instant(session.checkOutAt) }));
 
-    if (!existing?.checkInAt) {
-      const status = deriveDeviceStatus(punchMinutes, null, rules);
-      const record = await this.attendance.writeDevicePunch({
-        employeeId: employee.id,
-        date,
-        status,
-        checkInAt: command.punchedAt,
-        checkOutAt: null,
-      });
-      return { punch: "IN", attendance: entry(record) };
+    const latest = sessions.at(-1);
+    if (existing && latest) {
+      const lastPunch = latest.checkOutAt ?? latest.checkInAt;
+      // A punch before the latest stored punch is also ignored, so sessions stay in order and retries change nothing.
+      if (command.punchedAt.getTime() - lastPunch.getTime() < MACHINE_ATTENDANCE_RULES.repeatScanMinutes * 60_000) {
+        return { punch: "IGNORED", attendance: entry(existing) };
+      }
     }
 
-    if (existing.checkOutAt) {
-      throw new ConflictError("This employee already has check-in and check-out for today");
-    }
-
-    const checkInAt = new Date(existing.checkInAt);
-    // A punch before the stored check-in is also ignored, so it cannot close the day.
-    if (command.punchedAt.getTime() - checkInAt.getTime() < ATTENDANCE_RULES.repeatScanMinutes * 60_000) {
-      return { punch: "IGNORED", attendance: entry(existing) };
-    }
-    const checkInMinutes = minutesInZone(checkInAt, this.config.timeZone);
-    const status = deriveDeviceStatus(checkInMinutes, punchMinutes, rules);
+    const closing = latest !== undefined && latest.checkOutAt === null;
+    const checkInAt = sessions[0]?.checkInAt ?? command.punchedAt;
+    const checkOutAt = closing ? command.punchedAt : (latest?.checkOutAt ?? null);
+    const status = existing && latest && !closing ? existing.status : deriveDeviceStatus(checkInAt, checkOutAt, this.config.timeZone);
     const record = await this.attendance.writeDevicePunch({
       employeeId: employee.id,
       date,
       status,
       checkInAt,
-      checkOutAt: command.punchedAt,
+      checkOutAt,
+      previous,
+      previousSessions: stored,
+      legacySession,
+      session: closing ? { kind: "CLOSE", checkOutAt: command.punchedAt } : { kind: "OPEN", checkInAt: command.punchedAt },
     });
-    return { punch: "OUT", attendance: entry(record) };
+    return { punch: closing ? "OUT" : "IN", attendance: entry(record) };
   }
 
   // The employee's marked days from `from` to `to`, both included. Defaults to the 31 days ending today.

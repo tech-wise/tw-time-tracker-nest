@@ -149,6 +149,9 @@ export class FakeAttendanceRepository extends AttendanceRepository {
   async writeDevicePunch(): Promise<never> {
     throw new Error("unused");
   }
+  async listSessions() {
+    return [];
+  }
   async findRecordId() {
     return null;
   }

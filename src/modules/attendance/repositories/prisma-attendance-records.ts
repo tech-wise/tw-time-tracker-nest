@@ -1,6 +1,6 @@
 // Purpose: Persist attendance records and admin/CEO comments in PostgreSQL.
 // Boundary: Maps rows to views. Does not decide who may mark or comment and does not look up employees for authorization.
-import { Prisma } from "@prisma/client";
+import { AttendanceSession, Prisma } from "@prisma/client";
 import { fromDbDate, toDbDate } from "../../../common/calendar";
 import { PrismaService } from "../../../database/prisma.service";
 import {
@@ -8,6 +8,7 @@ import {
   AttendanceCommentView,
   AttendanceLogQuery,
   AttendanceRecordView,
+  AttendanceSessionView,
   AttendanceSource,
   AttendanceStatus,
   MarkAttendanceWrite,
@@ -30,10 +31,28 @@ import {
   withMarker,
 } from "./prisma-attendance.mapping";
 
+function sessionView(row: AttendanceSession): AttendanceSessionView {
+  return {
+    id: row.id,
+    attendanceRecordId: row.attendanceRecordId,
+    checkInAt: row.checkInAt.toISOString(),
+    checkOutAt: row.checkOutAt ? row.checkOutAt.toISOString() : null,
+  };
+}
+
+function sameSessions(left: AttendanceSessionView[], right: AttendanceSessionView[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((session, index) => session.id === right[index]!.id && session.checkOutAt === right[index]!.checkOutAt)
+  );
+}
+
+const DAY_CHANGED = "The attendance day changed while the device punch was being stored";
+
 export class PrismaAttendanceRecords {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Creates the row or replaces status, note, marker, and clock times. The note and times clear when omitted. Device late/early rules are not applied here.
+  // Creates the row or replaces status, note, marker, and clock times. The note and times clear when omitted. Device status rules are not applied here.
   async upsert(command: MarkAttendanceWrite): Promise<AttendanceRecordView> {
     const date = toDbDate(command.date);
     const values = {
@@ -227,20 +246,52 @@ export class PrismaAttendanceRecords {
     };
     const key = { employeeId: command.employeeId, date };
     return this.prisma.$transaction(async (tx) => {
-      // Only the device row the caller read is updated, so a MANUAL mark or a concurrent punch is never overwritten.
-      const updated = await tx.attendanceRecord.updateMany({
-        where: { ...key, source: "DEVICE", checkInAt: command.checkOutAt ? command.checkInAt : null, checkOutAt: null },
-        data: values,
-      });
-      if (updated.count === 0) {
-        if (command.checkOutAt) {
-          throw new Error("The attendance day changed while the device punch was being stored");
+      let row;
+      if (command.previous) {
+        // Only the device row the caller read is updated, so a MANUAL mark is never overwritten. The update locks the row.
+        const updated = await tx.attendanceRecord.updateMany({
+          where: { ...key, source: "DEVICE", checkInAt: command.previous.checkInAt, checkOutAt: command.previous.checkOutAt },
+          data: values,
+        });
+        if (updated.count === 0) {
+          throw new Error(DAY_CHANGED);
         }
+        row = await tx.attendanceRecord.findUniqueOrThrow({ where: { employeeId_date: key }, include: withMarker });
+      } else {
         // Fails on the unique key when another row appeared in the meantime.
-        return recordView(await tx.attendanceRecord.create({ data: { ...key, ...values }, include: withMarker }));
+        row = await tx.attendanceRecord.create({ data: { ...key, ...values }, include: withMarker });
       }
-      return recordView(await tx.attendanceRecord.findUniqueOrThrow({ where: { employeeId_date: key }, include: withMarker }));
+
+      // Opening a later session leaves the row's times as they were, so the sessions are compared too.
+      const attendanceRecordId = row.id;
+      const sessions = await tx.attendanceSession.findMany({ where: { attendanceRecordId }, orderBy: { checkInAt: "asc" } });
+      if (!sameSessions(sessions.map(sessionView), command.previousSessions)) {
+        throw new Error(DAY_CHANGED);
+      }
+      if (command.legacySession) {
+        await tx.attendanceSession.create({ data: { attendanceRecordId, ...command.legacySession } });
+      }
+      if (command.session.kind === "OPEN") {
+        await tx.attendanceSession.create({ data: { attendanceRecordId, checkInAt: command.session.checkInAt } });
+      } else {
+        const closed = await tx.attendanceSession.updateMany({
+          where: { attendanceRecordId, checkOutAt: null },
+          data: { checkOutAt: command.session.checkOutAt },
+        });
+        if (closed.count !== 1) {
+          throw new Error(DAY_CHANGED);
+        }
+      }
+      return recordView(row);
     });
+  }
+
+  async listSessions(employeeId: string, date: string): Promise<AttendanceSessionView[]> {
+    const rows = await this.prisma.attendanceSession.findMany({
+      where: { attendanceRecord: { employeeId, date: toDbDate(date) } },
+      orderBy: { checkInAt: "asc" },
+    });
+    return rows.map(sessionView);
   }
 
   async findRecordId(employeeId: string, date: string): Promise<string | null> {

@@ -10,6 +10,7 @@ import {
   AttendanceCommentAuthor,
   AttendanceCommentView,
   AttendanceEntry,
+  AttendanceSessionView,
   AttendanceSource,
   AttendanceStatus,
   AttendanceStatusOption,
@@ -61,7 +62,7 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-in instant (device punch or manual). null for LEAVE when times were omitted, or until the first device punch." })
   checkInAt!: string | null;
 
-  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-out instant (device punch or manual). null until the second device punch, or for LEAVE when times were omitted." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-out instant (device punch or manual). For device days this is the latest closed session's check-out. null until the first session closes, or for LEAVE when times were omitted." })
   checkOutAt!: string | null;
 
   @ApiProperty({ type: MarkedByResponse, nullable: true, description: "Who set this mark. null for a device punch or a mark without a person." })
@@ -95,11 +96,30 @@ export class DeviceMapResponse {
 }
 
 export class DevicePunchResponse {
-  @ApiProperty({ enum: DEVICE_PUNCH_KINDS, example: "IN", description: "IGNORED is a repeat scan soon after check-in. The attendance is unchanged." })
+  @ApiProperty({ enum: DEVICE_PUNCH_KINDS, example: "IN", description: "IGNORED is a repeat scan soon after the latest punch. The attendance is unchanged." })
   punch!: DevicePunchKind;
 
   @ApiProperty({ type: AttendanceEntryResponse })
   attendance!: AttendanceEntryResponse;
+}
+
+export class AttendanceSessionResponse implements AttendanceSessionView {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  attendanceRecordId!: string;
+
+  @ApiProperty({ format: "date-time" })
+  checkInAt!: string;
+
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "null while the session is open." })
+  checkOutAt!: string | null;
+}
+
+export class AttendanceSessionListResponse {
+  @ApiProperty({ type: [AttendanceSessionResponse], description: "Oldest first." })
+  items!: AttendanceSessionResponse[];
 }
 
 export class BulkMarkSkippedResponse implements BulkMarkSkipped {

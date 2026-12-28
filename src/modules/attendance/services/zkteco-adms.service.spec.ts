@@ -81,16 +81,11 @@ describe("ZktecoAdmsService", () => {
     assert.equal(punches.length, 0);
   });
 
-  it("acknowledges a day that already has check-in and check-out", async () => {
-    const { adms, punches } = service({
-      mark: entry("2026-12-23T04:00:00.000Z", "2026-12-23T13:00:00.000Z"),
-      punch: async () => {
-        throw new ConflictError("This employee already has check-in and check-out for today");
-      },
-    });
+  it("passes on a later punch after the day already has check-in and check-out", async () => {
+    const { adms, punches } = service({ mark: entry("2026-12-23T04:00:00.000Z", "2026-12-23T13:00:00.000Z") });
     const reply = await adms.receiveAttlog("K50", "1001\t2026-12-23 19:00:00\t1\t1");
-    assert.equal(reply, "OK: 0");
-    assert.equal(punches.length, 0);
+    assert.equal(reply, "OK: 1");
+    assert.equal(punches.length, 1);
   });
 
   it("stores mapped punches that share an upload with an unknown user", async () => {

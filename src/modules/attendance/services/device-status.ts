@@ -1,27 +1,45 @@
-// Purpose: Turn biometric check-in and check-out wall-clock minutes into an attendance status using ATTENDANCE_RULES cutoffs.
-// Boundary: Pure. DEVICE punches only — never used for admin MANUAL marks. No database and no clock. Callers supply minutes-from-midnight in the company time zone.
+// Purpose: Turn a biometric day's check-in and check-out into an attendance status using MACHINE_ATTENDANCE_RULES.
+// Boundary: Pure. DEVICE punches only — never used for admin MANUAL marks. No database and no clock. Callers supply the instants and the company time zone.
+import { minutesInZone } from "../../../common/calendar";
+import { parseClockTime } from "../../../config/attendance.config";
+import { MACHINE_ATTENDANCE_RULES } from "../../../config/machine-attendance.rules";
 import { AttendanceStatus } from "../types";
 
-export type DeviceAttendanceRules = {
-  // First punch after this minute counts as late (half day until rules say leave).
-  lateAfterMinutes: number;
-  // Second punch before this minute counts as early leave (half day unless duration is leave).
-  earlyLeaveBeforeMinutes: number;
-  // An in/out span at most this long is leave for the day.
-  minDurationMinutes: number;
-};
+export type DeviceAttendanceRules = Pick<
+  typeof MACHINE_ATTENDANCE_RULES,
+  "leaveMaxHours" | "lateArrivalAfter" | "lateArrivalFullDayHours" | "earlyLeaveUntil" | "shortDayMaxHours"
+>;
 
-// Timely full day → FULL_ONSITE; late/early half → HALF_ONSITE; short span → LEAVE.
-export function deriveDeviceStatus(checkInMinutes: number, checkOutMinutes: number | null, rules: DeviceAttendanceRules): AttendanceStatus {
-  if (checkOutMinutes === null) {
-    return checkInMinutes > rules.lateAfterMinutes ? "HALF_ONSITE" : "FULL_ONSITE";
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+// Milliseconds since midnight on the company wall clock.
+function wallClockMs(instant: Date, timeZone: string): number {
+  return minutesInZone(instant, timeZone) * MINUTE_MS + instant.getUTCSeconds() * 1000 + instant.getUTCMilliseconds();
+}
+
+function cutoffMs(name: string, value: string): number {
+  return parseClockTime(`MACHINE_ATTENDANCE_RULES.${name}`, value) * MINUTE_MS;
+}
+
+// checkOutAt is null before the first check-out. The span is the exact time between the two instants.
+export function deriveDeviceStatus(
+  checkInAt: Date,
+  checkOutAt: Date | null,
+  timeZone: string,
+  rules: DeviceAttendanceRules = MACHINE_ATTENDANCE_RULES,
+): AttendanceStatus {
+  const late = wallClockMs(checkInAt, timeZone) > cutoffMs("lateArrivalAfter", rules.lateArrivalAfter);
+  if (checkOutAt === null) {
+    return late ? "HALF_ONSITE" : "FULL_ONSITE";
   }
-  const duration = checkOutMinutes - checkInMinutes;
-  if (duration <= rules.minDurationMinutes) {
+  const durationMs = checkOutAt.getTime() - checkInAt.getTime();
+  if (durationMs <= rules.leaveMaxHours * HOUR_MS) {
     return "LEAVE";
   }
-  if (checkInMinutes > rules.lateAfterMinutes || checkOutMinutes < rules.earlyLeaveBeforeMinutes) {
-    return "HALF_ONSITE";
+  if (late) {
+    return durationMs >= rules.lateArrivalFullDayHours * HOUR_MS ? "FULL_ONSITE" : "HALF_ONSITE";
   }
-  return "FULL_ONSITE";
+  const early = wallClockMs(checkOutAt, timeZone) <= cutoffMs("earlyLeaveUntil", rules.earlyLeaveUntil);
+  return early && durationMs <= rules.shortDayMaxHours * HOUR_MS ? "HALF_ONSITE" : "FULL_ONSITE";
 }

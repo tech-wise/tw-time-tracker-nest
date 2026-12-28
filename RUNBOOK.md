@@ -160,13 +160,13 @@ Login-code emails include an **Enter your code** button → `{APP_PUBLIC_URL}/ve
 | `SMTP_*` | Mailpit on the host |
 | `AVATAR_UPLOAD_DIR` | Optional. Local avatar folder (default `uploads/avatars`). Vercel uses PostgreSQL. |
 
-Business rules (late/early cutoffs, pay bonus, lockout counts, avatar size/mime) live in `src/config/*.rules.ts`, not `.env`.
+Business rules (attendance cutoffs, pay bonus, lockout counts, avatar size/mime) live in `src/config/*.rules.ts`, not `.env`.
 
 Apply Prisma migrations to the production database before deploying the Vercel backend. Vercel stores avatars in the `employee_avatars` table. Local deployments continue to use the configured upload folder.
 
 Employee create/update may send optional multipart field `avatar` (JPEG/PNG/WebP, max 2MB). Account settings self-service: `PUT/GET/DELETE /api/v1/users/current/avatar`. Admin download: `GET /api/v1/employees/{id}/avatar` (`employees.read`). `avatarUrl` includes `?v=`, and that version changes when the avatar is replaced. Avatar downloads send `Cache-Control: private, no-cache`, so a replaced photo is not kept from the previous response.
 
-Late / early / min-duration rules apply **only** to biometric `POST /api/v1/device/punches` (timely → `FULL_ONSITE`, late/early → `HALF_ONSITE`, short span → `LEAVE`). Admin MANUAL attendance marks do not use them.
+Status cutoffs apply **only** to biometric punches (`POST /api/v1/device/punches` and `/iclock/cdata`). A span of 2 hours or less from first check-in to latest check-out is `LEAVE`. A check-in after 11:00 is `HALF_ONSITE`, or `FULL_ONSITE` once the span reaches 8 hours. A check-in at or before 11:00 is `FULL_ONSITE`, or `HALF_ONSITE` when the check-out is at or before 16:00 and the span is 6 hours or less. Before any check-out, a check-in after 11:00 is `HALF_ONSITE` and an earlier one is `FULL_ONSITE`. Admin MANUAL attendance marks do not use them.
 
 Unmarked weekdays tab: `GET /api/v1/attendance/unmarked` (`attendance.manage`). Default range is the current month; through the 2nd of a new month the previous month is still included (e.g. December stays listed until 2 January). Manual mark/unmark for a calendar day locks after that grace day. Day board multi filters: `departmentIds`, `employeeIds`, `statuses` (repeat or comma-separated). Mark via existing `PUT /employees/{id}/attendance/{date}` while still editable.
 
