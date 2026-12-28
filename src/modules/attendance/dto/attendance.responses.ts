@@ -22,6 +22,9 @@ import {
   DailyAttendanceRow,
   EmployeeAttendance,
   MarkedBy,
+  ZKTECO_PUNCH_OUTCOMES,
+  ZktecoPunchOutcome,
+  ZktecoPunchResult,
 } from "../types";
 
 export class AttendanceStatusOptionResponse implements AttendanceStatusOption {
@@ -101,6 +104,14 @@ export class DevicePunchResponse {
 
   @ApiProperty({ type: AttendanceEntryResponse })
   attendance!: AttendanceEntryResponse;
+}
+
+export class ZktecoPunchResponse implements ZktecoPunchResult {
+  @ApiProperty({ enum: ZKTECO_PUNCH_OUTCOMES, example: "RECORDED", description: "Every outcome is final. Retrying the same punch changes nothing." })
+  outcome!: ZktecoPunchOutcome;
+
+  @ApiProperty({ nullable: true, type: String, description: "Why an attendance rule refused the punch. null for other outcomes." })
+  reason!: string | null;
 }
 
 export class AttendanceSessionResponse implements AttendanceSessionView {

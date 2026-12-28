@@ -127,10 +127,21 @@ export type UpsertDeviceEmployeeMapCommand = {
   employeeId: string;
 };
 
-export type ZktecoAttlogLine = {
+export const ZKTECO_PUNCH_OUTCOMES = ["RECORDED", "UNKNOWN_USER", "DUPLICATE", "MANUAL_MARK", "IGNORED", "REFUSED"] as const;
+
+export type ZktecoPunchOutcome = (typeof ZKTECO_PUNCH_OUTCOMES)[number];
+
+// punchedAt is the machine wall clock as YYYY-MM-DD HH:MM:SS.
+export type ZktecoPunchCommand = {
+  deviceSerial: string;
   deviceUserId: string;
-  punchedAt: Date;
-  raw: string;
+  punchedAt: string;
+};
+
+// reason is set only for REFUSED.
+export type ZktecoPunchResult = {
+  outcome: ZktecoPunchOutcome;
+  reason: string | null;
 };
 
 export type AttendanceSummary = Record<AttendanceStatus, number>;
