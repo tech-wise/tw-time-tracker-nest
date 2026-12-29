@@ -23,6 +23,8 @@ export abstract class EmployeesRepository {
   abstract findByUserId(userId: string): Promise<EmployeeView | null>;
   // Null when the business employee id is unknown. Match is case-insensitive.
   abstract findByEmployeeCode(employeeId: string): Promise<EmployeeView | null>;
+  // Null when no employee has this number.
+  abstract findByEmployeeNumber(employeeNumber: number): Promise<EmployeeView | null>;
   // Null when the email is unknown. Match is case-insensitive.
   abstract findByEmail(email: string): Promise<EmployeeView | null>;
   abstract departmentExists(id: string): Promise<boolean>;

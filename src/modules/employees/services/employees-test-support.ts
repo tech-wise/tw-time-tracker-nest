@@ -35,6 +35,7 @@ export function employee(id: string, userId: string | null): EmployeeView {
   return {
     id,
     employeeId: "TE2501010",
+    employeeNumber: 1,
     firstName: "Sara",
     lastName: "Khan",
     email: "sara.khan@tw.local",
@@ -86,6 +87,9 @@ export class FakeEmployeesRepository extends EmployeesRepository {
   }
   async findByEmployeeCode(employeeId: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.employeeId.toLowerCase() === employeeId.toLowerCase()) ?? null;
+  }
+  async findByEmployeeNumber(employeeNumber: number): Promise<EmployeeView | null> {
+    return this.rows.find((row) => row.employeeNumber === employeeNumber) ?? null;
   }
   async findByEmail(email: string): Promise<EmployeeView | null> {
     return this.rows.find((row) => row.email.toLowerCase() === email.toLowerCase()) ?? null;

@@ -5,17 +5,13 @@ import { CompanyCalendarModule } from "../../common/company-calendar";
 import { EmployeesModule } from "../employees/employees.module";
 import { HolidaysModule } from "../holidays/holidays.module";
 import { AttendanceController, EmployeeAttendanceController } from "./controllers/attendance.controllers";
-import { DeviceMapController } from "./controllers/device-map.controller";
 import { DeviceWebhookController } from "./controllers/device-webhook.controller";
 import { ZktecoPunchController } from "./controllers/zkteco-punch.controller";
 import { DeviceWebhookGuard } from "./guards/device-webhook.guard";
 import { AttendanceRepository } from "./repositories/attendance.repository";
-import { DeviceMapRepository } from "./repositories/device-map.repository";
 import { PrismaAttendanceRepository } from "./repositories/prisma-attendance.repository";
-import { PrismaDeviceMapRepository } from "./repositories/prisma-device-map.repository";
 import { AttendanceService } from "./services/attendance.service";
 import { DashboardService } from "./services/dashboard.service";
-import { DeviceMapService } from "./services/device-map.service";
 import { ZktecoPunchService } from "./services/zkteco-punch.service";
 
 @Module({
@@ -24,17 +20,14 @@ import { ZktecoPunchService } from "./services/zkteco-punch.service";
     AttendanceController,
     EmployeeAttendanceController,
     DeviceWebhookController,
-    DeviceMapController,
     ZktecoPunchController,
   ],
   providers: [
     AttendanceService,
     DashboardService,
-    DeviceMapService,
     ZktecoPunchService,
     DeviceWebhookGuard,
     { provide: AttendanceRepository, useClass: PrismaAttendanceRepository },
-    { provide: DeviceMapRepository, useClass: PrismaDeviceMapRepository },
   ],
   exports: [AttendanceService],
 })

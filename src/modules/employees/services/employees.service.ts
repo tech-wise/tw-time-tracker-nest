@@ -116,6 +116,11 @@ export class EmployeesService {
     return this.withAvatar(employee);
   }
 
+  // Looks up by the number used on the attendance machine. Null when unknown.
+  findByEmployeeNumber(employeeNumber: number): Promise<EmployeeView | null> {
+    return this.employees.findByEmployeeNumber(employeeNumber);
+  }
+
   // The employee linked to this login. Throws NotFoundError when the user has no employee row.
   async getByUserId(userId: string): Promise<EmployeeView> {
     const employee = await this.employees.findByUserId(userId);

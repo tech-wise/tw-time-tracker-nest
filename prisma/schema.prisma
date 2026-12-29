@@ -94,6 +94,8 @@ model Employee {
   id               String   @id @default(uuid()) @db.Uuid
   departmentId     String   @map("department_id") @db.Uuid
   employeeId       String   @unique @map("employee_id") @db.VarChar(20)
+  // Assigned by the database. The employee is enrolled on the attendance machine with this number.
+  employeeNumber   Int      @unique @default(autoincrement()) @map("employee_number")
   firstName        String   @map("first_name") @db.VarChar(100)
   lastName         String   @map("last_name") @db.VarChar(100)
   email            String   @unique @db.VarChar(254)
@@ -108,7 +110,6 @@ model Employee {
   avatar           EmployeeAvatar?
   department       Department                   @relation(fields: [departmentId], references: [id])
   attendance       AttendanceRecord[]
-  deviceMaps       DeviceEmployeeMap[]
   statusHistory    EmployeeStatusChange[]
   salaryRates      SalaryRate[]
   payslips         Payslip[]
@@ -220,22 +221,6 @@ model AttendanceSession {
 
   @@unique([attendanceRecordId, checkInAt])
   @@map("attendance_sessions")
-}
-
-// Maps a ZKTeco user number on one machine to the live employee. The machine sends the user number, not employeeId.
-model DeviceEmployeeMap {
-  id           String   @id @default(uuid()) @db.Uuid
-  deviceSerial String   @map("device_serial") @db.VarChar(64)
-  deviceUserId String   @map("device_user_id") @db.VarChar(32)
-  employeeId   String   @map("employee_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-
-  @@unique([deviceSerial, deviceUserId])
-  @@index([employeeId])
-  @@map("device_employee_maps")
 }
 
 // Admin/CEO notes on a specific attendance day. Cascades when the attendance row is removed.

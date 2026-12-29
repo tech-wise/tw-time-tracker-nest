@@ -25,6 +25,7 @@ export function employee(id: string, joiningDate: string, status: EmployeeView["
   return {
     id,
     employeeId: `TE${id}`,
+    employeeNumber: 1,
     firstName: `First${id}`,
     lastName: "Last",
     email: `${id}@tw.local`,

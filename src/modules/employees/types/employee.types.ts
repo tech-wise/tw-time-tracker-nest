@@ -26,6 +26,8 @@ export type EmergencyContactView = {
 export type EmployeeView = {
   id: string;
   employeeId: string;
+  // Assigned by the database and never changed. It is the user ID on the attendance machine.
+  employeeNumber: number;
   firstName: string;
   lastName: string;
   email: string;

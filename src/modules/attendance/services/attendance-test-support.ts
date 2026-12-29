@@ -31,6 +31,7 @@ export function employee(id: string): EmployeeView {
   return {
     id,
     employeeId: `TE${id}`,
+    employeeNumber: known.indexOf(id) + 1,
     firstName: "Sara",
     lastName: "Khan",
     email: `${id}@tw.local`,
@@ -61,6 +62,7 @@ export const employees = {
     }
     return row;
   },
+  findByEmployeeNumber: async (employeeNumber: number) => known.map(employee).find((item) => item.employeeNumber === employeeNumber) ?? null,
   getByEmail: async (email: string) => {
     const row = known.map(employee).find((item) => item.email.toLowerCase() === email.toLowerCase());
     if (!row) {

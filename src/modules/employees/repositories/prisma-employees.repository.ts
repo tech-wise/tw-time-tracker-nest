@@ -37,6 +37,7 @@ function employeeView(row: EmployeeRow): EmployeeView {
   return {
     id: row.id,
     employeeId: row.employeeId,
+    employeeNumber: row.employeeNumber,
     firstName: row.firstName,
     lastName: row.lastName,
     email: row.email,
@@ -201,6 +202,11 @@ export class PrismaEmployeesRepository extends EmployeesRepository {
       where: { employeeId: { equals: employeeId, mode: "insensitive" } },
       include: withRelations,
     });
+    return row ? employeeView(row) : null;
+  }
+
+  async findByEmployeeNumber(employeeNumber: number): Promise<EmployeeView | null> {
+    const row = await this.prisma.employee.findUnique({ where: { employeeNumber }, include: withRelations });
     return row ? employeeView(row) : null;
   }
 

@@ -22,7 +22,7 @@ export class ZktecoPunchController {
 
   @Post()
   @HttpCode(200)
-  @ApiOperation({ summary: "Record one ZKTeco punch by machine serial and user number" })
+  @ApiOperation({ summary: "Record one ZKTeco punch by machine serial and employee number" })
   @ApiDataResponse(200, ZktecoPunchResponse, "What happened to the punch. Skipped punches are also 200.")
   @ApiErrorResponses([
     { status: 400, description: "The body is incomplete or punchedAt is not a real YYYY-MM-DD HH:MM:SS time." },

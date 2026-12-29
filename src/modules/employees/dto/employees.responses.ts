@@ -51,6 +51,9 @@ export class EmployeeResponse implements EmployeeView {
   @ApiProperty({ example: "TE2501010" })
   employeeId!: string;
 
+  @ApiProperty({ example: 12, description: "Assigned automatically and never changed. Enter it as the user ID when registering the employee on the attendance machine." })
+  employeeNumber!: number;
+
   @ApiProperty({ example: "Sara" })
   firstName!: string;
 

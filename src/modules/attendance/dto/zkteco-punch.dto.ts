@@ -1,5 +1,5 @@
 // Purpose: Validate one ZKTeco punch sent by the office bridge.
-// Boundary: Shape checks only. The serial allowlist, the date, and the device map are checked in the service.
+// Boundary: Shape checks only. The serial allowlist, the date, and the employee number are checked in the service.
 import { ApiProperty } from "@nestjs/swagger";
 import { IsString, Matches, MaxLength, MinLength } from "class-validator";
 
@@ -11,7 +11,7 @@ export class ZktecoPunchDto {
   @Matches(/^\S+$/)
   deviceSerial!: string;
 
-  @ApiProperty({ example: "1001", description: "User number enrolled on the machine." })
+  @ApiProperty({ example: "12", description: "User ID on the machine. It must be the employee's employeeNumber; anything else is reported as UNKNOWN_USER." })
   @IsString()
   @MinLength(1)
   @MaxLength(32)

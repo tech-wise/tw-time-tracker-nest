@@ -1,22 +1,12 @@
 // Purpose: Check that ZKTeco punches become device punches and that retries are reported as skipped.
-// Boundary: Maps and attendance are fakes. No HTTP.
+// Boundary: Employees and attendance are fakes. No HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConflictError, InvalidInputError } from "../../../common/domain-errors";
-import { DeviceMapRepository } from "../repositories/device-map.repository";
-import { AttendanceEntry, DeviceEmployeeMapView } from "../types";
+import { EmployeesService } from "../../employees/services/employees.service";
+import { AttendanceEntry } from "../types";
 import { AttendanceService } from "./attendance.service";
 import { ZktecoPunchService } from "./zkteco-punch.service";
-
-const map: DeviceEmployeeMapView = {
-  id: "m1",
-  deviceSerial: "K50",
-  deviceUserId: "1001",
-  employeeId: "e1",
-  employeeCode: "TE2501010",
-  createdAt: "2026-12-23T00:00:00.000Z",
-  updatedAt: "2026-12-23T00:00:00.000Z",
-};
 
 function entry(checkInAt: string | null, checkOutAt: string | null): AttendanceEntry {
   return {
@@ -33,14 +23,19 @@ function entry(checkInAt: string | null, checkOutAt: string | null): AttendanceE
   };
 }
 
-function service(options: { mapped?: boolean; mark?: AttendanceEntry | null; punch?: () => Promise<unknown> }) {
+function service(options: { mark?: AttendanceEntry | null; punch?: () => Promise<unknown> }) {
   const punches: Date[] = [];
-  const maps = {
-    find: async () => (options.mapped === false ? null : map),
-  } as unknown as DeviceMapRepository;
+  const lookups: number[] = [];
+  const employees = {
+    findByEmployeeNumber: async (employeeNumber: number) => {
+      lookups.push(employeeNumber);
+      return employeeNumber === 12 ? { id: "e1", employeeId: "TE2501010" } : null;
+    },
+  } as unknown as EmployeesService;
   const attendance = {
     markOn: async () => options.mark ?? null,
-    punch: async (command: { punchedAt: Date }) => {
+    punch: async (command: { employeeCode: string; punchedAt: Date }) => {
+      assert.equal(command.employeeCode, "TE2501010");
       punches.push(command.punchedAt);
       if (options.punch) {
         return options.punch();
@@ -48,9 +43,9 @@ function service(options: { mapped?: boolean; mark?: AttendanceEntry | null; pun
       return { punch: "IN", attendance: entry(command.punchedAt.toISOString(), null) };
     },
   } as unknown as AttendanceService;
-  const zkteco = new ZktecoPunchService(maps, attendance, { timeZone: "Asia/Karachi", zktecoSerials: ["K50"] } as never);
-  const send = (deviceUserId = "1001", punchedAt = "2026-12-23 09:05:12") => zkteco.receivePunch({ deviceSerial: "K50", deviceUserId, punchedAt });
-  return { send, punches };
+  const zkteco = new ZktecoPunchService(employees, attendance, { timeZone: "Asia/Karachi", zktecoSerials: ["K50"] } as never);
+  const send = (deviceUserId = "12", punchedAt = "2026-12-23 09:05:12") => zkteco.receivePunch({ deviceSerial: "K50", deviceUserId, punchedAt });
+  return { send, punches, lookups };
 }
 
 describe("ZktecoPunchService", () => {
@@ -66,15 +61,28 @@ describe("ZktecoPunchService", () => {
     assert.equal(punches.length, 0);
   });
 
-  it("skips an unknown user without punching", async () => {
-    const { send, punches } = service({ mapped: false });
-    assert.equal((await send("9999")).outcome, "UNKNOWN_USER");
+  it("skips a number no employee has", async () => {
+    const { send, punches } = service({});
+    assert.equal((await send("13")).outcome, "UNKNOWN_USER");
     assert.equal(punches.length, 0);
+  });
+
+  it("ignores leading zeros in the machine user ID", async () => {
+    const { send } = service({});
+    assert.equal((await send("0012")).outcome, "RECORDED");
+  });
+
+  it("skips an ID that cannot be an employee number without looking it up", async () => {
+    const { send, punches, lookups } = service({});
+    for (const id of ["TE2501010", "0", "-12", "12.0", "1e1", "0x0c", "2147483648", "9".repeat(32)]) {
+      assert.equal((await send(id)).outcome, "UNKNOWN_USER", id);
+    }
+    assert.deepEqual([punches.length, lookups.length], [0, 0]);
   });
 
   it("passes on a later punch after the day already has check-in and check-out", async () => {
     const { send, punches } = service({ mark: entry("2026-12-23T04:00:00.000Z", "2026-12-23T13:00:00.000Z") });
-    assert.equal((await send("1001", "2026-12-23 19:00:00")).outcome, "RECORDED");
+    assert.equal((await send("12", "2026-12-23 19:00:00")).outcome, "RECORDED");
     assert.equal(punches.length, 1);
   });
 

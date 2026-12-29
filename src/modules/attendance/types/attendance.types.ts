@@ -111,22 +111,6 @@ export type AttendanceSessionView = {
   checkOutAt: string | null;
 };
 
-export type DeviceEmployeeMapView = {
-  id: string;
-  deviceSerial: string;
-  deviceUserId: string;
-  employeeId: string;
-  employeeCode: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type UpsertDeviceEmployeeMapCommand = {
-  deviceSerial: string;
-  deviceUserId: string;
-  employeeId: string;
-};
-
 export const ZKTECO_PUNCH_OUTCOMES = ["RECORDED", "UNKNOWN_USER", "DUPLICATE", "MANUAL_MARK", "IGNORED", "REFUSED"] as const;
 
 export type ZktecoPunchOutcome = (typeof ZKTECO_PUNCH_OUTCOMES)[number];
