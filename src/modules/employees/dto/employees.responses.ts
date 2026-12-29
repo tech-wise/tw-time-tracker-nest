@@ -15,17 +15,20 @@ import {
 } from "../types";
 
 export class EmergencyContactResponse implements EmergencyContactView {
-  @ApiProperty({ example: "Ali" })
-  firstName!: string;
+  @ApiProperty({ nullable: true, type: String, example: "Ali" })
+  firstName!: string | null;
 
-  @ApiProperty({ example: "Khan" })
-  lastName!: string;
+  @ApiProperty({ nullable: true, type: String, example: "Khan" })
+  lastName!: string | null;
 
   @ApiProperty({ example: "+923001110099" })
   phoneNumber!: string;
 
   @ApiProperty({ nullable: true, type: String, example: "TE2501099" })
   contactEmployeeCode!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: "Brother", description: "How the contact is related to the employee. null when it was not given." })
+  relationship!: string | null;
 }
 
 export class EmployeeDepartmentResponse implements EmployeeDepartment {

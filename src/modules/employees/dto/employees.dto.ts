@@ -2,7 +2,7 @@
 // Boundary: Shape checks only. Whether the department exists and whether the id or email is free are decided in the service and repository.
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from "class-validator";
+import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, Validate, ValidateIf, ValidateNested, ValidatorConstraint, ValidatorConstraintInterface } from "class-validator";
 import { toStringList } from "../../../common/query-lists";
 import { IsIsoDate } from "../../../common/iso-date.validator";
 import { PAGINATION_RULES } from "../../../config/pagination.rules";
@@ -11,24 +11,25 @@ import { EMPLOYEE_EXCEPTION_TYPES, EMPLOYEE_SORT_FIELDS, EMPLOYMENT_STATUSES, Em
 const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
 const trimmedUpper = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toUpperCase() : value);
 const trimmedLower = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim().toLowerCase() : value);
+const trimmedOrNull = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() || null : value);
 
 const PHONE = /^\+?[0-9]{7,15}$/;
 const PHONE_MESSAGE = "phoneNumber must be 7 to 15 digits with an optional leading +";
 
 export class EmergencyContactDto {
-  @ApiProperty({ example: "Ali" })
-  @Transform(trimmed)
+  @ApiPropertyOptional({ type: String, example: "Ali", nullable: true, description: "Up to 100 characters. A blank value is stored as null." })
+  @IsOptional()
+  @Transform(trimmedOrNull)
   @IsString()
-  @MinLength(1)
   @MaxLength(100)
-  firstName!: string;
+  firstName?: string | null;
 
-  @ApiProperty({ example: "Khan" })
-  @Transform(trimmed)
+  @ApiPropertyOptional({ type: String, example: "Khan", nullable: true, description: "Up to 100 characters. A blank value is stored as null." })
+  @IsOptional()
+  @Transform(trimmedOrNull)
   @IsString()
-  @MinLength(1)
   @MaxLength(100)
-  lastName!: string;
+  lastName?: string | null;
 
   @ApiProperty({ example: "+923001110099" })
   @Transform(trimmed)
@@ -42,6 +43,35 @@ export class EmergencyContactDto {
   @IsString()
   @Matches(/^[A-Z0-9]{3,20}$/, { message: "contactEmployeeCode must be 3 to 20 letters or digits" })
   contactEmployeeCode?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: "Brother",
+    nullable: true,
+    maxLength: 20,
+    description: "Optional relationship to the employee, as free text up to 20 characters. A blank value is stored as null.",
+  })
+  @IsOptional()
+  @Transform(trimmedOrNull)
+  @IsString()
+  @MaxLength(20)
+  relationship?: string | null;
+}
+
+// A phone number alone does not say who the contact is.
+@ValidatorConstraint({ name: "identifiedContact", async: false })
+export class IdentifiedContactConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (typeof value !== "object" || value === null) {
+      return true;
+    }
+    const { firstName, lastName, relationship } = value as EmergencyContactDto;
+    return Boolean(firstName || lastName || relationship);
+  }
+
+  defaultMessage(): string {
+    return "emergencyContact must have a first name, a last name, or a relationship";
+  }
 }
 
 export class CreateEmployeeDto {
@@ -103,9 +133,10 @@ export class CreateEmployeeDto {
   @MaxLength(100)
   designation!: string;
 
-  @ApiPropertyOptional({ type: () => EmergencyContactDto, description: "Optional emergency contact stored with the employee." })
+  @ApiPropertyOptional({ type: () => EmergencyContactDto, description: "Optional emergency contact stored with the employee. Needs phoneNumber and at least one of firstName, lastName, or relationship." })
   @IsOptional()
   @ValidateNested()
+  @Validate(IdentifiedContactConstraint)
   @Type(() => EmergencyContactDto)
   emergencyContact?: EmergencyContactDto;
 }
@@ -162,11 +193,12 @@ export class UpdateEmployeeDto {
   @ApiPropertyOptional({
     type: () => EmergencyContactDto,
     nullable: true,
-    description: "Replace the emergency contact. null removes it.",
+    description: "Replace the emergency contact. null removes it. Needs phoneNumber and at least one of firstName, lastName, or relationship.",
   })
   @IsOptional()
   @ValidateIf((_, value) => value !== null)
   @ValidateNested()
+  @Validate(IdentifiedContactConstraint)
   @Type(() => EmergencyContactDto)
   emergencyContact?: EmergencyContactDto | null;
 }

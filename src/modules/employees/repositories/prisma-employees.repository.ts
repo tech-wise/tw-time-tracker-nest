@@ -53,6 +53,7 @@ function employeeView(row: EmployeeRow): EmployeeView {
           lastName: contact.lastName,
           phoneNumber: contact.phoneNumber,
           contactEmployeeCode: contact.contactEmployeeCode,
+          relationship: contact.relationship,
         }
       : null,
     avatarUrl: null,
@@ -90,10 +91,11 @@ function exceptionView(row: Prisma.EmployeeExceptionGetPayload<object>): Employe
 
 function emergencyCreate(contact: EmergencyContactInput) {
   return {
-    firstName: contact.firstName,
-    lastName: contact.lastName,
+    firstName: contact.firstName ?? null,
+    lastName: contact.lastName ?? null,
     phoneNumber: contact.phoneNumber,
     contactEmployeeCode: contact.contactEmployeeCode ?? null,
+    relationship: contact.relationship ?? null,
   };
 }
 

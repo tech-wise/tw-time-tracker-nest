@@ -17,10 +17,11 @@ export type EmployeeDepartment = {
 };
 
 export type EmergencyContactView = {
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   phoneNumber: string;
   contactEmployeeCode: string | null;
+  relationship: string | null;
 };
 
 export type EmployeeView = {
@@ -46,10 +47,11 @@ export type EmployeeView = {
 };
 
 export type EmergencyContactInput = {
-  firstName: string;
-  lastName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   phoneNumber: string;
   contactEmployeeCode?: string | null;
+  relationship?: string | null;
 };
 
 export type AvatarFile = {

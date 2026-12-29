@@ -152,13 +152,16 @@ model EmployeeException {
   @@map("employee_exceptions")
 }
 
+// The API requires at least one of first_name, last_name, or relationship.
 model EmployeeEmergencyContact {
   id                  String   @id @default(uuid()) @db.Uuid
   employeeId          String   @unique @map("employee_id") @db.Uuid
-  firstName           String   @map("first_name") @db.VarChar(100)
-  lastName            String   @map("last_name") @db.VarChar(100)
+  firstName           String?  @map("first_name") @db.VarChar(100)
+  lastName            String?  @map("last_name") @db.VarChar(100)
   phoneNumber         String   @map("phone_number") @db.VarChar(20)
   contactEmployeeCode String?  @map("contact_employee_code") @db.VarChar(20)
+  // Free text. Null when it was not given.
+  relationship        String?  @db.VarChar(20)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
