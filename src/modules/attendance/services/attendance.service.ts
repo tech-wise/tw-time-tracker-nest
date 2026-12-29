@@ -59,16 +59,12 @@ function hasLeft(employee: EmployeeView): boolean {
   return (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus);
 }
 
-// Non-leave marks default to office hours. Leave (and ATTENDANCE_WITHOUT_TIMES exceptions) store no times unless both were sent.
-function manualTimes(
-  command: MarkAttendanceCommand,
-  timeZone: string,
-  options: { allowEmptyTimes?: boolean } = {},
-): { checkInAt: Date | null; checkOutAt: Date | null } {
+// Non-leave marks default to office hours. Leave stores no times unless both were sent.
+function manualTimes(command: MarkAttendanceCommand, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {
   const start = command.checkInTime?.trim() ?? "";
   const end = command.checkOutTime?.trim() ?? "";
   if (!start && !end) {
-    if (command.status === "LEAVE" || options.allowEmptyTimes) return { checkInAt: null, checkOutAt: null };
+    if (command.status === "LEAVE") return { checkInAt: null, checkOutAt: null };
     return { checkInAt: instantInZone(command.date, OFFICE_START, timeZone), checkOutAt: instantInZone(command.date, OFFICE_END, timeZone) };
   }
   if (!start || !end) {
@@ -109,17 +105,18 @@ export class AttendanceService {
   }
 
   // Admin MANUAL mark: stores the status as sent. Device status cutoffs are not applied.
-  // Omitted times become 09:00–18:00, except leave or an active ATTENDANCE_WITHOUT_TIMES exception (null times). Marking the same day again replaces the earlier mark.
+  // Omitted times become 09:00–18:00, except for leave (null times). Marking the same day again replaces the earlier mark.
+  // On a day covered by an ATTENDANCE_WITHOUT_TIMES exception, a non-leave mark stores no times even when times were sent.
   // Device sessions already on that day are kept unchanged.
   // Future dates cannot be marked. Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
   // A leaver's day may be corrected only when canEditFormer is true and the employee was employed on that date.
   async mark(command: MarkAttendanceCommand, canEditFormer = false): Promise<AttendanceEntry> {
     await this.requireAttendanceRecordable(command.employeeId, command.date, canEditFormer);
     this.requireEditableDate(command.date);
-    const allowEmptyTimes =
-      command.status === "LEAVE" ||
+    const withoutTimes =
+      command.status !== "LEAVE" &&
       (await this.employees.hasActiveException(command.employeeId, "ATTENDANCE_WITHOUT_TIMES", command.date));
-    const times = manualTimes(command, this.config.timeZone, { allowEmptyTimes });
+    const times = withoutTimes ? { checkInAt: null, checkOutAt: null } : manualTimes(command, this.config.timeZone);
     return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
   }
 
@@ -246,6 +243,7 @@ export class AttendanceService {
   // The mark keeps the first session's check-in and the latest closed session's check-out and status, also while a later session is open.
   // Status is derived from those two times and the span between them with MACHINE_ATTENDANCE_RULES. Admin MANUAL marking does not use these rules.
   // A punch never replaces a MANUAL mark and follows the same date limits as manual marks. A repeat scan soon after the latest punch is ignored.
+  // On a day covered by an ATTENDANCE_WITHOUT_TIMES exception, the first punch stores FULL_ONSITE with no times and no session, and later punches are ignored.
   async punch(command: DevicePunchCommand): Promise<DevicePunchResult> {
     const employee = await this.resolveDeviceEmployee(command);
     await this.employees.requireNotCeoOperational(employee.id, CEO_WORKFORCE_MESSAGES.noAttendance);
@@ -257,6 +255,22 @@ export class AttendanceService {
     const existing = await this.attendance.findOnDate(employee.id, date);
     if (existing?.source === "MANUAL") {
       throw new ConflictError("This day has a manual attendance mark, so a device punch cannot change it");
+    }
+    if (await this.employees.hasActiveException(employee.id, "ATTENDANCE_WITHOUT_TIMES", date)) {
+      if (existing) {
+        return { punch: "IGNORED", attendance: entry(existing) };
+      }
+      const present = await this.attendance.writeDevicePunch({
+        employeeId: employee.id,
+        date,
+        status: "FULL_ONSITE",
+        checkInAt: null,
+        checkOutAt: null,
+        previous: null,
+        previousSessions: [],
+        session: null,
+      });
+      return { punch: "IN", attendance: entry(present) };
     }
     const instant = (value: string | null): Date | null => (value ? new Date(value) : null);
     const previous = existing ? { checkInAt: instant(existing.checkInAt), checkOutAt: instant(existing.checkOutAt) } : null;
@@ -358,7 +372,7 @@ export class AttendanceService {
 
   // Expected working days in range with no attendance row, for employed (non-leaver) staff.
   // Defaults: current month start..today; while still on/before the grace day of a new month, includes the previous month (e.g. Dec visible through 2 Jan).
-  // Dates past the edit deadline are omitted (locked). Weekends and company holidays are excluded.
+  // Dates past the edit deadline are omitted (locked). Weekends, company holidays, and days covered by an ATTENDANCE_WITHOUT_TIMES exception are excluded.
   // Anti-join + pagination run in SQL so unmarked employee-date rows are counted and paged.
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
     const today = this.calendar.today();

@@ -75,7 +75,7 @@ export class EmployeeSalaryController {
     signedIn,
     needsPermission("salary.manage"),
     noEmployee,
-    { status: 409, description: "The period is finalized, the employee has no rate, they were not employed in that month, or the employee is the CEO." },
+    { status: 409, description: "The period is finalized, the employee has no rate, they were not employed in that month, their salary is handled outside the system, or the employee is the CEO." },
   ])
   async generatePayslip(@Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateEmployeePayslipDto): Promise<ControllerResult<PayslipView>> {
     return recordAdded(await this.payroll.generateEmployeePayslip(id, body.year, body.month));

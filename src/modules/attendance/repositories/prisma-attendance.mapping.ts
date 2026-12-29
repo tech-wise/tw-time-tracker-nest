@@ -18,6 +18,18 @@ export const notCeoEmployee: Prisma.EmployeeWhereInput = {
   NOT: { user: { is: { role: { slug: ROLES_RULES.ceoRoleSlug } } } },
 };
 
+// True in SQL when the employee need not be marked on that day. Pass column references, such as r.id and e.day.
+export function markOptionalOn(employeeId: Prisma.Sql, day: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1
+    FROM employee_exceptions ex
+    WHERE ex.employee_id = ${employeeId}
+      AND ex.type = 'ATTENDANCE_WITHOUT_TIMES'
+      AND ex.starts_on <= ${day}
+      AND (ex.ends_on IS NULL OR ex.ends_on >= ${day})
+  )`;
+}
+
 export const withMarker = {
   markedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
 } satisfies Prisma.AttendanceRecordInclude;

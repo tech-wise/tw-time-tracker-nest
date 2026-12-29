@@ -163,7 +163,7 @@ export class PayrollPeriodDetailResponse implements PayrollPeriodDetail {
   @ApiProperty({ type: [PayslipResponse], description: "Ordered by employee id." })
   items!: PayslipResponse[];
 
-  @ApiProperty({ type: [SkippedEmployeeResponse], description: "Employed employees the last full calculation left out because no salary rate applies." })
+  @ApiProperty({ type: [SkippedEmployeeResponse], description: "Employed employees the last full calculation left out: NO_SALARY_RATE when no rate applies, EXCLUDED_FROM_PAYROLL when a SALARY_OUTSIDE_SYSTEM exception touches the month." })
   skipped!: SkippedEmployeeResponse[];
 }
 
@@ -174,6 +174,6 @@ export class PayrollRunResponse implements PayrollRun {
   @ApiProperty({ type: [PayslipResponse], description: "Ordered by employee id." })
   items!: PayslipResponse[];
 
-  @ApiProperty({ type: [SkippedEmployeeResponse], description: "Employed employees that got no payslip because no salary rate applies." })
+  @ApiProperty({ type: [SkippedEmployeeResponse], description: "Employed employees that got no payslip: NO_SALARY_RATE when no rate applies, EXCLUDED_FROM_PAYROLL when a SALARY_OUTSIDE_SYSTEM exception touches the month." })
   skipped!: SkippedEmployeeResponse[];
 }

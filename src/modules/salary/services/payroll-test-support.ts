@@ -58,7 +58,10 @@ function roster(): Roster {
   return { people, histories };
 }
 
-function employeesOf({ people, histories }: Roster): EmployeesService {
+// SALARY_OUTSIDE_SYSTEM dates by employee id.
+type SalaryOutside = Map<string, { startsOn: string; endsOn: string | null }>;
+
+function employeesOf({ people, histories }: Roster, exceptionDays: Map<string, Set<string>>, salaryOutside: SalaryOutside): EmployeesService {
   return {
     get: async (id: string) => {
       const found = people.find((person) => person.id === id);
@@ -80,11 +83,21 @@ function employeesOf({ people, histories }: Roster): EmployeesService {
       return map;
     },
     hasActiveException: async () => false,
-    employeeIdsWithExceptionOverlapping: async () => new Set<string>(),
+    employeeIdsWithExceptionOverlapping: async (type: string, from: string, to: string) =>
+      new Set(
+        [...salaryOutside]
+          .filter(([, row]) => type === "SALARY_OUTSIDE_SYSTEM" && row.startsOn <= to && (row.endsOn === null || row.endsOn >= from))
+          .map(([id]) => id),
+      ),
+    exceptionDaysByEmployee: async (_type: string, from: string, to: string) =>
+      new Map([...exceptionDays].map(([id, days]) => [id, new Set([...days].filter((day) => day >= from && day <= to))])),
   } as unknown as EmployeesService;
 }
 
-const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !isWeekend(day));
+// Set as a mark to leave that day without one.
+export const UNMARKED = "UNMARKED";
+
+export const NOVEMBER_WEEKDAYS = eachDay("2026-11-01", "2026-11-30").filter((day) => !isWeekend(day));
 
 export const markLoads: Array<{ from: string; to: string }> = [];
 
@@ -108,7 +121,11 @@ function attendanceOf(overrides: Map<string, string>): AttendanceService {
     for (const id of ids) {
       byEmployee.set(
         id,
-        new Map(days.map((date) => [date, overrides.get(`${id}:${date}`) ?? (id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE")])),
+        new Map(
+          days
+            .map((date): [string, string] => [date, overrides.get(`${id}:${date}`) ?? (id === "b" && date === NOVEMBER_WEEKDAYS[0] ? "LEAVE" : "FULL_ONSITE")])
+            .filter(([, status]) => status !== UNMARKED),
+        ),
       );
     }
     return byEmployee;
@@ -224,11 +241,16 @@ export function setup(): {
   // Keyed "employeeId:YYYY-MM-DD".
   marks: Map<string, string>;
   holidayDates: Set<string>;
+  // Days covered by ATTENDANCE_WITHOUT_TIMES, by employee id.
+  exceptionDays: Map<string, Set<string>>;
+  salaryOutside: SalaryOutside;
 } {
   const repository = new FakeSalaryRepository();
   const staff = roster();
   const marks = new Map<string, string>();
   const holidayDates = new Set<string>();
+  const exceptionDays = new Map<string, Set<string>>();
+  const salaryOutside: SalaryOutside = new Map();
   const holidays = {
     holidaySetInRange: async () => new Set(holidayDates),
     listInRange: async () => [],
@@ -239,10 +261,12 @@ export function setup(): {
     remove: async () => undefined,
   };
   return {
-    service: new PayrollService(repository, employeesOf(staff), attendanceOf(marks), new FixedCalendar(), holidays as never),
+    service: new PayrollService(repository, employeesOf(staff, exceptionDays, salaryOutside), attendanceOf(marks), new FixedCalendar(), holidays as never),
     repository,
     roster: staff,
     marks,
     holidayDates,
+    exceptionDays,
+    salaryOutside,
   };
 }

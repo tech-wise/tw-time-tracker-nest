@@ -141,8 +141,9 @@ export type EmployeePage = {
   total: number;
 };
 
-// ATTENDANCE_WITHOUT_TIMES: manual marks may omit check-in/out (stored as null instead of office hours).
-export const EMPLOYEE_EXCEPTION_TYPES = ["ATTENDANCE_WITHOUT_TIMES"] as const;
+// ATTENDANCE_WITHOUT_TIMES: attendance is optional on the covered days. When it is marked, no check-in/out is stored.
+// SALARY_OUTSIDE_SYSTEM: payroll skips the employee for every month the dates touch. Attendance is not affected.
+export const EMPLOYEE_EXCEPTION_TYPES = ["ATTENDANCE_WITHOUT_TIMES", "SALARY_OUTSIDE_SYSTEM"] as const;
 
 export type EmployeeExceptionType = (typeof EMPLOYEE_EXCEPTION_TYPES)[number];
 

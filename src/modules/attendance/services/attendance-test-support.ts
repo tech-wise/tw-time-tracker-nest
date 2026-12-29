@@ -476,7 +476,7 @@ export class FakeAttendanceRepository extends AttendanceRepository {
   async writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView> {
     const next = record(command.employeeId, command.date, command.status, {
       source: "DEVICE",
-      checkInAt: command.checkInAt.toISOString(),
+      checkInAt: command.checkInAt ? command.checkInAt.toISOString() : null,
       checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,
     });
     this.rows = this.rows.filter((row) => !(row.employeeId === command.employeeId && row.date === command.date)).concat(next);
@@ -492,9 +492,9 @@ export class FakeAttendanceRepository extends AttendanceRepository {
     if (command.legacySession) {
       add(command.legacySession.checkInAt, command.legacySession.checkOutAt);
     }
-    if (command.session.kind === "OPEN") {
+    if (command.session?.kind === "OPEN") {
       add(command.session.checkInAt, null);
-    } else {
+    } else if (command.session?.kind === "CLOSE") {
       const open = this.sessions.find((session) => session.attendanceRecordId === attendanceRecordId && session.checkOutAt === null)!;
       open.checkOutAt = command.session.checkOutAt.toISOString();
     }
@@ -540,8 +540,19 @@ export class FakeAttendanceRepository extends AttendanceRepository {
   }
 }
 
-export function service(rows: AttendanceRecordView[] = []): { service: AttendanceService; repository: FakeAttendanceRepository } {
+// `type` defaults to ATTENDANCE_WITHOUT_TIMES.
+export type TimesException = { type?: string; employeeId: string; startsOn: string; endsOn: string | null };
+
+export function service(
+  rows: AttendanceRecordView[] = [],
+  exceptions: TimesException[] = [],
+): { service: AttendanceService; repository: FakeAttendanceRepository } {
   const repository = new FakeAttendanceRepository(rows);
+  const employeesWithExceptions = {
+    ...employees,
+    hasActiveException: async (employeeId: string, type: string, date: string) =>
+      exceptions.some((item) => (item.type ?? "ATTENDANCE_WITHOUT_TIMES") === type && item.employeeId === employeeId && item.startsOn <= date && (item.endsOn === null || item.endsOn >= date)),
+  } as unknown as EmployeesService;
   const holidays = {
     holidaySetInRange: async () => new Set<string>(),
     listInRange: async () => [],
@@ -551,7 +562,7 @@ export function service(rows: AttendanceRecordView[] = []): { service: Attendanc
     remove: async () => undefined,
   };
   return {
-    service: new AttendanceService(repository, employees, new FixedCalendar(), holidays as never, deviceConfig),
+    service: new AttendanceService(repository, employeesWithExceptions, new FixedCalendar(), holidays as never, deviceConfig),
     repository,
   };
 }

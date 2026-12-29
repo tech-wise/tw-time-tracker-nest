@@ -97,7 +97,7 @@ export const DEVICE_PUNCH_KINDS = ["IN", "OUT", "IGNORED"] as const;
 
 export type DevicePunchKind = (typeof DEVICE_PUNCH_KINDS)[number];
 
-// IGNORED is a repeat scan soon after the latest punch; the attendance is returned unchanged.
+// IGNORED is a repeat scan soon after the latest punch, or a later scan on a day stored without times; the attendance is returned unchanged.
 export type DevicePunchResult = {
   punch: DevicePunchKind;
   attendance: AttendanceEntry;

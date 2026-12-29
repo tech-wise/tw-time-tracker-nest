@@ -133,7 +133,7 @@ model EmployeeAvatar {
 }
 
 // Permanent when ends_on is null; temporary when ends_on is set.
-// Type: ATTENDANCE_WITHOUT_TIMES (marks may omit check-in/out).
+// Types: ATTENDANCE_WITHOUT_TIMES (attendance is optional; marks store no check-in/out), SALARY_OUTSIDE_SYSTEM (left out of payroll).
 model EmployeeException {
   id          String    @id @default(uuid()) @db.Uuid
   employeeId  String    @map("employee_id") @db.Uuid

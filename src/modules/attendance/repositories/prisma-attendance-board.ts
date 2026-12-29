@@ -6,7 +6,7 @@ import { ROLES_RULES } from "../../../config/roles.rules";
 import { PrismaService } from "../../../database/prisma.service";
 import { AttendanceRecordView, AttendanceSortDirection, AttendanceSource, AttendanceStatus, DailyAttendanceEmployee, UnmarkedSortField } from "../types";
 import { UnmarkedEmployeeListResult } from "./attendance.repository";
-import { mapEmployeeRow } from "./prisma-attendance.mapping";
+import { mapEmployeeRow, markOptionalOn } from "./prisma-attendance.mapping";
 
 function unmarkedDayOrderBy(sortBy?: UnmarkedSortField, sortDir?: AttendanceSortDirection): Prisma.Sql {
   const dir = sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
@@ -254,6 +254,7 @@ export class PrismaAttendanceBoard {
         FROM attendance_records a
         WHERE a.employee_id = r.id AND a.date = e.day
       )
+        AND NOT ${markOptionalOn(Prisma.sql`r.id`, Prisma.sql`e.day`)}
       ORDER BY ${orderBy}
       OFFSET ${(query.page - 1) * query.pageSize}
       LIMIT ${query.pageSize}

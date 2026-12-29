@@ -271,9 +271,9 @@ export class PrismaAttendanceRecords {
       if (command.legacySession) {
         await tx.attendanceSession.create({ data: { attendanceRecordId, ...command.legacySession } });
       }
-      if (command.session.kind === "OPEN") {
+      if (command.session?.kind === "OPEN") {
         await tx.attendanceSession.create({ data: { attendanceRecordId, checkInAt: command.session.checkInAt } });
-      } else {
+      } else if (command.session?.kind === "CLOSE") {
         const closed = await tx.attendanceSession.updateMany({
           where: { attendanceRecordId, checkOutAt: null },
           data: { checkOutAt: command.session.checkOutAt },

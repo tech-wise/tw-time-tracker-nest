@@ -166,8 +166,8 @@ export class EmployeesController {
 
   @Get(":id/exceptions")
   @RequirePermissions("employees.read")
-  @ApiOperation({ summary: "List attendance exceptions for one employee (check-in/out optional)" })
-  @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent. Only ATTENDANCE_WITHOUT_TIMES.")
+  @ApiOperation({ summary: "List exceptions for one employee" })
+  @ApiDataResponse(200, EmployeeExceptionListResponse, "Newest start first. endsOn null means permanent.")
   @ApiErrorResponses([badId, signedIn, needsPermission("employees.read"), noEmployee])
   exceptions(
     @Param("id", ParseUUIDPipe) id: string,
@@ -182,7 +182,7 @@ export class EmployeesController {
   @ApiDataResponse(
     201,
     EmployeeExceptionResponse,
-    "ATTENDANCE_WITHOUT_TIMES allows marks without check-in/out. Omit endsOn for permanent.",
+    "ATTENDANCE_WITHOUT_TIMES makes attendance optional and stores no check-in/out. SALARY_OUTSIDE_SYSTEM leaves the employee out of payroll. Omit endsOn for permanent.",
   )
   @ApiErrorResponses([
     { status: 400, description: "A field failed validation, or endsOn is before startsOn." },

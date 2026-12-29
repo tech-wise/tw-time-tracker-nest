@@ -4,6 +4,7 @@
 // Avatars are stored by employee id, on disk locally and in PostgreSQL on Vercel. The employees table is not changed. Does not know HTTP or SQL.
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
+import { eachDay } from "../../../common/calendar";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError, PermissionDeniedError } from "../../../common/domain-errors";
 import { EMPLOYEES_RULES } from "../../../config/employees.rules";
@@ -18,6 +19,7 @@ import {
   ChangeStatusCommand,
   CreateEmployeeCommand,
   CreateEmployeeExceptionCommand,
+  EMPLOYEE_EXCEPTION_TYPES,
   EmployeeExceptionType,
   EmployeeExceptionView,
   EmployeePage,
@@ -297,10 +299,10 @@ export class EmployeesService {
     return file;
   }
 
-  // Newest start first. Only ATTENDANCE_WITHOUT_TIMES is exposed (other legacy types are ignored).
+  // Newest start first. Rows of a type that is no longer supported are left out.
   async listExceptions(employeeId: string, viewerRoleSlug?: string): Promise<EmployeeExceptionView[]> {
     await this.get(employeeId, viewerRoleSlug);
-    return (await this.employees.listExceptions(employeeId)).filter((row) => row.type === "ATTENDANCE_WITHOUT_TIMES");
+    return (await this.employees.listExceptions(employeeId)).filter((row) => EMPLOYEE_EXCEPTION_TYPES.includes(row.type));
   }
 
   // Permanent when endsOn is omitted/null; temporary when endsOn is set. Same type cannot overlap an existing row.
@@ -362,6 +364,19 @@ export class EmployeesService {
   async employeeIdsWithExceptionOverlapping(type: EmployeeExceptionType, from: string, to: string): Promise<Set<string>> {
     const rows = await this.employees.listExceptionsOverlapping(type, from, to);
     return new Set(rows.map((row) => row.employeeId));
+  }
+
+  // Each employee's days in [from, to] covered by an exception of this type. Employees without one are absent.
+  async exceptionDaysByEmployee(type: EmployeeExceptionType, from: string, to: string): Promise<Map<string, Set<string>>> {
+    const byEmployee = new Map<string, Set<string>>();
+    for (const row of await this.employees.listExceptionsOverlapping(type, from, to)) {
+      const days = byEmployee.get(row.employeeId) ?? new Set<string>();
+      for (const day of eachDay(row.startsOn > from ? row.startsOn : from, row.endsOn !== null && row.endsOn < to ? row.endsOn : to)) {
+        days.add(day);
+      }
+      byEmployee.set(row.employeeId, days);
+    }
+    return byEmployee;
   }
 
   private requireExceptionRange(startsOn: string, endsOn: string | null): void {

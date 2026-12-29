@@ -20,7 +20,7 @@ export type AttendanceLogListResult = {
 /** Pre-aggregated dashboard card counts for one from..to window (SQL-side). */
 export type DashboardPeriodAggregate = {
   rosterCount: number;
-  /** Expected working employee-days in the window, skipping days before each employee's joining date. */
+  /** Expected working employee-days in the window, skipping days before each employee's joining date and unmarked days covered by an ATTENDANCE_WITHOUT_TIMES exception. */
   expectedSlots: number;
   presentCount: number;
   presentPeople: number;
@@ -79,7 +79,8 @@ export type DevicePunchWrite = {
   employeeId: string;
   date: string;
   status: AttendanceStatus;
-  checkInAt: Date;
+  // Null when the day is stored without times.
+  checkInAt: Date | null;
   checkOutAt: Date | null;
   // The device row the caller read, or null when the day was unmarked.
   previous: { checkInAt: Date | null; checkOutAt: Date | null } | null;
@@ -87,8 +88,8 @@ export type DevicePunchWrite = {
   previousSessions: AttendanceSessionView[];
   // A device day stored without sessions. Written as the first session before `session` is applied.
   legacySession?: { checkInAt: Date; checkOutAt: Date | null };
-  // OPEN starts a session; CLOSE ends the open one.
-  session: { kind: "OPEN"; checkInAt: Date } | { kind: "CLOSE"; checkOutAt: Date };
+  // OPEN starts a session; CLOSE ends the open one; null stores the day without a session.
+  session: { kind: "OPEN"; checkInAt: Date } | { kind: "CLOSE"; checkOutAt: Date } | null;
 };
 
 export abstract class AttendanceRepository {
@@ -111,7 +112,7 @@ export abstract class AttendanceRepository {
     statuses?: readonly AttendanceStatus[];
     search?: string;
   }): Promise<{ items: Array<{ employee: DailyAttendanceEmployee; record: AttendanceRecordView | null }>; total: number }>;
-  // Unmarked employee-date rows (anti-join), paginated.
+  // Unmarked employee-date rows (anti-join), paginated. Days covered by an ATTENDANCE_WITHOUT_TIMES exception are left out.
   abstract listUnmarkedEmployees(query: {
     from: string;
     to: string;
@@ -209,7 +210,7 @@ export abstract class AttendanceRepository {
   }): Promise<AttendanceLogListResult["items"]>;
   // Null when the employee has no mark for that date.
   abstract findOnDate(employeeId: string, date: string): Promise<AttendanceRecordView | null>;
-  // Creates or updates the device mark for the day and its session together. Fails when the day or its sessions changed since they were read, including a MANUAL mark.
+  // Creates or updates the device mark for the day and its session, if any, together. Fails when the day or its sessions changed since they were read, including a MANUAL mark.
   abstract writeDevicePunch(command: DevicePunchWrite): Promise<AttendanceRecordView>;
   // Device sessions for that employee and date, oldest first. Empty when there are none.
   abstract listSessions(employeeId: string, date: string): Promise<AttendanceSessionView[]>;

@@ -22,7 +22,7 @@ export class DeviceWebhookController {
 
   @Post()
   @ApiOperation({ summary: "Record a biometric punch (opens a session, or closes the open one)" })
-  @ApiDataResponse(201, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules.")
+  @ApiDataResponse(201, DevicePunchResponse, "The punch kind and the attendance mark after applying the device rules. On a day covered by an ATTENDANCE_WITHOUT_TIMES exception, the first punch stores FULL_ONSITE without times and later punches are IGNORED.")
   @ApiErrorResponses([
     { status: 400, description: "Neither employeeCode nor email was sent, they disagree, or punchedAt is not ISO-8601 or is on a future date." },
     { status: 401, description: "x-device-secret is missing or wrong." },

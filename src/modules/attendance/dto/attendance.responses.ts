@@ -62,10 +62,10 @@ export class AttendanceEntryResponse implements AttendanceEntry {
   @ApiProperty({ enum: ATTENDANCE_SOURCES, example: "MANUAL", description: "MANUAL is a person; DEVICE is a biometric punch." })
   source!: AttendanceSource;
 
-  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-in instant (device punch or manual). null for LEAVE when times were omitted, or until the first device punch." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-in instant (device punch or manual). null for LEAVE when times were omitted, until the first device punch, or when an ATTENDANCE_WITHOUT_TIMES exception covered the day." })
   checkInAt!: string | null;
 
-  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-out instant (device punch or manual). For device days this is the latest closed session's check-out. null until the first session closes, or for LEAVE when times were omitted." })
+  @ApiProperty({ format: "date-time", nullable: true, type: String, description: "Check-out instant (device punch or manual). For device days this is the latest closed session's check-out. null until the first session closes, for LEAVE when times were omitted, or when an ATTENDANCE_WITHOUT_TIMES exception covered the day." })
   checkOutAt!: string | null;
 
   @ApiProperty({ type: MarkedByResponse, nullable: true, description: "Who set this mark. null for a device punch or a mark without a person." })
@@ -76,7 +76,7 @@ export class AttendanceEntryResponse implements AttendanceEntry {
 }
 
 export class DevicePunchResponse {
-  @ApiProperty({ enum: DEVICE_PUNCH_KINDS, example: "IN", description: "IGNORED is a repeat scan soon after the latest punch. The attendance is unchanged." })
+  @ApiProperty({ enum: DEVICE_PUNCH_KINDS, example: "IN", description: "IGNORED is a repeat scan soon after the latest punch, or a later scan on a day stored without times. The attendance is unchanged." })
   punch!: DevicePunchKind;
 
   @ApiProperty({ type: AttendanceEntryResponse })

@@ -338,7 +338,7 @@ export class EmployeeAttendanceController {
   @ApiDataResponse(
     200,
     AttendanceEntryResponse,
-    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00. Status cutoffs apply only to device punches. Marking the same date again replaces the earlier mark. Device sessions on that day are kept unchanged.",
+    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00, or to no times (even when sent) while an ATTENDANCE_WITHOUT_TIMES exception covers the day. Status cutoffs apply only to device punches. Marking the same date again replaces the earlier mark. Device sessions on that day are kept unchanged.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
   async mark(

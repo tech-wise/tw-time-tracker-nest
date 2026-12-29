@@ -224,3 +224,42 @@ describe("EmployeesService.changeStatus", () => {
     await assert.rejects(service.update("e1", { joiningDate: "2026-12-11" }), InvalidInputError);
   });
 });
+
+describe("EmployeesService.exceptionDaysByEmployee", () => {
+  it("returns each employee's covered days, cut to the asked range", async () => {
+    const { service, repository } = setup();
+    const add = (employeeId: string, startsOn: string, endsOn: string | null) =>
+      repository.createException({ employeeId, type: "ATTENDANCE_WITHOUT_TIMES", startsOn, endsOn, note: null, createdById: null });
+    await add("e1", "2026-10-15", "2026-11-02");
+    await add("e1", "2026-11-29", null);
+    await add("e2", "2026-11-10", "2026-11-11");
+    await add("e3", "2026-12-01", null);
+    const days = await service.exceptionDaysByEmployee("ATTENDANCE_WITHOUT_TIMES", "2026-11-01", "2026-11-30");
+    assert.deepEqual(
+      [...days].map(([id, covered]) => [id, [...covered]]),
+      [
+        ["e1", ["2026-11-01", "2026-11-02", "2026-11-29", "2026-11-30"]],
+        ["e2", ["2026-11-10", "2026-11-11"]],
+      ],
+    );
+  });
+});
+
+describe("EmployeesService exceptions of different types", () => {
+  const range = { startsOn: "2026-12-01", endsOn: null, note: null };
+
+  it("lets both types cover the same days and lists both, but not a removed type", async () => {
+    const { service, repository } = setup([employee("e1", null)]);
+    await service.createException("e1", { type: "ATTENDANCE_WITHOUT_TIMES", ...range }, null);
+    await service.createException("e1", { type: "SALARY_OUTSIDE_SYSTEM", ...range }, null);
+    await repository.createException({ employeeId: "e1", type: "SKIP_PAYROLL" as never, ...range, createdById: null });
+    assert.deepEqual((await service.listExceptions("e1")).map((row) => row.type).sort(), ["ATTENDANCE_WITHOUT_TIMES", "SALARY_OUTSIDE_SYSTEM"]);
+    assert.equal((await service.employeeIdsWithExceptionOverlapping("SALARY_OUTSIDE_SYSTEM", "2026-12-01", "2026-12-31")).has("e1"), true);
+  });
+
+  it("refuses a second overlapping SALARY_OUTSIDE_SYSTEM", async () => {
+    const { service } = setup([employee("e1", null)]);
+    await service.createException("e1", { type: "SALARY_OUTSIDE_SYSTEM", ...range }, null);
+    await assert.rejects(service.createException("e1", { type: "SALARY_OUTSIDE_SYSTEM", ...range, startsOn: "2027-01-01" }, null), ConflictError);
+  });
+});

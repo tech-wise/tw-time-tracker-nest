@@ -6,7 +6,7 @@ import { ROLES_RULES } from "../../../config/roles.rules";
 import { PrismaService } from "../../../database/prisma.service";
 import { AttendanceSource, AttendanceStatus, DailyAttendanceEmployee } from "../types";
 import { AttendanceLogListResult, DashboardPeriodAggregate } from "./attendance.repository";
-import { mapEmployeeRow } from "./prisma-attendance.mapping";
+import { mapEmployeeRow, markOptionalOn } from "./prisma-attendance.mapping";
 
 function dashboardSortDir(sortDir?: string): Prisma.Sql {
   return sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
@@ -58,6 +58,7 @@ export class PrismaAttendanceDashboard {
   }): Promise<DashboardPeriodAggregate> {
     const expectedDays = [...query.expectedDays];
     const holidayDays = [...query.holidayDays];
+    const markOptional = markOptionalOn(Prisma.sql`r.id`, Prisma.sql`e.day`);
     const rows = await this.prisma.$queryRaw<
       Array<{
         roster_count: bigint;
@@ -143,6 +144,11 @@ export class PrismaAttendanceDashboard {
           FROM roster r
           CROSS JOIN expected e
           WHERE e.day >= r.joining_date
+            -- A marked day stays expected, so shares of expected days never exceed 100%.
+            AND (
+              NOT ${markOptional}
+              OR EXISTS (SELECT 1 FROM marks m WHERE m.employee_id = r.id AND m.date = e.day)
+            )
         ) AS expected_slots,
         (SELECT COUNT(*)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_count,
         (SELECT COUNT(DISTINCT employee_id)::bigint FROM marks WHERE status IN ('FULL_ONSITE', 'HALF_ONSITE', 'HALF_ONSITE_HALF_WFH')) AS present_people,
@@ -171,6 +177,7 @@ export class PrismaAttendanceDashboard {
               AND NOT EXISTS (
                 SELECT 1 FROM marks m WHERE m.employee_id = r.id AND m.date = e.day
               )
+              AND NOT ${markOptional}
           )
         ) AS unmarked_people,
         (
@@ -395,6 +402,7 @@ export class PrismaAttendanceDashboard {
           AND NOT EXISTS (
             SELECT 1 FROM attendance_records a WHERE a.employee_id = r.id AND a.date = e.day
           )
+          AND NOT ${markOptionalOn(Prisma.sql`r.id`, Prisma.sql`e.day`)}
       `;
       const total = await this.countRows(filtered);
       const rows = await this.prisma.$queryRaw<

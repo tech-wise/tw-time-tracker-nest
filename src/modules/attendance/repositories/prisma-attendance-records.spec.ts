@@ -35,11 +35,16 @@ const command: DevicePunchWrite = {
 function setup(options: { updated?: number; sessions?: unknown[] } = {}) {
   const calls: string[] = [];
   const wheres: unknown[] = [];
+  const created: unknown[] = [];
   const client = {
     attendanceRecord: {
       updateMany: async (args: { where: unknown }) => {
         wheres.push(args.where);
         return { count: options.updated ?? 1 };
+      },
+      create: async (args: { data: unknown }) => {
+        created.push(args.data);
+        return row;
       },
       findUniqueOrThrow: async () => row,
       upsert: async () => row,
@@ -54,7 +59,7 @@ function setup(options: { updated?: number; sessions?: unknown[] } = {}) {
     },
     $transaction: async (run: (tx: unknown) => unknown) => run(client),
   };
-  return { records: new PrismaAttendanceRecords(client as unknown as PrismaService), calls, wheres };
+  return { records: new PrismaAttendanceRecords(client as unknown as PrismaService), calls, wheres, created };
 }
 
 describe("PrismaAttendanceRecords device punches", () => {
@@ -71,6 +76,23 @@ describe("PrismaAttendanceRecords device punches", () => {
       await assert.rejects(records.writeDevicePunch(command), /attendance day changed/);
       assert.deepEqual(calls, []);
     }
+  });
+
+  it("stores a day without times and without a session", async () => {
+    const { records, calls, created } = setup({ sessions: [] });
+    await records.writeDevicePunch({
+      ...command,
+      status: "FULL_ONSITE",
+      checkInAt: null,
+      checkOutAt: null,
+      previous: null,
+      previousSessions: [],
+      session: null,
+    });
+    assert.deepEqual(created, [
+      { employeeId: "e1", date: row.date, status: "FULL_ONSITE", source: "DEVICE", note: null, markedById: null, checkInAt: null, checkOutAt: null },
+    ]);
+    assert.deepEqual(calls, []);
   });
 
   it("does not touch sessions on a manual edit", async () => {

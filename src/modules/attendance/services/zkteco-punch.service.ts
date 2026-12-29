@@ -61,7 +61,7 @@ export class ZktecoPunchService {
     }
   }
 
-  // RECORDED when this punch opened or closed a session. A retry, a repeat scan, a refused punch, or an unknown user is reported as skipped.
+  // RECORDED when this punch opened or closed a session, or stored a day without times. A retry, a repeat scan, a refused punch, or an unknown user is reported as skipped.
   private async applyPunch(serial: string, deviceUserId: string, punchedAt: Date): Promise<ZktecoPunchResult> {
     const employeeNumber = parseEmployeeNumber(deviceUserId);
     const employee = employeeNumber === null ? null : await this.employees.findByEmployeeNumber(employeeNumber);
@@ -80,7 +80,7 @@ export class ZktecoPunchService {
     try {
       const result = await this.attendance.punch({ employeeCode: employee.employeeId, punchedAt });
       if (result.punch === "IGNORED") {
-        this.log.log(`ZKTeco repeat scan ignored for ${employee.employeeId} at ${punchedAt.toISOString()}`);
+        this.log.log(`ZKTeco scan changed nothing for ${employee.employeeId} at ${punchedAt.toISOString()}`);
         return { outcome: "IGNORED", reason: null };
       }
       return { outcome: "RECORDED", reason: null };

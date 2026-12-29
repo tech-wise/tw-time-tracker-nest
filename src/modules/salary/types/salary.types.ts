@@ -139,6 +139,8 @@ export type PayInput = {
   // (unmarked weekdays on or before today deduct a full day). Sandwich weekend leave still deducts in both modes.
   // Marks should include the Friday before and Monday after the month so a boundary weekend can sandwich.
   mode?: "standard" | "leaveOnly";
+  // Days on which the employee need not be marked (ATTENDANCE_WITHOUT_TIMES). An unmarked one deducts nothing, but still blocks the bonus.
+  optionalDays?: ReadonlySet<string>;
   /** Company holiday dates (YYYY-MM-DD) in the month — excluded from base working days. */
   holidays?: ReadonlySet<string>;
 };

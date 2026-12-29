@@ -18,6 +18,7 @@ import { calculatePay } from "./payroll-calculator";
 import { FingerprintEmployee, payrollFingerprint, samePayslips } from "./payroll-fingerprint";
 
 const CEO_EXCLUDED = "The CEO is not included in payroll";
+const SALARY_OUTSIDE_SYSTEM = "This employee's salary is handled outside the system for this month, so no payslip can be generated";
 
 type Calculation = { payslips: NewPayslip[]; skipped: SkippedEmployee[]; fingerprint: string };
 
@@ -121,7 +122,7 @@ export class PayrollService {
     const current = await this.calculate(period.year, period.month);
     if (current.fingerprint !== fingerprint || !samePayslips(payslips, current.payslips)) {
       throw new ConflictError(
-        "Attendance, holidays, salary rates, or employment status changed after the last calculation. Recalculate the payroll period before finalizing it",
+        "Attendance, employee exceptions, holidays, salary rates, or employment status changed after the last calculation. Recalculate the payroll period before finalizing it",
       );
     }
     const finalized = await this.salary.finalizePeriod(id, userId, new Date(), { fingerprint, payslipIds: payslips.map((payslip) => payslip.id) });
@@ -153,6 +154,7 @@ export class PayrollService {
   }
 
   // One payslip per employed employee that has a rate for the month. The rate is the one in effect on the month's last day.
+  // A SALARY_OUTSIDE_SYSTEM exception that touches the month leaves the employee out, also when they have a rate.
   private async calculate(year: number, month: number): Promise<Calculation> {
     const { first, last } = monthRange(year, month);
     const holidaySet = await this.holidays.holidaySetInRange(first, last);
@@ -162,14 +164,22 @@ export class PayrollService {
     const marksFrom = addDays(first, -SALARY_RULES.sandwichMarkPadDays);
     const marksTo = addDays(last, SALARY_RULES.sandwichMarkPadDays);
     const marksByEmployee = await this.attendance.marksByEmployee(employeeIds, marksFrom, marksTo);
+    const optionalDaysByEmployee = await this.employees.exceptionDaysByEmployee("ATTENDANCE_WITHOUT_TIMES", first, last);
+    const excludedIds = await this.employees.employeeIdsWithExceptionOverlapping("SALARY_OUTSIDE_SYSTEM", first, last);
     const payslips: NewPayslip[] = [];
     const skipped: SkippedEmployee[] = [];
     const inputs: FingerprintEmployee[] = [];
     for (const { employee, employment } of employed) {
       const rate = rates.get(employee.id);
       const marks = marksByEmployee.get(employee.id) ?? new Map<string, AttendanceStatus>();
-      inputs.push({ employeeId: employee.id, employment, rate, marks });
+      const optionalDays = optionalDaysByEmployee.get(employee.id) ?? new Set<string>();
+      const excluded = excludedIds.has(employee.id);
+      inputs.push({ employeeId: employee.id, employment, rate, marks, optionalDays, excluded });
       const owner = { id: employee.id, employeeId: employee.employeeId, firstName: employee.firstName, lastName: employee.lastName };
+      if (excluded) {
+        skipped.push({ employee: owner, reason: "EXCLUDED_FROM_PAYROLL" });
+        continue;
+      }
       const baseCents = rate ? parseMoney(rate.amount) : null;
       if (!rate || baseCents === null) {
         skipped.push({ employee: owner, reason: "NO_SALARY_RATE" });
@@ -184,6 +194,7 @@ export class PayrollService {
         today: this.calendar.today(),
         policy: DEFAULT_PAY_POLICY,
         mode: "standard",
+        optionalDays,
         holidays: holidaySet,
       });
       payslips.push({
@@ -212,6 +223,9 @@ export class PayrollService {
     if (!isEmployedDuring(employment, first, last)) {
       throw new ConflictError("The employee was not employed during this month");
     }
+    if ((await this.employees.employeeIdsWithExceptionOverlapping("SALARY_OUTSIDE_SYSTEM", first, last)).has(employee.id)) {
+      throw new ConflictError(SALARY_OUTSIDE_SYSTEM);
+    }
     const rate = (await this.salary.findRatesOn([employee.id], last))[0];
     const baseCents = rate ? parseMoney(rate.amount) : null;
     if (!rate || baseCents === null) {
@@ -224,6 +238,7 @@ export class PayrollService {
         addDays(last, SALARY_RULES.sandwichMarkPadDays),
       )).get(employee.id) ?? new Map<string, AttendanceStatus>();
     const holidaySet = await this.holidays.holidaySetInRange(first, last);
+    const optionalDays = (await this.employees.exceptionDaysByEmployee("ATTENDANCE_WITHOUT_TIMES", first, last)).get(employee.id);
     const result = calculatePay({
       year,
       month,
@@ -233,6 +248,7 @@ export class PayrollService {
       today: this.calendar.today(),
       policy: DEFAULT_PAY_POLICY,
       mode: "standard",
+      optionalDays,
       holidays: holidaySet,
     });
     return {

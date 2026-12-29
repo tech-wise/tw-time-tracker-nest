@@ -1,6 +1,7 @@
 // Purpose: Work out one employee's working days, payable days, unpaid days, and net amount for one month.
 // Boundary: Pure. Reads no database and no clock: today, holidays, and the attendance marks come in.
 // Standard: unmarked expected working days on or before today deduct 1 full day. First LEAVE in the month is free; later LEAVEs deduct 1 day. Half on-site / half WFH deduct 0.5.
+// optionalDays: an unmarked day in this set counts as present and deducts nothing. It is still unmarked for the bonus. Marks on these days follow the normal rules.
 // Future unmarked days (after today) in an open month do not deduct yet.
 // Sandwich leave: Friday LEAVE plus Monday LEAVE, both while employed, counts the Saturday and Sunday between them as LEAVE for deduction.
 // Total deductions never exceed the employed working days.
@@ -128,7 +129,7 @@ export function calculatePay(input: PayInput): PayResult {
       if (!leaveOnly) {
         hadUnmarked = true;
         // Past/today unmarked absences are unpaid; days after today wait until they arrive (or the month ends).
-        if (day <= input.today) {
+        if (day <= input.today && !input.optionalDays?.has(day)) {
           deductedHalves += 2;
         }
       }

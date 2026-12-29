@@ -258,7 +258,7 @@ export class CreateEmployeeExceptionDto {
   @ApiProperty({
     enum: EMPLOYEE_EXCEPTION_TYPES,
     example: "ATTENDANCE_WITHOUT_TIMES",
-    description: "ATTENDANCE_WITHOUT_TIMES allows marks with no check-in/out (stored as null instead of office hours).",
+    description: "ATTENDANCE_WITHOUT_TIMES makes attendance optional on the covered days. When it is marked, no check-in/out is stored. SALARY_OUTSIDE_SYSTEM leaves the employee out of payroll for every month the dates touch.",
   })
   @IsIn(EMPLOYEE_EXCEPTION_TYPES)
   type!: EmployeeExceptionType;
