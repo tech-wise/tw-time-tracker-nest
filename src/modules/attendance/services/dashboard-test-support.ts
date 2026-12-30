@@ -7,6 +7,7 @@ import {
 } from "../repositories/attendance.repository";
 import { DailyAttendanceEmployee } from "../types";
 import { DashboardService } from "./dashboard.service";
+import { machineRulesService } from "./machine-attendance-rules-test-support";
 
 export const employee: DailyAttendanceEmployee = {
   id: "e1",
@@ -179,6 +180,6 @@ export function service() {
   const config = { timeZone: "Asia/Karachi" };
   return {
     repository,
-    dashboard: new DashboardService(repository, calendar, holidays as never, config as never),
+    dashboard: new DashboardService(repository, calendar, holidays as never, config as never, machineRulesService()),
   };
 }

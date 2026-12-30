@@ -7,7 +7,7 @@ import { AttendanceStatus } from "../types";
 
 export type DeviceAttendanceRules = Pick<
   typeof MACHINE_ATTENDANCE_RULES,
-  "leaveMaxHours" | "lateArrivalAfter" | "lateArrivalFullDayHours" | "earlyLeaveUntil" | "shortDayMaxHours"
+  "halfDayMinHours" | "fullDayMinHours" | "lateArrivalAfter"
 >;
 
 const MINUTE_MS = 60_000;
@@ -22,6 +22,10 @@ function cutoffMs(name: string, value: string): number {
   return parseClockTime(`MACHINE_ATTENDANCE_RULES.${name}`, value) * MINUTE_MS;
 }
 
+function durationHoursMs(hours: number): number {
+  return hours * HOUR_MS;
+}
+
 // checkOutAt is null before the first check-out. The span is the exact time between the two instants.
 export function deriveDeviceStatus(
   checkInAt: Date,
@@ -34,12 +38,11 @@ export function deriveDeviceStatus(
     return late ? "HALF_ONSITE" : "FULL_ONSITE";
   }
   const durationMs = checkOutAt.getTime() - checkInAt.getTime();
-  if (durationMs <= rules.leaveMaxHours * HOUR_MS) {
+  if (durationMs < durationHoursMs(rules.halfDayMinHours)) {
     return "LEAVE";
   }
-  if (late) {
-    return durationMs >= rules.lateArrivalFullDayHours * HOUR_MS ? "FULL_ONSITE" : "HALF_ONSITE";
+  if (durationMs < durationHoursMs(rules.fullDayMinHours)) {
+    return "HALF_ONSITE";
   }
-  const early = wallClockMs(checkOutAt, timeZone) <= cutoffMs("earlyLeaveUntil", rules.earlyLeaveUntil);
-  return early && durationMs <= rules.shortDayMaxHours * HOUR_MS ? "HALF_ONSITE" : "FULL_ONSITE";
+  return "FULL_ONSITE";
 }

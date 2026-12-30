@@ -42,6 +42,7 @@ import {
 } from "../types";
 import { labelFor, statusOptions } from "./attendance-labels";
 import { deriveDeviceStatus } from "./device-status";
+import { MachineAttendanceRulesService } from "./machine-attendance-rules.service";
 import { defaultUnmarkedRange, isPastUnmarkedEditDeadline, unmarkedEditDeadline } from "./unmarked-lock";
 
 const OFFICE_START = "09:00";
@@ -97,7 +98,12 @@ export class AttendanceService {
     private readonly calendar: CompanyCalendar,
     private readonly holidays: HolidaysService,
     @Inject(attendanceConfig.KEY) private readonly config: ConfigType<typeof attendanceConfig>,
+    private readonly machineRules: MachineAttendanceRulesService,
   ) {}
+
+  private editGraceDay(): number {
+    return this.machineRules.get().editDeadlineDay;
+  }
 
   // Every status with its label, for a picker.
   statuses(): AttendanceStatusOption[] {
@@ -293,7 +299,10 @@ export class AttendanceService {
     const closing = latest !== undefined && latest.checkOutAt === null;
     const checkInAt = sessions[0]?.checkInAt ?? command.punchedAt;
     const checkOutAt = closing ? command.punchedAt : (latest?.checkOutAt ?? null);
-    const status = existing && latest && !closing ? existing.status : deriveDeviceStatus(checkInAt, checkOutAt, this.config.timeZone);
+    const status =
+      existing && latest && !closing
+        ? existing.status
+        : deriveDeviceStatus(checkInAt, checkOutAt, this.config.timeZone, this.machineRules.deviceRules());
     const record = await this.attendance.writeDevicePunch({
       employeeId: employee.id,
       date,
@@ -376,13 +385,13 @@ export class AttendanceService {
   // Anti-join + pagination run in SQL so unmarked employee-date rows are counted and paged.
   async listUnmarked(query: UnmarkedAttendanceQuery): Promise<UnmarkedAttendancePage> {
     const today = this.calendar.today();
-    const defaults = defaultUnmarkedRange(today);
+    const defaults = defaultUnmarkedRange(today, this.editGraceDay());
     const end = query.to ?? defaults.to;
     const start = query.from ?? defaults.from;
     this.checkRange(start, end);
     const holidaySet = await this.holidays.holidaySetInRange(start, end);
     const expectedDays = eachExpectedWorkingDay(start, end, holidaySet).filter(
-      (day) => !isPastUnmarkedEditDeadline(day, today),
+      (day) => !isPastUnmarkedEditDeadline(day, today, this.editGraceDay()),
     );
     const result = await this.attendance.listUnmarkedEmployees({
       from: start,
@@ -427,9 +436,10 @@ export class AttendanceService {
     if (date > today) {
       throw new InvalidInputError([{ field: "date", message: "date must not be in the future" }]);
     }
-    if (isPastUnmarkedEditDeadline(date, today)) {
+    const graceDay = this.editGraceDay();
+    if (isPastUnmarkedEditDeadline(date, today, graceDay)) {
       throw new ConflictError(
-        `Attendance for ${date} is locked after ${unmarkedEditDeadline(date)}. Unmarked catch-up is only allowed through the ${ATTENDANCE_RULES.unmarkedEditGraceDay} of the following month`,
+        `Attendance for ${date} is locked after ${unmarkedEditDeadline(date, graceDay)}. Unmarked catch-up is only allowed through the ${graceDay} of the following month`,
       );
     }
   }

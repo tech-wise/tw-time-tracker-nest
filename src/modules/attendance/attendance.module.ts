@@ -5,6 +5,7 @@ import { CompanyCalendarModule } from "../../common/company-calendar";
 import { EmployeesModule } from "../employees/employees.module";
 import { HolidaysModule } from "../holidays/holidays.module";
 import { AttendanceController, EmployeeAttendanceController } from "./controllers/attendance.controllers";
+import { MachineAttendanceRulesController } from "./controllers/machine-attendance-rules.controller";
 import { DeviceWebhookController } from "./controllers/device-webhook.controller";
 import { ZktecoPunchController } from "./controllers/zkteco-punch.controller";
 import { DeviceWebhookGuard } from "./guards/device-webhook.guard";
@@ -13,14 +14,16 @@ import { PrismaAttendanceRepository } from "./repositories/prisma-attendance.rep
 import { AttendanceService } from "./services/attendance.service";
 import { DashboardService } from "./services/dashboard.service";
 import { ZktecoPunchService } from "./services/zkteco-punch.service";
+import { MachineAttendanceRulesModule } from "./machine-attendance-rules.module";
 
 @Module({
-  imports: [EmployeesModule, CompanyCalendarModule, HolidaysModule],
+  imports: [EmployeesModule, CompanyCalendarModule, HolidaysModule, MachineAttendanceRulesModule],
   controllers: [
     AttendanceController,
     EmployeeAttendanceController,
     DeviceWebhookController,
     ZktecoPunchController,
+    MachineAttendanceRulesController,
   ],
   providers: [
     AttendanceService,

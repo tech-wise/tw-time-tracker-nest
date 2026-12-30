@@ -9,6 +9,7 @@ import { seedPermissions } from "./seeders/permissions.seeder";
 import { seedRolePermissions } from "./seeders/role-permissions.seeder";
 import { seedRoles } from "./seeders/roles.seeder";
 import { seedHolidays } from "./seeders/holidays.seeder";
+import { seedMachineAttendanceRules } from "./seeders/machine-attendance-rules.seeder";
 import { seedUsers } from "./seeders/users.seeder";
 
 const connectionString = process.env.DATABASE_URL;
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
   await seedPermissions(prisma);
   await seedRoles(prisma);
   await seedRolePermissions(prisma);
+  await seedMachineAttendanceRules(prisma);
   await seedDepartments(prisma);
   await seedUsers(prisma);
   await seedEmployeeExceptions(prisma);

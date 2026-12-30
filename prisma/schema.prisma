@@ -424,6 +424,20 @@ model CompanyHoliday {
   @@map("company_holidays")
 }
 
+// Singleton row (id = 1): biometric punch cutoffs and the dashboard late-arrival time.
+model MachineAttendanceRules {
+  id                Int      @id @default(1)
+  lateAfter         String   @map("late_after") @db.VarChar(5)
+  halfDayMinHours   Int      @map("half_day_min_hours")
+  fullDayMinHours   Int      @map("full_day_min_hours")
+  lateArrivalAfter  String   @map("late_arrival_after") @db.VarChar(5)
+  repeatScanMinutes Int      @map("repeat_scan_minutes")
+  editDeadlineDay   Int      @map("edit_deadline_day")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("machine_attendance_rules")
+}
+
 model Payslip {
   id              String   @id @default(uuid()) @db.Uuid
   employeeId      String   @map("employee_id") @db.Uuid

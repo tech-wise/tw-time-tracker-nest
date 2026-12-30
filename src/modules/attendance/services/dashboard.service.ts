@@ -16,7 +16,6 @@ import { CompanyCalendar } from "../../../common/company-calendar";
 import { InvalidInputError } from "../../../common/domain-errors";
 import { attendanceConfig } from "../../../config/attendance.config";
 import { ATTENDANCE_RULES } from "../../../config/attendance.rules";
-import { MACHINE_ATTENDANCE_RULES } from "../../../config/machine-attendance.rules";
 import { PAGINATION_RULES } from "../../../config/pagination.rules";
 import { HolidaysService } from "../../holidays/services/holidays.service";
 import { EmployeeView } from "../../employees/types";
@@ -36,6 +35,7 @@ import {
   DashboardSummaryCard,
 } from "../types";
 import { labelFor } from "./attendance-labels";
+import { MachineAttendanceRulesService } from "./machine-attendance-rules.service";
 
 const MAX_DASHBOARD_RANGE_DAYS = ATTENDANCE_RULES.maxRangeDays;
 
@@ -46,11 +46,6 @@ type PeriodTotals = {
   healthPercent: number | null;
   mix: DashboardMixSlice[];
 };
-
-function lateAfterMinutes(): number {
-  const [h, m] = MACHINE_ATTENDANCE_RULES.lateAfter.split(":").map(Number);
-  return h! * 60 + m!;
-}
 
 function officeEndMinutes(): number {
   const [h, m] = ATTENDANCE_RULES.officeEnd.split(":").map(Number);
@@ -139,6 +134,7 @@ export class DashboardService {
     private readonly calendar: CompanyCalendar,
     private readonly holidays: HolidaysService,
     @Inject(attendanceConfig.KEY) private readonly config: ConfigType<typeof attendanceConfig>,
+    private readonly machineRules: MachineAttendanceRulesService,
   ) {}
 
   async summary(period: DashboardPeriod, from?: string, to?: string): Promise<DashboardSummary> {
@@ -211,7 +207,7 @@ export class DashboardService {
       expectedDays,
       holidayDays: [...holidays],
       timeZone: this.config.timeZone,
-      lateAfterMinutes: lateAfterMinutes(),
+      lateAfterMinutes: this.machineRules.lateAfterMinutes(),
       officeEndMinutes: officeEndMinutes(),
       standardDayMinutes: standardDayMinutes(),
       page,
@@ -424,7 +420,7 @@ export class DashboardService {
       expectedDays,
       holidayDays,
       timeZone: this.config.timeZone,
-      lateAfterMinutes: lateAfterMinutes(),
+      lateAfterMinutes: this.machineRules.lateAfterMinutes(),
       officeEndMinutes: officeEndMinutes(),
       standardDayMinutes: standardDayMinutes(),
     });

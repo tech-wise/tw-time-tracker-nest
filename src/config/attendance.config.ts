@@ -45,7 +45,6 @@ export function readZktecoSerials(raw = process.env.ZKTECO_DEVICE_SERIALS): stri
 // Stops startup when a machine attendance cutoff is not a valid HH:MM time.
 function checkMachineAttendanceRules(): void {
   parseClockTime("MACHINE_ATTENDANCE_RULES.lateArrivalAfter", MACHINE_ATTENDANCE_RULES.lateArrivalAfter);
-  parseClockTime("MACHINE_ATTENDANCE_RULES.earlyLeaveUntil", MACHINE_ATTENDANCE_RULES.earlyLeaveUntil);
 }
 
 export const attendanceConfig = registerAs("attendance", () => {

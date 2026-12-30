@@ -24,6 +24,7 @@ import {
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { AttendanceService } from "./attendance.service";
+import { machineRulesService } from "./machine-attendance-rules-test-support";
 
 const known = ["e1", "e2", "e3", "ceo1"];
 
@@ -562,7 +563,14 @@ export function service(
     remove: async () => undefined,
   };
   return {
-    service: new AttendanceService(repository, employeesWithExceptions, new FixedCalendar(), holidays as never, deviceConfig),
+    service: new AttendanceService(
+      repository,
+      employeesWithExceptions,
+      new FixedCalendar(),
+      holidays as never,
+      deviceConfig,
+      machineRulesService(),
+    ),
     repository,
   };
 }

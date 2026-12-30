@@ -1,6 +1,7 @@
 // Purpose: Company holiday calendar for expected working days and Extra Day detection.
 // Boundary: CRUD + range lookups as a Set of YYYY-MM-DD. Edits follow the attendance edit deadline and are refused in a finalized payroll month. Future holidays are allowed.
 import { Injectable } from "@nestjs/common";
+import { MachineAttendanceRulesService } from "../../attendance/services/machine-attendance-rules.service";
 import { isRealDate } from "../../../common/calendar";
 import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
@@ -13,6 +14,7 @@ export class HolidaysService {
   constructor(
     private readonly holidays: HolidaysRepository,
     private readonly calendar: CompanyCalendar,
+    private readonly machineRules: MachineAttendanceRulesService,
   ) {}
 
   listInRange(from: string, to: string): Promise<CompanyHolidayView[]> {
@@ -41,8 +43,9 @@ export class HolidaysService {
   }
 
   private async requireEditable(date: string): Promise<void> {
-    if (isPastUnmarkedEditDeadline(date, this.calendar.today())) {
-      throw new ConflictError(`Holidays for ${date.slice(0, 7)} are locked after ${unmarkedEditDeadline(date)}`);
+    const graceDay = this.machineRules.get().editDeadlineDay;
+    if (isPastUnmarkedEditDeadline(date, this.calendar.today(), graceDay)) {
+      throw new ConflictError(`Holidays for ${date.slice(0, 7)} are locked after ${unmarkedEditDeadline(date, graceDay)}`);
     }
     if (await this.holidays.isPayrollMonthFinalized(date)) {
       throw finalizedMonthError(date);

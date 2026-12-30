@@ -11,8 +11,8 @@ export function unmarkedEditDeadline(date: string, graceDay = ATTENDANCE_RULES.u
   return `${year}-${String(month).padStart(2, "0")}-${padded}`;
 }
 
-export function isPastUnmarkedEditDeadline(date: string, today: string): boolean {
-  return today > unmarkedEditDeadline(date);
+export function isPastUnmarkedEditDeadline(date: string, today: string, graceDay = ATTENDANCE_RULES.unmarkedEditGraceDay): boolean {
+  return today > unmarkedEditDeadline(date, graceDay);
 }
 
 // Default unmarked board range: current month start..today, or previous month start..today while still inside the grace days of the new month.

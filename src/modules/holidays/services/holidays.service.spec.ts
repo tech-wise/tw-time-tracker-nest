@@ -6,6 +6,7 @@ import { CompanyCalendar } from "../../../common/company-calendar";
 import { ConflictError, InvalidInputError, NotFoundError } from "../../../common/domain-errors";
 import { HolidaysRepository } from "../repositories/holidays.repository";
 import { CompanyHolidayView, UpsertHolidayCommand } from "../types/holiday.types";
+import { machineRulesService } from "../../attendance/services/machine-attendance-rules-test-support";
 import { HolidaysService } from "./holidays.service";
 
 class FixedCalendar extends CompanyCalendar {
@@ -46,7 +47,7 @@ class FakeHolidaysRepository extends HolidaysRepository {
 
 function setup(today = "2026-12-15") {
   const repository = new FakeHolidaysRepository();
-  return { repository, service: new HolidaysService(repository, new FixedCalendar(today)) };
+  return { repository, service: new HolidaysService(repository, new FixedCalendar(today), machineRulesService()) };
 }
 
 describe("HolidaysService edits", () => {

@@ -359,7 +359,7 @@ export const employeesWithoutLogin: ReadonlyArray<EmployeeSeed> = [
     departmentCode: "TC",
   },
   {
-    email: "ta1206002@tw.local",
+    email: "not@available-test.com",
     employeeId: "TA1206002",
     employeeNumber: 28,
     firstName: "Muhammad",
