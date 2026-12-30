@@ -41,12 +41,10 @@ import {
   UpdateAttendanceCommentCommand,
 } from "../types";
 import { labelFor, statusOptions } from "./attendance-labels";
-import { deriveDeviceStatus } from "./device-status";
+import { deriveDeviceStatus, durationTierForManualStatus, durationTierFromDeviceStatus } from "./device-status";
 import { MachineAttendanceRulesService } from "./machine-attendance-rules.service";
 import { defaultUnmarkedRange, isPastUnmarkedEditDeadline, unmarkedEditDeadline } from "./unmarked-lock";
 
-const OFFICE_START = "09:00";
-const OFFICE_END = "18:00";
 const OWN_COMMENT_DELETE_WINDOW_MS = ATTENDANCE_RULES.ownCommentDeleteWindowHours * 60 * 60 * 1000;
 
 function ownCommentDeleteOpen(createdAt: string, now = Date.now()): boolean {
@@ -60,21 +58,82 @@ function hasLeft(employee: EmployeeView): boolean {
   return (LEFT_STATUSES as readonly string[]).includes(employee.employmentStatus);
 }
 
-// Non-leave marks default to office hours. Leave stores no times unless both were sent.
-function manualTimes(command: MarkAttendanceCommand, timeZone: string): { checkInAt: Date | null; checkOutAt: Date | null } {
-  const start = command.checkInTime?.trim() ?? "";
-  const end = command.checkOutTime?.trim() ?? "";
-  if (!start && !end) {
-    if (command.status === "LEAVE") return { checkInAt: null, checkOutAt: null };
-    return { checkInAt: instantInZone(command.date, OFFICE_START, timeZone), checkOutAt: instantInZone(command.date, OFFICE_END, timeZone) };
-  }
+function requireBothTimes(start: string, end: string): void {
   if (!start || !end) {
-    throw new InvalidInputError([{ field: start ? "checkOutTime" : "checkInTime", message: "Enter both check-in and check-out times, or leave both empty." }]);
+    throw new InvalidInputError([
+      {
+        field: start ? "checkOutTime" : "checkInTime",
+        message: start ? "Enter check-out time." : "Enter check-in and check-out times.",
+      },
+    ]);
   }
   if (end <= start) {
     throw new InvalidInputError([{ field: "checkOutTime", message: "Check-out must be later than check-in." }]);
   }
-  return { checkInAt: instantInZone(command.date, start, timeZone), checkOutAt: instantInZone(command.date, end, timeZone) };
+}
+
+function requireTimesNotInFuture(date: string, today: string, checkInAt: Date, checkOutAt: Date): void {
+  if (date !== today) {
+    return;
+  }
+  const now = Date.now();
+  if (checkInAt.getTime() > now) {
+    throw new InvalidInputError([{ field: "checkInTime", message: "Check-in cannot be in the future." }]);
+  }
+  if (checkOutAt.getTime() > now) {
+    throw new InvalidInputError([{ field: "checkOutTime", message: "Check-out cannot be in the future." }]);
+  }
+}
+
+function assertManualStatusMatchesDuration(
+  status: AttendanceStatus,
+  checkInAt: Date,
+  checkOutAt: Date,
+  timeZone: string,
+  deviceRules: ReturnType<MachineAttendanceRulesService["deviceRules"]>,
+): void {
+  const derived = deriveDeviceStatus(checkInAt, checkOutAt, timeZone, deviceRules);
+  const expected = durationTierForManualStatus(status);
+  const actual = durationTierFromDeviceStatus(derived);
+  if (expected !== actual) {
+    throw new InvalidInputError([
+      {
+        field: "status",
+        message: "The chosen status does not match the hours worked under the attendance duration rules.",
+      },
+    ]);
+  }
+}
+
+// Parses manual HH:MM times. Exception days store status only (null times). Non-exception non-leave requires both times.
+function manualMarkTimes(
+  command: MarkAttendanceCommand,
+  timeZone: string,
+  today: string,
+  withoutTimes: boolean,
+  deviceRules: ReturnType<MachineAttendanceRulesService["deviceRules"]>,
+): { checkInAt: Date | null; checkOutAt: Date | null } {
+  if (withoutTimes) {
+    return { checkInAt: null, checkOutAt: null };
+  }
+  const start = command.checkInTime?.trim() ?? "";
+  const end = command.checkOutTime?.trim() ?? "";
+  if (command.status === "LEAVE") {
+    if (!start && !end) {
+      return { checkInAt: null, checkOutAt: null };
+    }
+    requireBothTimes(start, end);
+    const checkInAt = instantInZone(command.date, start, timeZone);
+    const checkOutAt = instantInZone(command.date, end, timeZone);
+    requireTimesNotInFuture(command.date, today, checkInAt, checkOutAt);
+    return { checkInAt, checkOutAt };
+  }
+  requireBothTimes(start, end);
+  const checkInAt = instantInZone(command.date, start, timeZone);
+  const checkOutAt = instantInZone(command.date, end, timeZone);
+  requireTimesNotInFuture(command.date, today, checkInAt, checkOutAt);
+  assertManualStatusMatchesDuration(command.status, checkInAt, checkOutAt, timeZone, deviceRules);
+  return { checkInAt, checkOutAt };
 }
 
 function entry(record: AttendanceRecordView): AttendanceEntry {
@@ -110,19 +169,16 @@ export class AttendanceService {
     return statusOptions();
   }
 
-  // Admin MANUAL mark: stores the status as sent. Device status cutoffs are not applied.
-  // Omitted times become 09:00–18:00, except for leave (null times). Marking the same day again replaces the earlier mark.
-  // On a day covered by an ATTENDANCE_WITHOUT_TIMES exception, a non-leave mark stores no times even when times were sent.
-  // Device sessions already on that day are kept unchanged.
-  // Future dates cannot be marked. Dates past the unmarked grace window (through the 2nd of the following month) cannot be marked or changed.
+  // Admin MANUAL mark: non-exception employees need both times; duration rules must match the status (same bands as device punches).
+  // ATTENDANCE_WITHOUT_TIMES exception days store status only (null times); any times sent are ignored and sessions cleared.
+  // Future dates cannot be marked. Dates past the unmarked grace window cannot be marked or changed.
   // A leaver's day may be corrected only when canEditFormer is true and the employee was employed on that date.
   async mark(command: MarkAttendanceCommand, canEditFormer = false): Promise<AttendanceEntry> {
     await this.requireAttendanceRecordable(command.employeeId, command.date, canEditFormer);
+    const today = this.calendar.today();
     this.requireEditableDate(command.date);
-    const withoutTimes =
-      command.status !== "LEAVE" &&
-      (await this.employees.hasActiveException(command.employeeId, "ATTENDANCE_WITHOUT_TIMES", command.date));
-    const times = withoutTimes ? { checkInAt: null, checkOutAt: null } : manualTimes(command, this.config.timeZone);
+    const withoutTimes = await this.employees.hasActiveException(command.employeeId, "ATTENDANCE_WITHOUT_TIMES", command.date);
+    const times = manualMarkTimes(command, this.config.timeZone, today, withoutTimes, this.machineRules.deviceRules());
     return entry(await this.attendance.upsert({ ...command, checkInAt: times.checkInAt, checkOutAt: times.checkOutAt }));
   }
 

@@ -63,11 +63,17 @@ export class PrismaAttendanceRecords {
       checkInAt: command.checkInAt ?? null,
       checkOutAt: command.checkOutAt ?? null,
     };
-    const row = await this.prisma.attendanceRecord.upsert({
-      where: { employeeId_date: { employeeId: command.employeeId, date } },
-      create: { employeeId: command.employeeId, date, ...values },
-      update: values,
-      include: withMarker,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.attendanceRecord.upsert({
+        where: { employeeId_date: { employeeId: command.employeeId, date } },
+        create: { employeeId: command.employeeId, date, ...values },
+        update: values,
+        include: withMarker,
+      });
+      if (command.checkInAt === null && command.checkOutAt === null) {
+        await tx.attendanceSession.deleteMany({ where: { attendanceRecordId: saved.id } });
+      }
+      return saved;
     });
     return recordView(row);
   }

@@ -32,10 +32,10 @@ describe("AttendanceService.punch", () => {
   it("classifies a completed day by arrival, departure, and span", async () => {
     for (const [start, end, status] of [
       ["09:00", "11:00", "LEAVE"],
-      ["10:00", "16:00", "HALF_ONSITE"],
+      ["10:00", "15:59", "HALF_ONSITE"],
       ["09:00", "15:01", "FULL_ONSITE"],
-      ["11:00", "16:01", "FULL_ONSITE"],
-      ["11:01", "19:00", "HALF_ONSITE"],
+      ["11:00", "17:00", "FULL_ONSITE"],
+      ["11:01", "16:59", "HALF_ONSITE"],
       ["11:01", "19:01", "FULL_ONSITE"],
     ] as const) {
       const { service: attendance } = service();
@@ -126,7 +126,14 @@ describe("AttendanceService.punch", () => {
     await attendance.punch(punchAt("09:00"));
     await attendance.punch(punchAt("13:00"));
     const before = sessionsOf(repository);
-    const manual = await attendance.mark({ employeeId: "e1", date: "2026-12-15", status: "FULL_ONSITE", markedById: "u1" });
+    const manual = await attendance.mark({
+      employeeId: "e1",
+      date: "2026-12-15",
+      status: "FULL_ONSITE",
+      checkInTime: "09:00",
+      checkOutTime: "18:00",
+      markedById: "u1",
+    });
     assert.equal(manual.source, "MANUAL");
     repository.rows = [record("e1", "2026-12-15", manual.status, { checkInAt: manual.checkInAt, checkOutAt: manual.checkOutAt })];
     await assert.rejects(attendance.punch(punchAt("18:00")), ConflictError);

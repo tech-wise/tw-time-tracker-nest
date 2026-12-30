@@ -2,7 +2,7 @@
 // Boundary: Pure rules on the Asia/Karachi wall clock. No database and no HTTP.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deriveDeviceStatus, DeviceAttendanceRules } from "./device-status";
+import { deriveDeviceStatus, DeviceAttendanceRules, durationTierForManualStatus, durationTierFromDeviceStatus } from "./device-status";
 
 const rules: DeviceAttendanceRules = {
   halfDayMinHours: 3,

@@ -183,6 +183,10 @@ export class FakeAttendanceRepository extends AttendanceRepository {
     if (!this.recordIds.has(key)) {
       this.recordIds.set(key, `rec-${command.employeeId}-${command.date}`);
     }
+    const recordId = this.recordIds.get(key)!;
+    if (command.checkInAt === null && command.checkOutAt === null) {
+      this.sessions = this.sessions.filter((session) => session.attendanceRecordId !== recordId);
+    }
     return record(command.employeeId, command.date, command.status, {
       checkInAt: command.checkInAt ? command.checkInAt.toISOString() : null,
       checkOutAt: command.checkOutAt ? command.checkOutAt.toISOString() : null,

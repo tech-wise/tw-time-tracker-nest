@@ -107,7 +107,14 @@ describe("attendance with SALARY_OUTSIDE_SYSTEM", () => {
     assert.equal(first.attendance.checkInAt, "2026-12-15T09:00:00.000Z");
     assert.equal((await attendance.punch(punchOn("2026-12-15", "18:00"))).punch, "OUT");
     assert.equal(repository.sessions.length, 1);
-    const marked = await attendance.mark({ employeeId: "e1", date: "2026-12-14", status: "FULL_ONSITE", markedById: "u1" });
+    const marked = await attendance.mark({
+      employeeId: "e1",
+      date: "2026-12-14",
+      status: "FULL_ONSITE",
+      checkInTime: "09:00",
+      checkOutTime: "18:00",
+      markedById: "u1",
+    });
     assert.equal(marked.checkInAt, "2026-12-14T09:00:00.000Z");
   });
 
@@ -127,30 +134,42 @@ describe("manual marks with ATTENDANCE_WITHOUT_TIMES", () => {
   });
 
   it("keeps the chosen status and drops any times that were sent", async () => {
-    const { service: attendance } = service([], openEnded);
+    const { service: attendance, repository } = service([], openEnded);
+    repository.sessions.push({
+      id: "s1",
+      attendanceRecordId: "rec-e1-2026-12-15",
+      checkInAt: "2026-12-15T09:00:00.000Z",
+      checkOutAt: null,
+    });
+    repository.recordIds.set("e1:2026-12-15", "rec-e1-2026-12-15");
     for (const status of ["FULL_ONSITE", "HALF_ONSITE", "FULL_WFH", "HALF_WFH", "HALF_ONSITE_HALF_WFH"] as const) {
       for (const times of [{}, { checkInTime: "10:00", checkOutTime: "17:00" }, { checkInTime: "10:00" }]) {
         const marked = await attendance.mark(markOn("2026-12-15", status, times));
         assert.deepEqual([marked.status, marked.checkInAt, marked.checkOutAt], [status, null, null]);
       }
     }
+    assert.equal(repository.sessions.length, 0);
   });
 
-  it("handles leave as for everyone else", async () => {
-    for (const exceptions of [[], openEnded]) {
-      const { service: attendance } = service([], exceptions);
-      const plain = await attendance.mark(markOn("2026-12-15", "LEAVE"));
-      assert.deepEqual([plain.checkInAt, plain.checkOutAt], [null, null]);
-      const timed = await attendance.mark(markOn("2026-12-15", "LEAVE", { checkInTime: "09:00", checkOutTime: "10:00" }));
-      assert.deepEqual([timed.checkInAt, timed.checkOutAt], ["2026-12-15T09:00:00.000Z", "2026-12-15T10:00:00.000Z"]);
-    }
+  it("handles leave with optional times only outside the exception", async () => {
+    const plain = await service([], []).service.mark(markOn("2026-12-15", "LEAVE"));
+    assert.deepEqual([plain.checkInAt, plain.checkOutAt], [null, null]);
+    const timed = await service([], []).service.mark(markOn("2026-12-15", "LEAVE", { checkInTime: "09:00", checkOutTime: "10:00" }));
+    assert.deepEqual([timed.checkInAt, timed.checkOutAt], ["2026-12-15T09:00:00.000Z", "2026-12-15T10:00:00.000Z"]);
+
+    const exceptionLeave = await service([], openEnded).service.mark(markOn("2026-12-15", "LEAVE"));
+    assert.deepEqual([exceptionLeave.checkInAt, exceptionLeave.checkOutAt], [null, null]);
+    const exceptionLeaveTimed = await service([], openEnded).service.mark(
+      markOn("2026-12-15", "LEAVE", { checkInTime: "09:00", checkOutTime: "10:00" }),
+    );
+    assert.deepEqual([exceptionLeaveTimed.checkInAt, exceptionLeaveTimed.checkOutAt], [null, null]);
   });
 
   it("stores times again on dates outside the exception", async () => {
     const { service: attendance } = service([], partOfMonth);
     assert.equal((await attendance.mark(markOn("2026-12-10", "FULL_ONSITE"))).checkInAt, null);
     for (const date of ["2026-12-07", "2026-12-11"]) {
-      const marked = await attendance.mark(markOn(date, "FULL_ONSITE"));
+      const marked = await attendance.mark(markOn(date, "FULL_ONSITE", { checkInTime: "09:00", checkOutTime: "18:00" }));
       assert.deepEqual([marked.checkInAt, marked.checkOutAt], [`${date}T09:00:00.000Z`, `${date}T18:00:00.000Z`]);
     }
   });

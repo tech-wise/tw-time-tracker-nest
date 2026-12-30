@@ -334,11 +334,11 @@ export class EmployeeAttendanceController {
 
   @Put(":date")
   @RequirePermissions("attendance.manage")
-  @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL; biometric status rules do not apply)" })
+  @ApiOperation({ summary: "Mark an employee's attendance for a date (admin MANUAL)" })
   @ApiDataResponse(
     200,
     AttendanceEntryResponse,
-    "The mark after the change. Optional checkInTime/checkOutTime (HH:MM); non-LEAVE defaults to office 09:00–18:00, or to no times (even when sent) while an ATTENDANCE_WITHOUT_TIMES exception covers the day. Status cutoffs apply only to device punches. Marking the same date again replaces the earlier mark. Device sessions on that day are kept unchanged.",
+    "The mark after the change. Non-exception employees must send both checkInTime and checkOutTime (HH:MM); duration rules must match the status. ATTENDANCE_WITHOUT_TIMES exception days store status only (no times). Marking the same date again replaces the earlier mark.",
   )
   @ApiErrorResponses([badInput, signedIn, needsPermission("attendance.manage"), noEmployee, formerEdit, leaver, { status: 409, description: "The date is past the unmarked edit grace window." }])
   async mark(

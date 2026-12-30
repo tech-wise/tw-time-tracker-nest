@@ -20,14 +20,44 @@ describe("attendance labels", () => {
 });
 
 describe("AttendanceService.mark and unmark", () => {
-  it("marks a day, adds the label, and defaults check-in/out to office 09:00–18:00", async () => {
+  it("marks a day with both times stored", async () => {
     const setup = service();
-    const marked = await setup.service.mark({ employeeId: "e1", date: "2026-12-14", status: "FULL_WFH", markedById: "u1" });
+    const marked = await setup.service.mark({
+      employeeId: "e1",
+      date: "2026-12-14",
+      status: "FULL_WFH",
+      checkInTime: "09:00",
+      checkOutTime: "18:00",
+      markedById: "u1",
+    });
     assert.equal(marked.label, "Full WFH");
     assert.equal(marked.markedBy?.name, "Hamza Raza");
     assert.equal(marked.checkInAt, "2026-12-14T09:00:00.000Z");
     assert.equal(marked.checkOutAt, "2026-12-14T18:00:00.000Z");
     assert.equal(setup.repository.lastUpsert?.checkInAt?.toISOString(), "2026-12-14T09:00:00.000Z");
+  });
+
+  it("refuses a non-leave mark without both times", async () => {
+    const { service: attendance } = service();
+    await assert.rejects(
+      attendance.mark({ employeeId: "e1", date: "2026-12-14", status: "FULL_ONSITE", markedById: "u1" }),
+      InvalidInputError,
+    );
+  });
+
+  it("refuses a status that does not match the worked hours", async () => {
+    const { service: attendance } = service();
+    await assert.rejects(
+      attendance.mark({
+        employeeId: "e1",
+        date: "2026-12-14",
+        status: "FULL_ONSITE",
+        checkInTime: "09:00",
+        checkOutTime: "11:00",
+        markedById: "u1",
+      }),
+      InvalidInputError,
+    );
   });
 
   it("stores custom check-in/out times and clears times for leave when omitted", async () => {
@@ -86,6 +116,8 @@ describe("AttendanceService.markMany", () => {
       date: "2026-12-14",
       employeeIds: ["e1", "e2", "e1"],
       status: "FULL_ONSITE",
+      checkInTime: "09:00",
+      checkOutTime: "18:00",
       markedById: "u1",
     });
     assert.equal(result.date, "2026-12-14");
@@ -158,7 +190,10 @@ describe("employees who have left", () => {
 
   it("lets a holder of attendance.read_former correct days the leaver was employed", async () => {
     const { service: attendance, repository } = service([record("e3", "2026-12-01", "FULL_ONSITE")]);
-    const marked = await attendance.mark({ employeeId: "e3", date: "2026-12-09", status: "FULL_WFH", markedById: "u1" }, true);
+    const marked = await attendance.mark(
+      { employeeId: "e3", date: "2026-12-09", status: "FULL_WFH", checkInTime: "09:00", checkOutTime: "18:00", markedById: "u1" },
+      true,
+    );
     assert.equal(marked.status, "FULL_WFH");
     assert.equal(repository.lastUpsert?.employeeId, "e3");
     await attendance.unmark("e3", "2026-12-01", true);

@@ -5,6 +5,8 @@ import { parseClockTime } from "../../../config/attendance.config";
 import { MACHINE_ATTENDANCE_RULES } from "../../../config/machine-attendance.rules";
 import { AttendanceStatus } from "../types";
 
+export type DurationStatusTier = "LEAVE" | "HALF" | "FULL";
+
 export type DeviceAttendanceRules = Pick<
   typeof MACHINE_ATTENDANCE_RULES,
   "halfDayMinHours" | "fullDayMinHours" | "lateArrivalAfter"
@@ -45,4 +47,25 @@ export function deriveDeviceStatus(
     return "HALF_ONSITE";
   }
   return "FULL_ONSITE";
+}
+
+// Maps a manual attendance status to the duration band used for check-in/out validation.
+export function durationTierForManualStatus(status: AttendanceStatus): DurationStatusTier {
+  if (status === "LEAVE") {
+    return "LEAVE";
+  }
+  if (status === "HALF_ONSITE" || status === "HALF_WFH" || status === "HALF_ONSITE_HALF_WFH") {
+    return "HALF";
+  }
+  return "FULL";
+}
+
+export function durationTierFromDeviceStatus(status: AttendanceStatus): DurationStatusTier {
+  if (status === "LEAVE") {
+    return "LEAVE";
+  }
+  if (status === "HALF_ONSITE") {
+    return "HALF";
+  }
+  return "FULL";
 }
