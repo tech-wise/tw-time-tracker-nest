@@ -268,6 +268,16 @@ export type DashboardSummaryCard = {
   delta: number;
   /** Total overtime minutes in the period. Present on the `overtime` card only. */
   minutes?: number;
+  /** Short rule label for the card (from machine attendance rules). */
+  hint?: string;
+};
+
+/** Current machine rules used to compute dashboard late, overtime, and punctuality metrics. */
+export type DashboardRuleThresholds = {
+  lateAfter: string;
+  lateArrivalAfter: string;
+  lateDepartureAfter: string;
+  overtimeAfterHours: number;
 };
 
 export type DashboardMixSlice = {
@@ -301,6 +311,8 @@ export type DashboardSummary = {
   from: string;
   to: string;
   asOf: string;
+  /** Saved machine rules driving SQL for this summary (same values as attendance rules admin). */
+  thresholds: DashboardRuleThresholds;
   cards: DashboardSummaryCard[];
   /** Marked expected-working-day slots / expected slots (weekends and holidays excluded). */
   coveragePercent: number | null;

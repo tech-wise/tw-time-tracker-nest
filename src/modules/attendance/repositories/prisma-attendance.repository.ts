@@ -103,8 +103,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
     page: number;
     pageSize: number;
     sortBy?: string;
@@ -178,8 +178,8 @@ export class PrismaAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
   }): Promise<DashboardPeriodAggregate> {
     return this.dashboard.aggregateDashboardPeriod(query);
   }

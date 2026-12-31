@@ -17,8 +17,8 @@ const period = {
   holidayDays: [],
   timeZone: "Asia/Karachi",
   lateAfterMinutes: 9 * 60 + 15,
-  officeEndMinutes: 18 * 60,
-  standardDayMinutes: 9 * 60,
+  lateDepartureAfterMinutes: 18 * 60,
+  overtimeThresholdMinutes: 9 * 60,
 };
 const allRows = { page: 1, pageSize: 1000 };
 

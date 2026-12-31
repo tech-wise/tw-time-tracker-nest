@@ -416,8 +416,8 @@ export class FakeAttendanceRepository extends AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
   }): Promise<DashboardPeriodAggregate> {
     const expected = new Set(query.expectedDays);
     const holidays = new Set(query.holidayDays);

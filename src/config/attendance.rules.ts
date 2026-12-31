@@ -8,8 +8,8 @@ export const ATTENDANCE_RULES = {
   // Company office day in APP_TIMEZONE (used as default check-in/out for non-LEAVE manual marks).
   officeStart: "09:00",
   officeEnd: "18:00",
-  // Dashboard overtime: labour beyond 9 hours (check-out minus check-in). A late arrival that leaves late is not overtime unless the day exceeds 9 hours.
-  // Dashboard late departures: check-out after officeEnd (past 18:00), including a late arrival that stays late.
+  // Dashboard overtime threshold is overtimeAfterHours in machine_attendance_rules (default 9h, same as former 09:00–18:00 span).
+  // Dashboard late departures use lateDepartureAfter in machine_attendance_rules (default 18:00, editable in admin UI).
   // Default employee attendance window when from/to are omitted (days before today, inclusive of today → 31 calendar days).
   defaultRangeDays: 30,
   // Hard cap on from..to span for GET employee attendance.

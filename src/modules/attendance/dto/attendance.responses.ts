@@ -325,6 +325,29 @@ export class DashboardSummaryCardResponse {
     description: "Total overtime minutes in the period. Present on the overtime card only.",
   })
   minutes?: number;
+
+  @ApiPropertyOptional({
+    example: "After 2h at site",
+    description: "Rule subtitle for cards driven by machine attendance rules.",
+  })
+  hint?: string;
+}
+
+export class DashboardRuleThresholdsResponse {
+  @ApiProperty({ example: "09:30", description: "First check-in after this counts as late arrival on the dashboard." })
+  lateAfter!: string;
+
+  @ApiProperty({
+    example: "11:00",
+    description: "Open-session half-day cutoff for live marks. Not used in dashboard late-arrival counts.",
+  })
+  lateArrivalAfter!: string;
+
+  @ApiProperty({ example: "18:00", description: "Check-out after this counts as late departure on the dashboard." })
+  lateDepartureAfter!: string;
+
+  @ApiProperty({ example: 9, description: "Hours at site before extra minutes count as overtime." })
+  overtimeAfterHours!: number;
 }
 
 export class DashboardMixSliceResponse {
@@ -436,6 +459,12 @@ export class DashboardSummaryResponse {
 
   @ApiProperty({ type: [DashboardSummaryCardResponse] })
   cards!: DashboardSummaryCardResponse[];
+
+  @ApiProperty({
+    type: DashboardRuleThresholdsResponse,
+    description: "Machine attendance rules used for overtime, late arrivals, late departures, and punctuality on this summary.",
+  })
+  thresholds!: DashboardRuleThresholdsResponse;
 
   @ApiProperty({ nullable: true, type: Number, example: 88.5, description: "Marked expected-working-day slots / expected slots." })
   coveragePercent!: number | null;

@@ -53,8 +53,8 @@ export class PrismaAttendanceDashboard {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
   }): Promise<DashboardPeriodAggregate> {
     const expectedDays = [...query.expectedDays];
     const holidayDays = [...query.holidayDays];
@@ -133,7 +133,7 @@ export class PrismaAttendanceDashboard {
           departure_minutes,
           CASE
             WHEN arrival_minutes IS NULL OR departure_minutes IS NULL THEN 0
-            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.standardDayMinutes})
+            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.overtimeThresholdMinutes})
           END AS overtime_minutes
         FROM marks
       )
@@ -195,8 +195,8 @@ export class PrismaAttendanceDashboard {
         (SELECT COUNT(*)::bigint FROM timed WHERE overtime_minutes > 0) AS overtime_count,
         (SELECT COUNT(DISTINCT employee_id)::bigint FROM timed WHERE overtime_minutes > 0) AS overtime_people,
         (SELECT COALESCE(SUM(overtime_minutes), 0)::bigint FROM timed) AS overtime_minutes,
-        (SELECT COUNT(*)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.officeEndMinutes}) AS late_sitting_count,
-        (SELECT COUNT(DISTINCT employee_id)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.officeEndMinutes}) AS late_sitting_people
+        (SELECT COUNT(*)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.lateDepartureAfterMinutes}) AS late_sitting_count,
+        (SELECT COUNT(DISTINCT employee_id)::bigint FROM timed WHERE departure_minutes IS NOT NULL AND departure_minutes > ${query.lateDepartureAfterMinutes}) AS late_sitting_people
     `;
     const row = rows[0];
     const n = (value: bigint | null | undefined) => Number(value ?? 0);
@@ -312,8 +312,8 @@ export class PrismaAttendanceDashboard {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
     page: number;
     pageSize: number;
     sortBy?: string;
@@ -474,7 +474,7 @@ export class PrismaAttendanceDashboard {
           departure_minutes,
           CASE
             WHEN arrival_minutes IS NULL OR departure_minutes IS NULL THEN 0
-            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.standardDayMinutes})
+            ELSE GREATEST(0, (departure_minutes - arrival_minutes) - ${query.overtimeThresholdMinutes})
           END AS overtime_minutes
         FROM marks
       )
@@ -514,7 +514,7 @@ export class PrismaAttendanceDashboard {
         OR (
           ${query.card} = 'late_sitting'
           AND m.departure_minutes IS NOT NULL
-          AND m.departure_minutes > ${query.officeEndMinutes}
+          AND m.departure_minutes > ${query.lateDepartureAfterMinutes}
         )
       )
     `;

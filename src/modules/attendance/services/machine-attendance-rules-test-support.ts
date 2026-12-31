@@ -9,6 +9,8 @@ export function defaultMachineRulesView(updatedAt = "2026-01-01T00:00:00.000Z"):
     halfDayMinHours: MACHINE_ATTENDANCE_RULES.halfDayMinHours,
     fullDayMinHours: MACHINE_ATTENDANCE_RULES.fullDayMinHours,
     lateArrivalAfter: MACHINE_ATTENDANCE_RULES.lateArrivalAfter,
+    lateDepartureAfter: MACHINE_ATTENDANCE_RULES.lateDepartureAfter,
+    overtimeAfterHours: MACHINE_ATTENDANCE_RULES.overtimeAfterHours,
     editDeadlineDay: MACHINE_ATTENDANCE_RULES.editDeadlineDay,
     updatedAt,
   };

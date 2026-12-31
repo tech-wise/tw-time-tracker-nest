@@ -134,8 +134,8 @@ export abstract class AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
     page: number;
     pageSize: number;
     sortBy?: string;
@@ -197,8 +197,8 @@ export abstract class AttendanceRepository {
     holidayDays: readonly string[];
     timeZone: string;
     lateAfterMinutes: number;
-    officeEndMinutes: number;
-    standardDayMinutes: number;
+    lateDepartureAfterMinutes: number;
+    overtimeThresholdMinutes: number;
   }): Promise<DashboardPeriodAggregate>;
   // Extra-day marks with employee payload (for the summary chart), newest first.
   // Omit limit to return every Extra Day mark in the range.

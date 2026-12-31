@@ -31,6 +31,7 @@ import {
   DashboardInsights,
   DashboardMixSlice,
   DashboardPeriod,
+  DashboardRuleThresholds,
   DashboardSummary,
   DashboardSummaryCard,
 } from "../types";
@@ -46,16 +47,6 @@ type PeriodTotals = {
   healthPercent: number | null;
   mix: DashboardMixSlice[];
 };
-
-function officeEndMinutes(): number {
-  const [h, m] = ATTENDANCE_RULES.officeEnd.split(":").map(Number);
-  return h! * 60 + m!;
-}
-
-function standardDayMinutes(): number {
-  const [startH, startM] = ATTENDANCE_RULES.officeStart.split(":").map(Number);
-  return officeEndMinutes() - (startH! * 60 + startM!);
-}
 
 function minDate(a: string, b: string): string {
   return a <= b ? a : b;
@@ -171,6 +162,7 @@ export class DashboardService {
       from: range.from,
       to: range.to,
       asOf: range.asOf,
+      thresholds: this.dashboardThresholds(),
       cards,
       coveragePercent: current.coveragePercent,
       punctualityPercent: current.punctualityPercent,
@@ -208,8 +200,8 @@ export class DashboardService {
       holidayDays: [...holidays],
       timeZone: this.config.timeZone,
       lateAfterMinutes: this.machineRules.lateAfterMinutes(),
-      officeEndMinutes: officeEndMinutes(),
-      standardDayMinutes: standardDayMinutes(),
+      lateDepartureAfterMinutes: this.machineRules.lateDepartureAfterMinutes(),
+      overtimeThresholdMinutes: this.machineRules.overtimeThresholdMinutes(),
       page,
       pageSize,
       sortBy,
@@ -406,6 +398,16 @@ export class DashboardService {
       }));
   }
 
+  private dashboardThresholds(): DashboardRuleThresholds {
+    const rules = this.machineRules.get();
+    return {
+      lateAfter: rules.lateAfter,
+      lateArrivalAfter: rules.lateArrivalAfter,
+      lateDepartureAfter: rules.lateDepartureAfter,
+      overtimeAfterHours: rules.overtimeAfterHours,
+    };
+  }
+
   // Mark counts via SQL aggregate — Node only maps the result into card DTOs.
   private async periodTotalsFromQuery(
     from: string,
@@ -421,14 +423,15 @@ export class DashboardService {
       holidayDays,
       timeZone: this.config.timeZone,
       lateAfterMinutes: this.machineRules.lateAfterMinutes(),
-      officeEndMinutes: officeEndMinutes(),
-      standardDayMinutes: standardDayMinutes(),
+      lateDepartureAfterMinutes: this.machineRules.lateDepartureAfterMinutes(),
+      overtimeThresholdMinutes: this.machineRules.overtimeThresholdMinutes(),
     });
     const expected = aggregate.expectedSlots;
     const unmarked = Math.max(0, expected - aggregate.markedOnExpectedDays);
     const marked = Math.max(0, expected - unmarked);
     const singleDay = from === to;
     const unknownLabel = singleDay ? "Unknown status" : "Unmarked";
+    const thresholds = this.dashboardThresholds();
     const mix: DashboardMixSlice[] = [
       { key: "present", label: "Present", count: aggregate.presentCount, percent: percent(aggregate.presentCount, expected) },
       { key: "wfh", label: "WFH", count: aggregate.wfhCount, percent: percent(aggregate.wfhCount, expected) },
@@ -449,13 +452,21 @@ export class DashboardService {
           count: aggregate.overtimeCount,
           people: aggregate.overtimePeople,
           minutes: aggregate.overtimeMinutes,
+          hint: `After ${thresholds.overtimeAfterHours}h at site`,
         },
-        { key: "late", label: "Late arrivals", count: aggregate.lateCount, people: aggregate.latePeople },
+        {
+          key: "late",
+          label: "Late arrivals",
+          count: aggregate.lateCount,
+          people: aggregate.latePeople,
+          hint: `In after ${thresholds.lateAfter}`,
+        },
         {
           key: "late_sitting",
           label: "Late departures",
           count: aggregate.lateSittingCount,
           people: aggregate.lateSittingPeople,
+          hint: `Out after ${thresholds.lateDepartureAfter}`,
         },
       ],
       coveragePercent: percent(marked, expected),

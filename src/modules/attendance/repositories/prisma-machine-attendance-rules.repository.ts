@@ -13,6 +13,8 @@ type RulesRow = {
   halfDayMinHours: number;
   fullDayMinHours: number;
   lateArrivalAfter: string;
+  lateDepartureAfter: string;
+  overtimeAfterHours: number;
   editDeadlineDay: number;
   updatedAt: Date;
 };
@@ -23,6 +25,8 @@ function view(row: RulesRow): MachineAttendanceRulesView {
     halfDayMinHours: row.halfDayMinHours,
     fullDayMinHours: row.fullDayMinHours,
     lateArrivalAfter: row.lateArrivalAfter,
+    lateDepartureAfter: row.lateDepartureAfter,
+    overtimeAfterHours: row.overtimeAfterHours,
     editDeadlineDay: row.editDeadlineDay,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -45,6 +49,8 @@ export class PrismaMachineAttendanceRulesRepository extends MachineAttendanceRul
     if (command.halfDayMinHours !== undefined) data.halfDayMinHours = command.halfDayMinHours;
     if (command.fullDayMinHours !== undefined) data.fullDayMinHours = command.fullDayMinHours;
     if (command.lateArrivalAfter !== undefined) data.lateArrivalAfter = command.lateArrivalAfter;
+    if (command.lateDepartureAfter !== undefined) data.lateDepartureAfter = command.lateDepartureAfter;
+    if (command.overtimeAfterHours !== undefined) data.overtimeAfterHours = command.overtimeAfterHours;
     if (command.editDeadlineDay !== undefined) data.editDeadlineDay = command.editDeadlineDay;
     const row = await this.prisma.machineAttendanceRules.upsert({
       where: { id: MACHINE_ATTENDANCE_RULES_SINGLETON_ID },
@@ -54,6 +60,8 @@ export class PrismaMachineAttendanceRulesRepository extends MachineAttendanceRul
         halfDayMinHours: command.halfDayMinHours ?? MACHINE_ATTENDANCE_RULES.halfDayMinHours,
         fullDayMinHours: command.fullDayMinHours ?? MACHINE_ATTENDANCE_RULES.fullDayMinHours,
         lateArrivalAfter: command.lateArrivalAfter ?? MACHINE_ATTENDANCE_RULES.lateArrivalAfter,
+        lateDepartureAfter: command.lateDepartureAfter ?? MACHINE_ATTENDANCE_RULES.lateDepartureAfter,
+        overtimeAfterHours: command.overtimeAfterHours ?? MACHINE_ATTENDANCE_RULES.overtimeAfterHours,
         repeatScanMinutes: MACHINE_ATTENDANCE_RULES.repeatScanMinutes,
         editDeadlineDay: command.editDeadlineDay ?? MACHINE_ATTENDANCE_RULES.editDeadlineDay,
       },

@@ -8,8 +8,8 @@ import { MachineAttendanceRulesRepository } from "../repositories/machine-attend
 import { MachineAttendanceRulesView, UpdateMachineAttendanceRulesCommand } from "../types/machine-attendance-rules.types";
 import { DeviceAttendanceRules } from "./device-status";
 
-const CLOCK_FIELDS = ["lateAfter", "lateArrivalAfter"] as const;
-const HOUR_FIELDS = ["halfDayMinHours", "fullDayMinHours"] as const;
+const CLOCK_FIELDS = ["lateAfter", "lateArrivalAfter", "lateDepartureAfter"] as const;
+const HOUR_FIELDS = ["halfDayMinHours", "fullDayMinHours", "overtimeAfterHours"] as const;
 
 function defaultRules(): MachineAttendanceRulesView {
   const now = new Date(0).toISOString();
@@ -18,6 +18,8 @@ function defaultRules(): MachineAttendanceRulesView {
     halfDayMinHours: MACHINE_ATTENDANCE_RULES.halfDayMinHours,
     fullDayMinHours: MACHINE_ATTENDANCE_RULES.fullDayMinHours,
     lateArrivalAfter: MACHINE_ATTENDANCE_RULES.lateArrivalAfter,
+    lateDepartureAfter: MACHINE_ATTENDANCE_RULES.lateDepartureAfter,
+    overtimeAfterHours: MACHINE_ATTENDANCE_RULES.overtimeAfterHours,
     editDeadlineDay: MACHINE_ATTENDANCE_RULES.editDeadlineDay,
     updatedAt: now,
   };
@@ -59,6 +61,14 @@ export class MachineAttendanceRulesService implements OnModuleInit {
 
   lateAfterMinutes(): number {
     return parseClockTime("machineAttendanceRules.lateAfter", this.cached.lateAfter);
+  }
+
+  lateDepartureAfterMinutes(): number {
+    return parseClockTime("machineAttendanceRules.lateDepartureAfter", this.cached.lateDepartureAfter);
+  }
+
+  overtimeThresholdMinutes(): number {
+    return this.cached.overtimeAfterHours * 60;
   }
 
   async update(command: UpdateMachineAttendanceRulesCommand): Promise<MachineAttendanceRulesView> {

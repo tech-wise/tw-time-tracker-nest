@@ -9,6 +9,9 @@ describe("DashboardService overtime and late departures", () => {
   it("returns overtime minutes and late-departure counts on the summary cards", async () => {
     const { dashboard } = service();
     const summary = await dashboard.summary("today");
+    assert.equal(summary.thresholds.lateAfter, "09:30");
+    assert.equal(summary.thresholds.overtimeAfterHours, 9);
+    assert.equal(summary.thresholds.lateDepartureAfter, "18:00");
     const overtime = summary.cards.find((card) => card.key === "overtime");
     const late = summary.cards.find((card) => card.key === "late");
     const lateDepartures = summary.cards.find((card) => card.key === "late_sitting");
@@ -17,6 +20,9 @@ describe("DashboardService overtime and late departures", () => {
     assert.equal(overtime?.count, 2);
     assert.equal(overtime?.people, 1);
     assert.equal(overtime?.minutes, 135);
+    assert.equal(overtime?.hint, "After 9h at site");
+    assert.equal(summary.cards.find((card) => card.key === "late")?.hint, "In after 09:30");
+    assert.equal(summary.cards.find((card) => card.key === "late_sitting")?.hint, "Out after 18:00");
     assert.equal(lateDepartures?.label, "Late departures");
     assert.equal(lateDepartures?.count, 1);
     assert.equal(lateDepartures?.people, 1);
@@ -36,6 +42,30 @@ describe("DashboardService overtime and late departures", () => {
     };
     await dashboard.summary("today");
     assert.equal(cutoff, 9 * 60 + 30);
+  });
+
+  it("counts late departures after lateDepartureAfter from machine rules", async () => {
+    const { dashboard, repository } = service();
+    let departureCutoff: number | undefined;
+    const original = repository.aggregateDashboardPeriod.bind(repository);
+    repository.aggregateDashboardPeriod = async (query?: { lateDepartureAfterMinutes: number }) => {
+      departureCutoff = query?.lateDepartureAfterMinutes;
+      return original();
+    };
+    await dashboard.summary("today");
+    assert.equal(departureCutoff, 18 * 60);
+  });
+
+  it("counts overtime above overtimeAfterHours from machine rules", async () => {
+    const { dashboard, repository } = service();
+    let overtimeThreshold: number | undefined;
+    const original = repository.aggregateDashboardPeriod.bind(repository);
+    repository.aggregateDashboardPeriod = async (query?: { overtimeThresholdMinutes: number }) => {
+      overtimeThreshold = query?.overtimeThresholdMinutes;
+      return original();
+    };
+    await dashboard.summary("today");
+    assert.equal(overtimeThreshold, 9 * 60);
   });
 
   it("labels overtime drill-down rows with the extra duration", async () => {

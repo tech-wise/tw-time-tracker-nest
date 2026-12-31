@@ -431,6 +431,8 @@ model MachineAttendanceRules {
   halfDayMinHours   Int      @map("half_day_min_hours")
   fullDayMinHours   Int      @map("full_day_min_hours")
   lateArrivalAfter  String   @map("late_arrival_after") @db.VarChar(5)
+  lateDepartureAfter String  @map("late_departure_after") @db.VarChar(5)
+  overtimeAfterHours Int     @map("overtime_after_hours")
   repeatScanMinutes Int      @map("repeat_scan_minutes")
   editDeadlineDay   Int      @map("edit_deadline_day")
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

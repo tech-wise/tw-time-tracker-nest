@@ -2,7 +2,9 @@
 // Boundary: Values only. Runtime rules come from machine_attendance_rules (MachineAttendanceRulesService). Logic is in device-status.ts.
 //
 // Which value to change:
-//   - Dashboard late count: lateAfter
+//   - Dashboard late arrival count: lateAfter
+//   - Dashboard late departure count: lateDepartureAfter
+//   - Dashboard overtime threshold (hours at site before extra minutes count): overtimeAfterHours
 //   - Completed day shorter than this is leave: halfDayMinHours
 //   - Half day: span ≥ halfDayMinHours and < fullDayMinHours
 //   - Full day minimum duration: fullDayMinHours
@@ -14,6 +16,10 @@
 export const MACHINE_ATTENDANCE_RULES = {
   // Only for the dashboard late count: a check-in after this time is counted as late. It does not change any status.
   lateAfter: "09:30",
+  // Only for the dashboard late-departure card: a check-out after this time counts as late sitting. It does not change attendance status.
+  lateDepartureAfter: "18:00",
+  // Dashboard overtime: (check-out − check-in) above this many hours counts as overtime (default matches former 09:00–18:00 span).
+  overtimeAfterHours: 9,
   // A completed day shorter than this is leave (< halfDayMinHours).
   halfDayMinHours: 3,
   // A completed day this long or longer is a full day (≥ fullDayMinHours). From halfDayMinHours up to this is half day.

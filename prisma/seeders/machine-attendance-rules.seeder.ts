@@ -17,6 +17,8 @@ export async function seedMachineAttendanceRules(prisma: PrismaClient): Promise<
       halfDayMinHours: MACHINE_ATTENDANCE_RULES.halfDayMinHours,
       fullDayMinHours: MACHINE_ATTENDANCE_RULES.fullDayMinHours,
       lateArrivalAfter: MACHINE_ATTENDANCE_RULES.lateArrivalAfter,
+      lateDepartureAfter: MACHINE_ATTENDANCE_RULES.lateDepartureAfter,
+      overtimeAfterHours: MACHINE_ATTENDANCE_RULES.overtimeAfterHours,
       repeatScanMinutes: MACHINE_ATTENDANCE_RULES.repeatScanMinutes,
       editDeadlineDay: MACHINE_ATTENDANCE_RULES.editDeadlineDay,
     },

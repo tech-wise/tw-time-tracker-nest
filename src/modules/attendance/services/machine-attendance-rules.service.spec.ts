@@ -9,6 +9,8 @@ describe("MachineAttendanceRulesService", () => {
     await service.reload();
     assert.equal(service.get().lateAfter, "09:30");
     assert.equal(service.lateAfterMinutes(), 9 * 60 + 30);
+    assert.equal(service.lateDepartureAfterMinutes(), 18 * 60);
+    assert.equal(service.overtimeThresholdMinutes(), 9 * 60);
     assert.deepEqual(service.deviceRules(), {
       halfDayMinHours: 3,
       fullDayMinHours: 6,

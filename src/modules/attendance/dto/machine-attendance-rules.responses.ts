@@ -14,6 +14,12 @@ export class MachineAttendanceRulesResponse implements MachineAttendanceRulesVie
   @ApiProperty({ example: "11:00" })
   lateArrivalAfter!: string;
 
+  @ApiProperty({ example: "18:00" })
+  lateDepartureAfter!: string;
+
+  @ApiProperty({ example: 9 })
+  overtimeAfterHours!: number;
+
   @ApiProperty({ example: 2 })
   editDeadlineDay!: number;
 
